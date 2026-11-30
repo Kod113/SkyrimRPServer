@@ -65,8 +65,11 @@ Riassunto e trascrizione: `riunioni/2026-10-29/`. Priorità: **crafting prima de
 - 🟡 **Media** (probabili task della prossima settimana, aggiunte il 2/11 da david):
   - **Skill tree:** tutto quello che riguarda l'albero delle abilità.
   - **Abilità:** come si acquisiscono e come si ottengono.
-  - **Cibo e produzione:** tutto quello che riguarda il cibo e la sua produzione. → In parte in T-012 (cibo della locanda).
+  - **Cibo e produzione:** tutto quello che riguarda il cibo e la sua produzione. → In parte in T-012 (cibo della locanda). Ripresa il 30/11 come «Cibo e catena di produzione» (sotto).
   - **Crafting di oggetti** che non sono armi o armature (es. tiare e anelli). → Assegnato a Giacomo il 21/11 (T-012).
+- **Future** (aggiunte il 30/11 da david):
+  - **Pozioni lanciabili:** le pozioni si possono lanciare e, all'impatto, applicano i loro effetti a chi viene colpito.
+  - **Cibo e catena di produzione:** tutta la filiera del cibo, dalla materia prima al piatto finito. Riprende la voce «Cibo e produzione» qui sopra.
 
 ---
 
