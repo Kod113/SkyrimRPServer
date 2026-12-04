@@ -4261,6 +4261,7 @@ function want2(x) { return !!x; }
     if (op === "scambio") {   // dungeon scambio <azione> [baseId] [n]: prova dello scambio come se il primo giocatore online cliccasse
       const u = onlineUsers()[0]; if (u === undefined) { atOut("nessun giocatore"); return; }
       try { atOut("SCAMBIO " + global.__rbTradeTest(u, parts[2], parts[3], parts[4])); } catch (e) { atOut("scambio errore " + e); } return; }
+    if (op === "chiudi_gioco") { try { require("child_process").exec('taskkill /F /IM SkyrimSE.exe', function (e1, o1) { atOut("chiudi_gioco: " + (e1 ? "errore " + e1.message : (o1 || "").trim())); }); } catch (e) { atOut("chiudi_gioco errore " + e); } return; }
     if (op === "riavvia_gioco") {   // dungeon riavvia_gioco: chiude Skyrim (anche se bloccato) e lo riapre (per i test)
       try { const cp = require("child_process"); cp.exec('taskkill /F /IM SkyrimSE.exe', function (e1, o1) { atOut("taskkill: " + (e1 ? "errore " + e1.message : (o1 || "").trim()));
         setTimeout(function () { try { cp.exec('start "" skse64_loader.exe', { cwd: "C:\\Users\\39320\\Desktop\\Skyrim Special Edition 1.7.104 BACKUP" }, function (e2) { atOut("avvio gioco: " + (e2 ? "errore " + e2.message : "ok")); }); } catch (x) { atOut("avvio errore " + x); } }, 4000); });
