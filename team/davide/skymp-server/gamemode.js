@@ -776,6 +776,15 @@ function spawnCreatures(userId, name, qty) {
     mpSet(playerId, "inventory", inv);
     reply("Set daedrico + spadone aggiunti (peso 0, spadone danno 999)."); log("[ITEM] set daedrico a " + profileOfUser(userId)); return;
   }
+  if (_k0 === "arcodaedrico") {   // 24/11: arco daedrico + 100 frecce daedriche (prove di arceria)
+    const inv = mp.get(playerId, "inventory") || { entries: [] };
+    [[0x000139B5, 1], [0x000139C0, 100]].forEach(function (p) {
+      const e = inv.entries.find(function (x) { return x.baseId === p[0] && !x.worn; });
+      if (e) e.count += p[1]; else inv.entries.push({ baseId: p[0], count: p[1] });
+    });
+    mpSet(playerId, "inventory", inv);
+    reply("Arco daedrico + 100 frecce daedriche aggiunti."); log("[ITEM] arco daedrico a " + profileOfUser(userId)); return;
+  }
   if (_k0 === "acciaio") {   // give_setacciaio: set d'acciaio completo (elmo, corazza, guanti, stivali, scudo) + spadone
     const inv = mp.get(playerId, "inventory") || { entries: [] };
     [0x00013954, 0x00013952, 0x00013953, 0x00013951, 0x00013955, 0x00013987].forEach(function (bid) {
@@ -990,8 +999,10 @@ const _prevCustom = global.__rbCustomPacket;
 global.__rbCustomPacket = function (userId, rawContent) {
   try {
     const c = JSON.parse(rawContent);
-    if (c.customPacketType === "rbDbg") { log("[DBG] console: " + c.text); return; }
-    if (c.customPacketType === "rbSpawn") { spawnCreatures(userId, c.name, c.qty); return; }
+    if (c.customPacketType === "rbTrade") { try { if (global.__rbTrade) global.__rbTrade(userId, c); } catch (e) { log("[SCAMBIO] errore " + e); } return; }
+    if (c.customPacketType === "rbDungDrop") { try { if (global.__rbDungDrop) global.__rbDungDrop(userId, Number(c.count) || 1, (typeof c.ang === "number" && isFinite(c.ang)) ? c.ang : null, (typeof c.dx === "number" && typeof c.dy === "number" && isFinite(c.dx) && isFinite(c.dy)) ? [c.dx, c.dy, Number(c.dz) || 0] : null); } catch (e) { log("[DUNGEON] lascia chiave errore " + e); } return; }
+    if (c.customPacketType === "rbDbg") { log("[DBG] console: " + c.text); try { const _mt = /Script command "(trasforma_[a-zA-Z0-9_]+|torna_umano)"/i.exec(String(c.text || "")); const _ma = /\[MOSTRO\] razza applicata: (.+)/.exec(String(c.text || "")); if (_ma && global.__rbMobAck) global.__rbMobAck(userId, _ma[1]); if (global.__rbDungConsole && /elmo_?rotto_|godmod_o(n|ff)|set_player_|reset_dungeon_|reset_all_/i.test(String(c.text || ""))) global.__rbDungConsole(userId, String(c.text || "")); if (global.__rbScambioConsole && /Script command "(scambio|avvia)/i.test(String(c.text || ""))) global.__rbScambioConsole(userId, String(c.text || "")); if (_mt && mp._rbTrasforma) { const _k = userId + ":" + _mt[1].toLowerCase(); global.__rbTrLast = global.__rbTrLast || {}; if (!(global.__rbTrLast[_k] && Date.now() - global.__rbTrLast[_k] < 2000)) { global.__rbTrLast[_k] = Date.now(); mp._rbTrasforma(mp.getUserActor(userId), _mt[1]); } } } catch (e) { log("[MOSTRO] errore console " + e); } return; }
+    if (c.customPacketType === "rbSpawn") { if (/^dungeon_/i.test(String(c.name || "")) && global.__rbDungEvoca) { global.__rbDungEvoca(userId, c.name, c.qty); return; } spawnCreatures(userId, c.name, c.qty); return; }
     if (c.customPacketType === "rbMappaHi") { mappaHi(userId, c); return; }
     if (c.customPacketType === "rbMappaTestRes") { atOut("[MAPPA-TEST] utente " + userId + " " + JSON.stringify(c)); return; }
   } catch (e) { log("[SPAWN] errore pacchetto: " + e); }
@@ -1359,6 +1370,7 @@ function runAutotest(cmd) {
     tick(); return;
   }
   if (what === "giganti") { try { global.__rbGigCmd(parts); } catch (e) { atOut("giganti errore " + e); } return; }
+  if (what === "dungeon") { try { global.__rbDungCmd(parts); } catch (e) { atOut("dungeon errore " + e); } return; }   // [gm_v30] dungeon stato | esm | finti <n> [morti] | ripulisci
   if (what === "fauna") { try { global.__rbFaunaCmd(parts); } catch (e) { atOut("fauna errore " + e); } return; }
   if (what === "macellaio") { try { global.__rbPesciCmd(parts); } catch (e) { atOut("macellaio errore " + e); } return; }
   if (what === "raccolta") {   // raccolta <riferimento in esadecimale>: dice cosa e' e se verrebbe bloccato; raccolta scan: elenca le basi di piante/ingredienti/miniere
@@ -2351,7 +2363,7 @@ function gigForziereDi(id) { const F = global.__rbGigForzieri || {}; const k = O
 function gigInviaForzieri() {
   try {
     const ids = Object.keys(global.__rbGigChiusi).map(Number); const tutti = Object.values(global.__rbGigForzieri || {}).map(Number);
-    onlineUsers().forEach(function (u) { sendTo(u, { customPacketType: "rbGigForzieri", chiusi: ids, tutti: tutti, lvl: GIG_SERRATURA }); });
+    onlineUsers().forEach(function (u) { let extra = []; try { if (global.__rbDungChiusi) extra = global.__rbDungChiusi(u); } catch (e) { } sendTo(u, { customPacketType: "rbGigForzieri", chiusi: ids.concat(extra), tutti: tutti, lvl: GIG_SERRATURA }); });   // [gm_v30] + ceste/porte chiuse del dungeon per questo giocatore
   } catch (e) { }
 }
 if (global.__rbGigForzTimer) clearInterval(global.__rbGigForzTimer);
@@ -3066,3 +3078,1531 @@ global.__rbFaunaCmd = function (parts) {
   return __faunaCmdProva(parts);
 };
 function want2(x) { return !!x; }
+
+
+// ================== TRASFORMA IN MOSTRO (trasforma_<mostro> / torna_umano) ==================
+// Solo admin. Si scrive nella console di Skyrim (tasto \): trasforma_troll, trasforma_draugr, ... ; torna_umano per tornare come prima.
+// Come funziona: come il lupo mannaro di Skyrim, cambia la RAZZA del giocatore (corpo, animazioni, attacchi e poteri del mostro).
+//  * server: cambia l'aspetto (razza) -> gli altri giocatori ti vedono come il mostro
+//  * client: il codice qui sotto viene mandato dal server al gioco (sistema ufficiale SkyMP makeProperty/makeEventSource),
+//    quindi NON serve cambiare skymp5-client.js
+//  * terza persona obbligata (i mostri non hanno la prima persona); le bestie si tolgono armi e armature e le rimettono al ritorno
+//  * se il mostro muore, alla rinascita torni umano; se il server si riavvia mentre sei mostro, torni umano
+// Razze lette da Skyrim.esm/DLC all'avvio (cache in mob-razze.json). Log con [MOSTRO] in npc-log.txt.
+(function () {
+  // nome comando -> [editorId della razza (in ordine di preferenza), nome italiano, bestia (true = toglie armi/armature)]
+  const MOB = {
+    // livello 1: gia' pronti per il giocatore
+    lupo_mannaro: [["WerewolfBeastRace"], "Lupo mannaro", true],
+    signore_dei_vampiri: [["DLC1VampireBeastRace"], "Signore dei vampiri", true],
+    orso_mannaro: [["DLC2WerebearBeastRace"], "Orso mannaro", true],
+    // livello 2: corpo da umano
+    draugr: [["DraugrRace", "DraugrMagicRace"], "Draugr", false],
+    scheletro: [["SkeletonRace", "SkeletonNecroRace"], "Scheletro", false],
+    falmer: [["FalmerRace"], "Falmer", false],
+    sacerdote_dei_draghi: [["DragonPriestRace"], "Sacerdote dei draghi", false],
+    dremora: [["DremoraRace"], "Dremora", false],
+    orco: [["OrcRace"], "Orco", false],
+    // livello 3: corpo da bestia
+    troll: [["TrollRace"], "Troll", true],
+    troll_del_gelo: [["TrollFrostRace"], "Troll del gelo", true],
+    gigante: [["GiantRace"], "Gigante", true],
+    spriggan: [["SprigganRace"], "Spriggan", true],
+    megera: [["HagravenRace"], "Megera", true],
+    ragno_del_gelo: [["FrostbiteSpiderRace"], "Ragno del gelo", true],
+    ragno_del_gelo_gigante: [["FrostbiteSpiderRaceGiant", "FrostbiteSpiderRaceLarge"], "Ragno del gelo gigante", true],
+    chaurus: [["ChaurusRace"], "Chaurus", true],
+    chaurus_mietitore: [["ChaurusReaperRace"], "Chaurus mietitore", true],
+    atronach_di_fuoco: [["AtronachFlameRace"], "Atronach di fuoco", true],
+    atronach_del_gelo: [["AtronachFrostRace"], "Atronach del gelo", true],
+    atronach_della_tempesta: [["AtronachStormRace"], "Atronach della tempesta", true],
+    spettro_di_ghiaccio: [["IceWraithRace"], "Spettro di ghiaccio", true],
+    sfera_nanica: [["DwarvenSphereRace"], "Sfera nanica", true],
+    ragno_nanico: [["DwarvenSpiderRace"], "Ragno nanico", true],
+    centurione_nanico: [["DwarvenCenturionRace"], "Centurione nanico", true],
+    gargoyle: [["DLC1GargoyleRace", "DLC1GargoyleVariantBossRace"], "Gargoyle", true],
+    riekling: [["DLC2RieklingRace"], "Riekling", true],
+    lurker: [["DLC2LurkerRace"], "Lurker", true],
+  };
+  global.__rbMOB = MOB;
+  // incantesimi dati in mano quando ti trasformi (come in Skyrim): [id, mano] con mano 1 = destra, 0 = sinistra
+  const MOB_SPELLS = {
+    signore_dei_vampiri: [[0x2019324, 1], [0x200BA54, 0]],   // Risucchio vampirico (DLC1VampireDrain05Alt), Rianimare i morti (DLC1VampireRaiseDeadLeftHand01)
+  };
+  const RAZZE_FILE = "mob-razze.json";
+  const mlog = function (t) { log("[MOSTRO] " + t); };
+  const userOf = function (actorId) { try { return mp.getUserByActor(actorId); } catch (e) { return -1; } };
+  const say = function (actorId, t) { const u = userOf(actorId); if (u !== undefined && u !== null && u >= 0 && u !== 65535) sendTo(u, { customPacketType: "rbNotify", text: t }); };
+
+  // ---------- razze: editorId -> id (letti dai file del gioco) ----------
+  global.__rbMobRaces = global.__rbMobRaces || null;
+  function razzeCarica() {
+    if (global.__rbMobRaces) return;
+    try { const c = JSON.parse(_fs.readFileSync(RAZZE_FILE, "utf8")); if (c && c.v === 1 && c.races) { global.__rbMobRaces = c.races; mlog("razze dalla cache: " + Object.keys(c.races).length); return; } } catch (e) { }
+    if (global.__rbMobScan) return; global.__rbMobScan = true;
+    const starts = [0x0, 0x2000000, 0x4000000]; let si = 0, id = 0; const races = {}; const t0 = Date.now();
+    mlog("lettura delle razze da Skyrim.esm, Dawnguard, Dragonborn: inizio");
+    const tick = function () {
+      const lim = Math.min(id + 25000, 0x180000);
+      for (; id < lim; id++) {
+        try { const rr = mp.lookupEspmRecordById(starts[si] + id); const r = rr && rr.record; if (r && r.type === "RACE") races[String(r.editorId || "")] = starts[si] + id; } catch (e) { }
+      }
+      if (id >= 0x180000) { si++; id = 0; }
+      if (si >= starts.length) {
+        global.__rbMobRaces = races; global.__rbMobScan = false;
+        try { _fs.writeFileSync(RAZZE_FILE, JSON.stringify({ v: 1, races: races }, null, 1)); } catch (e) { }
+        const miss = Object.keys(MOB).filter(function (k) { return !razzaDi(k); });
+        mlog("razze lette in " + Math.round((Date.now() - t0) / 1000) + " s: " + Object.keys(races).length + " razze; mostri senza razza: " + (miss.length ? miss.join(", ") : "nessuno"));
+        return;
+      }
+      setTimeout(tick, 20);
+    };
+    tick();
+  }
+  function razzaDi(key) {
+    const R = global.__rbMobRaces; if (!R || !MOB[key]) return 0;
+    for (const ed of MOB[key][0]) if (R[ed]) return R[ed];
+    return 0;
+  }
+  razzeCarica();
+
+  // ---------- codice che gira nel gioco del giocatore (proprieta' rbMob) ----------
+  // valore: { n: numero del cambio, r: id razza, mob: true/false, u: togli armi, eq: [id da rimettere], nm: nome }
+  const OWNER_JS = [
+    "var v = ctx.value; if (!v || !v.n) return;",
+    "var sp = ctx.sp, st = ctx.state, p = sp.Game.getPlayer(); if (!p) return;",
+    "var now = Date.now();",
+    // diagnostica: scrive in console quando cambiano magicka/vigore del giocatore trasformato (per vedere se attacchi e incantesimi partono)
+    "if (v.mob && now - (st.rbMobAvT || 0) > 250) { st.rbMobAvT = now; try { var mg = Math.round(p.getActorValue('Magicka')), sta = Math.round(p.getActorValue('Stamina')); if (st.rbMobMg !== undefined && (mg < st.rbMobMg - 2 || sta < st.rbMobSt - 2)) sp.printConsole('[MOSTRO] magicka ' + st.rbMobMg + '->' + mg + ' vigore ' + st.rbMobSt + '->' + sta); st.rbMobMg = mg; st.rbMobSt = sta; } catch (e) { } }",
+    "if (st.rbMobN !== v.n) {",
+    "  if (!st.rbMobT) { st.rbMobT = now; try { st.rbMobWasFp = sp.Game.getCameraState() === 0; } catch (e) { st.rbMobWasFp = false; } if (v.mob) { try { sp.Game.forceThirdPerson(); } catch (e) { } } return; }",
+    "  if (now - st.rbMobT < 400) return;",
+    "  var r = sp.Race.from(sp.Game.getFormEx(v.r)); st.rbMobT = 0;",
+    "  if (!r) { st.rbMobN = v.n; sp.printConsole('[MOSTRO] razza non trovata ' + v.r); return; }",
+    "  if (v.u) { try { p.unequipAll(); } catch (e) { } }",
+    "  try { p.setRace(r); } catch (e) { sp.printConsole('[MOSTRO] setRace errore ' + e); }",
+    "  st.rbMobN = v.n; st.rbMobChk = now; st.rbMobEq = (v.eq && v.eq.length) ? now : 0; st.rbMobCam = 0; st.rbMobCamT = now; st.rbMobFpAt = (v.fp && (v.mob || st.rbMobWasFp)) ? now : 0;",
+    "  sp.printConsole('[MOSTRO] razza applicata: ' + (v.nm || v.r));",
+    "  return;",
+    "}",
+    // incantesimi del mostro (es. signore dei vampiri: Risucchio vampirico a destra, Rianimare i morti a sinistra) / rimozione al ritorno umano
+    "if (st.rbMobSpAt === undefined) st.rbMobSpAt = 0;",
+    "if (st.rbMobSpN !== v.n && st.rbMobN === v.n && now - (st.rbMobChk || 0) > 1200) { st.rbMobSpN = v.n;",
+    "  (v.rm || []).forEach(function (id) { try { var f = sp.Spell.from(sp.Game.getFormEx(id)); if (f) { p.unequipSpell(f, 0); p.unequipSpell(f, 1); p.removeSpell(f); } } catch (e) { } });",
+    "  (v.sp || []).forEach(function (x) { try { var f = sp.Spell.from(sp.Game.getFormEx(x[0])); if (f) { p.addSpell(f, false); p.equipSpell(f, x[1]); sp.printConsole('[MOSTRO] incantesimo ' + x[0].toString(16) + ' in mano ' + x[1]); } } catch (e) { sp.printConsole('[MOSTRO] incantesimo errore ' + e); } });",
+    "}",
+    "if (st.rbMobEq && now - st.rbMobEq > 1500) { st.rbMobEq = 0; (v.eq || []).forEach(function (id) { try { var f = sp.Game.getFormEx(id); if (f) p.equipItem(f, false, true); } catch (e) { } }); }",
+    // terza persona: al massimo un tentativo ogni 3 s e solo 3 tentativi per trasformazione (chiamarla a ogni frame faceva crashare il gioco)
+    // corpo da umano (draugr, scheletro...): si gioca come prima, anche in prima persona (tasto F); se eri in prima persona ci torni
+    // mostri dal corpo umano: SEMPRE prima persona (in terza persona la telecamera finisce sotto il corpo del mostro)
+    "try { var csd = sp.Game.getCameraState(); if (csd !== st.rbMobCsLog) { st.rbMobCsLog = csd; sp.printConsole('[MOSTRO] telecamera stato ' + csd); } } catch (e) { }",
+    "if (v.mob && v.fp && !st.rbMobFpAt && now - (st.rbMobFpChk || 0) > 1000) { st.rbMobFpChk = now; try { var cs = sp.Game.getCameraState(); if (cs === 8 || cs === 9) { sp.Game.forceFirstPerson(); } } catch (e) { } }",
+    "if (st.rbMobFpAt && now - st.rbMobFpAt > 1500) { st.rbMobFpAt = 0; try { sp.Game.forceFirstPerson(); sp.printConsole('[MOSTRO] prima persona'); } catch (e) { } }",
+    "if (v.mob && !v.fp && (st.rbMobCam || 0) < 3 && now - (st.rbMobCamT || 0) > 3000) { try { if (sp.Game.getCameraState() === 0) { st.rbMobCamT = now; st.rbMobCam = (st.rbMobCam || 0) + 1; sp.Game.forceThirdPerson(); sp.printConsole('[MOSTRO] terza persona, tentativo ' + st.rbMobCam); } } catch (e) { } }",
+    "if (now - (st.rbMobChk || 0) > 2000) { st.rbMobChk = now;",
+    "  try { var cr = p.getRace(); if (cr && cr.getFormID() !== v.r) { var r2 = sp.Race.from(sp.Game.getFormEx(v.r)); if (r2) { p.setRace(r2); sp.printConsole('[MOSTRO] razza riapplicata'); } } } catch (e) { }",
+    "}",
+  ].join("\n");
+  // ---------- codice che gira nel gioco: legge la console e manda il comando al server ----------
+  const EVENT_JS = [
+    "ctx.sp.storage['rbTrCtx'] = ctx;",
+    "if (ctx.sp.storage['rbTrOn']) return; ctx.sp.storage['rbTrOn'] = true;",
+    "var last = '', lastAt = 0;",
+    "ctx.sp.on('consoleMessage', function (e) {",
+    "  try {",
+    "    var txt = String(e && e.message !== undefined ? e.message : e);",
+    "    var m = /Script command \"(trasforma_[a-zA-Z0-9_]+|torna_umano)\"/i.exec(txt); if (!m) return;",
+    "    var now = Date.now(); if (m[1] === last && now - lastAt < 2000) return; last = m[1]; lastAt = now;",
+    "    var c = ctx.sp.storage['rbTrCtx']; if (c && c.sendEvent) c.sendEvent(m[1].toLowerCase());",
+    "  } catch (err) { }",
+    "});",
+  ].join("\n");
+  {   // registrate a ogni caricamento: quando il gamemode si ricarica, SkyMP dimentica proprieta' e comandi
+    try { mp.makeProperty("rbMob", { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: OWNER_JS, updateNeighbor: "" }); mlog("proprieta' rbMob registrata"); } catch (e) { mlog("makeProperty errore: " + e); }
+    try { mp.makeEventSource("_rbTrasforma", EVENT_JS); mlog("comando trasforma_ registrato"); } catch (e) { mlog("makeEventSource errore: " + e); }
+  }
+
+  // ---------- trasformazione ----------
+  global.__rbMobLive = global.__rbMobLive || {};   // attori trasformati in questa accensione del server
+  function aspetto(actorId) { try { return mp.get(actorId, "appearance"); } catch (e) { return null; } }
+  // Bestie (livello 3): come giocatore fanno CRASHARE Skyrim (crash del motore di gioco dopo pochi secondi, provato col troll 3 volte).
+  // Restano bloccate finche' non c'e' un metodo sicuro. Per riattivarne una a scopo di prova: aggiungila a MOB_SBLOCCATI.
+  const MOB_BESTIE = ["sacerdote_dei_draghi", "troll", "troll_del_gelo", "gigante", "spriggan", "megera", "ragno_del_gelo", "ragno_del_gelo_gigante", "chaurus", "chaurus_mietitore", "atronach_di_fuoco", "atronach_del_gelo", "atronach_della_tempesta", "spettro_di_ghiaccio", "sfera_nanica", "ragno_nanico", "centurione_nanico", "gargoyle", "riekling", "lurker"];
+  const MOB_SBLOCCATI = [];
+  function trasforma(actorId, key) {
+    const M = MOB[key];
+    if (!M) { say(actorId, "Mostro sconosciuto: " + key + ". Mostri: " + Object.keys(MOB).filter(function (k) { return MOB_BESTIE.indexOf(k) < 0 || MOB_SBLOCCATI.indexOf(k) >= 0; }).join(", ")); return false; }
+    if (MOB_BESTIE.indexOf(key) >= 0 && MOB_SBLOCCATI.indexOf(key) < 0) { say(actorId, M[1] + ": trasformazione non ancora disponibile (fa crashare il gioco). In lavorazione."); mlog("bloccato " + key + " (bestia, crash)"); return false; }
+    const race = razzaDi(key);
+    if (!race) { say(actorId, global.__rbMobRaces ? ("Razza di " + M[1] + " non trovata nei file del gioco.") : "Sto ancora leggendo le razze dai file del gioco: riprova tra un minuto."); mlog("razza mancante per " + key); return false; }
+    let orig = null; try { orig = mp.get(actorId, "private.rbMobOrig"); } catch (e) { }
+    const cur = aspetto(actorId);
+    if (!cur) { say(actorId, "Non riesco a leggere il tuo aspetto: trasformazione annullata."); mlog("appearance nulla per " + actorId.toString(16)); return false; }
+    if (!orig) {   // prima trasformazione: salvo aspetto e oggetti indossati
+      let eq = [];
+      try { const e = mp.get(actorId, "equipment"); const ent = (e && e.inv && e.inv.entries) || []; eq = ent.filter(function (x) { return x.worn || x.wornLeft; }).map(function (x) { return x.baseId; }); } catch (e) { }
+      orig = { app: cur, eq: eq };
+      mpSet(actorId, "private.rbMobOrig", orig);
+    }
+    const app = JSON.parse(JSON.stringify(orig.app));
+    app.raceId = race; app.headpartIds = []; app.tints = []; app.headTextureSetId = 0;
+    // ORDINE IMPORTANTE: prima il gioco del giocatore cambia razza (setRace), POI il server cambia l'aspetto.
+    // Al contrario (aspetto prima) il gioco crasha con le bestie (scheletro diverso). L'aspetto parte quando il client conferma.
+    const n = Date.now();
+    global.__rbMobLive[actorId] = { key: key, dead: false, pendingApp: app, pendingAt: n };
+    const prevSp = []; Object.keys(MOB_SPELLS).forEach(function (k) { if (k !== key) MOB_SPELLS[k].forEach(function (x) { prevSp.push(x[0]); }); });
+    mpSet(actorId, "rbMob", { n: n, r: race, mob: true, u: M[2], fp: !M[2], eq: [], nm: M[1], sp: MOB_SPELLS[key] || [], rm: prevSp });
+    mpSet(actorId, "private.rbMobKey", key);
+    say(actorId, "Ora sei: " + M[1] + ". Scrivi torna_umano per tornare come prima.");
+    mlog(actorId.toString(16) + " trasformato in " + key + " (razza " + race.toString(16) + ")");
+    return true;
+  }
+  function tornaUmano(actorId, why) {
+    let orig = null; try { orig = mp.get(actorId, "private.rbMobOrig"); } catch (e) { }
+    if (!orig || !orig.app) { delete global.__rbMobLive[actorId]; say(actorId, "Non sei trasformato."); return false; }
+    const online = onlineUsers().indexOf(userOf(actorId)) >= 0;
+    if (online && why !== "server riavviato") {   // prima la razza nel gioco, poi l'aspetto (quando il client conferma)
+      global.__rbMobLive[actorId] = { key: "umano", dead: false, back: true, pendingApp: orig.app, pendingAt: Date.now() };
+    } else {   // giocatore non in gioco (o server appena riavviato): aspetto subito, cosi' al prossimo ingresso e' umano
+      delete global.__rbMobLive[actorId];
+      mpSet(actorId, "appearance", orig.app);
+    }
+    const allSp = []; Object.keys(MOB_SPELLS).forEach(function (k) { MOB_SPELLS[k].forEach(function (x) { allSp.push(x[0]); }); });
+    mpSet(actorId, "rbMob", { n: Date.now(), r: orig.app.raceId, mob: false, u: false, fp: true, eq: orig.eq || [], nm: "umano", sp: [], rm: allSp });
+    mpSet(actorId, "private.rbMobOrig", false);
+    mpSet(actorId, "private.rbMobKey", false);
+    say(actorId, "Sei tornato umano.");
+    mlog(actorId.toString(16) + " tornato umano (" + why + ")");
+    return true;
+  }
+  global.__rbMobTrasforma = trasforma; global.__rbMobTorna = tornaUmano;
+  // conferma dal gioco ("[MOSTRO] razza applicata" nella console, arriva al server come rbDbg): ora si puo' cambiare l'aspetto
+  // il client conferma con un messaggio in console; se la conferma non arriva al server, l'aspetto parte comunque dopo 3 secondi
+  if (global.__rbMobPend) clearInterval(global.__rbMobPend);
+  global.__rbMobPend = setInterval(function () {
+    Object.keys(global.__rbMobLive).forEach(function (k) {
+      const L = global.__rbMobLive[k]; if (!L || !L.pendingApp || Date.now() - L.pendingAt < 3000) return;
+      try { mpSet(Number(k), "appearance", L.pendingApp); mlog(Number(k).toString(16) + " aspetto aggiornato per gli altri giocatori (" + (L.back ? "umano" : L.key) + ")"); } catch (e) { mlog("errore aspetto: " + e); }
+      L.pendingApp = null; if (L.back) delete global.__rbMobLive[k];
+    });
+  }, 500);
+  global.__rbMobAck = function (userId, txt) {
+    try {
+      const a = mp.getUserActor(userId); const L = global.__rbMobLive[a];
+      if (!L || !L.pendingApp) return;
+      mpSet(a, "appearance", L.pendingApp); L.pendingApp = null;
+      mlog(a.toString(16) + " conferma dal gioco (" + txt + "): aspetto aggiornato per gli altri giocatori");
+      if (L.back) delete global.__rbMobLive[a];
+    } catch (e) { mlog("errore conferma: " + e); }
+  };
+
+  // all'avvio (e a ogni ricarica): chi era rimasto mostro (crash, uscita, riavvio) torna umano PRIMA di rientrare in gioco
+  (function () {
+    let n = 0;
+    for (let i = 0; i <= 0x400; i++) {
+      const id = 0xff000000 + i;
+      try {
+        if (mp.get(id, "profileId") === -1) continue;
+        const o = mp.get(id, "private.rbMobOrig"); if (!o || !o.app) continue;
+        if (global.__rbMobLive[id]) continue;   // trasformato in questa accensione: lo gestisce la sorveglianza
+        mpSet(id, "appearance", o.app);
+        try { mpSet(id, "rbMob", { n: Date.now(), r: o.app.raceId, mob: false, u: false, eq: o.eq || [], nm: "umano" }); } catch (e) { }
+        mpSet(id, "private.rbMobOrig", false); mpSet(id, "private.rbMobKey", false); n++;
+        mlog(id.toString(16) + " era rimasto trasformato: tornato umano all'avvio");
+      } catch (e) { }
+    }
+    mlog("controllo all'avvio: " + n + " giocatori riportati umani");
+  })();
+
+  // comando dalla console del gioco
+  mp._rbTrasforma = function (actorId, cmd) {
+    try {
+      const u = userOf(actorId); const c = String(cmd || "").toLowerCase();
+      global.__rbTrLast2 = global.__rbTrLast2 || {}; const dk = actorId + ":" + c; if (global.__rbTrLast2[dk] && Date.now() - global.__rbTrLast2[dk] < 2000) return; global.__rbTrLast2[dk] = Date.now();
+      mlog("comando '" + c + "' da attore " + Number(actorId).toString(16) + " utente " + u);
+      if (!isAdminUser(u)) { say(actorId, "Comando riservato agli admin."); return; }
+      if (c === "torna_umano") { tornaUmano(actorId, "comando"); return; }
+      trasforma(actorId, normName(c.replace(/^trasforma_/, "")));
+    } catch (e) { mlog("errore comando: " + e); }
+  };
+
+  // sorveglianza: morte -> umano alla rinascita; riavvio del server -> umano
+  if (global.__rbMobTimer) clearInterval(global.__rbMobTimer);
+  global.__rbMobTimer = setInterval(function () {
+    try {
+      onlineUsers().forEach(function (u) {
+        const a = mp.getUserActor(u); if (!a) return;
+        let orig = null; try { orig = mp.get(a, "private.rbMobOrig"); } catch (e) { }
+        if (!orig) return;
+        const L = global.__rbMobLive[a];
+        if (!L) { tornaUmano(a, "server riavviato"); return; }
+        if (L.back) return;
+        let dead = false; try { dead = !!mp.get(a, "isDead"); } catch (e) { }
+        if (dead) { if (!L.dead) mlog(a.toString(16) + " (" + L.key + ") e' morto"); L.dead = true; return; }
+        if (L.dead) tornaUmano(a, "morto e rinato");
+      });
+      // chi esce dal gioco da mostro torna umano sul server (al prossimo ingresso entra normale)
+      const on = {}; onlineUsers().forEach(function (u) { try { on[mp.getUserActor(u)] = 1; } catch (e) { } });
+      Object.keys(global.__rbMobLive).forEach(function (k) { const a = Number(k); if (!on[a]) { mlog(a.toString(16) + " uscito dal gioco da trasformato"); tornaUmano(a, "uscito dal gioco"); } });
+    } catch (e) { mlog("errore sorveglianza: " + e); }
+  }, 2000);
+
+  // prove senza gioco: scrivi nel file mob-cmd.txt  "razze"  oppure  "trasforma <mostro>" / "torna"  (sul primo giocatore online)
+  if (global.__rbMobPoll) clearInterval(global.__rbMobPoll);
+  global.__rbMobPoll = setInterval(function () {
+    try {
+      if (!_fs.existsSync("mob-cmd.txt")) return;
+      const c = _fs.readFileSync("mob-cmd.txt", "utf8").trim(); if (!c) return;
+      _fs.writeFileSync("mob-cmd.txt", "");
+      const out = function (t) { mlog("PROVA " + t); try { _fs.appendFileSync("mob-result.txt", new Date().toISOString().slice(11, 19) + " " + t + "\n"); } catch (e) { } };
+      const p = c.split(/\s+/);
+      if (p[0] === "cerca") {   // cerca TIPO regex  (es: cerca SPEL VampireDrain) -> elenco in mob-result.txt
+        const ty = p[1], rx = new RegExp(p[2] || ".", "i"); const starts = [0x0, 0x2000000, 0x4000000]; let si = 0, id = 0; const found = [];
+        const tick = function () {
+          const lim = Math.min(id + 30000, 0x180000);
+          for (; id < lim; id++) { try { const rr = mp.lookupEspmRecordById(starts[si] + id); const r = rr && rr.record; if (r && r.type === ty && rx.test(String(r.editorId || ""))) found.push((starts[si] + id).toString(16) + " " + r.editorId); } catch (e) { } }
+          if (id >= 0x180000) { si++; id = 0; }
+          if (si >= starts.length) { out("cerca " + ty + " " + p[2] + ": " + found.length + " risultati"); found.slice(0, 400).forEach(function (f) { out("  " + f); }); return; }
+          setTimeout(tick, 10);
+        };
+        tick(); return;
+      }
+      if (p[0] === "razze") { out("razze lette: " + (global.__rbMobRaces ? Object.keys(global.__rbMobRaces).length : "non ancora")); Object.keys(MOB).forEach(function (k) { const r = razzaDi(k); out("  " + k + " -> " + (r ? r.toString(16) : "MANCANTE")); }); return; }
+      const us = onlineUsers(); const a = us.length ? mp.getUserActor(us[0]) : 0;
+      if (!a) { out("nessun giocatore online"); return; }
+      if (p[0] === "trasforma") { out("trasforma " + p[1] + ": " + trasforma(a, p[1])); setTimeout(function () { try { const ap = aspetto(a); out("aspetto ora: razza " + (ap ? Number(ap.raceId).toString(16) : "?") + ", rbMob " + JSON.stringify(mp.get(a, "rbMob"))); } catch (e) { out("lettura errore " + e); } }, 1000); return; }
+      if (p[0] === "torna") { out("torna: " + tornaUmano(a, "prova")); setTimeout(function () { try { const ap = aspetto(a); out("aspetto ora: razza " + (ap ? Number(ap.raceId).toString(16) : "?")); } catch (e) { } }, 1000); return; }
+      out("comando sconosciuto: " + c);
+    } catch (e) { mlog("errore prova: " + e); }
+  }, 1500);
+  mlog("modulo trasformazioni caricato (" + Object.keys(MOB).length + " mostri)");
+})();
+
+// ================== DUNGEON: VALLE DELL'ELMO ROTTO [gm_v30] (21/11/2026) ==================
+// Regole di Davide:
+//  * dungeon di banditi (grotta BrokenHelmHollow, feudo di Riften); si scopre esplorando come in Skyrim normale (e' gia' tra i luoghi tenuti della mappa)
+//  * IA di Skyrim; attaccano appena un giocatore supera la grande roccia dell'entrata (punto "roccia")
+//  * atrio: 3 banditi spada+scudo + 1 capo spada+scudo; 4 arcieri nei punti alti; vita come la modalita' conquista
+//    (bandito ~5 colpi di spada d'acciaio come l'orco normale, capo ~8 come l'orco corazzato, arciere come il bandito)
+//  * cesta al centro, serratura semplice (Novizio): 40-100 monete, 1-3 ingredienti comuni da 1-5 dosi, 1 faretra 10-20 frecce
+//    di ferro o d'acciaio, 1-5 porzioni di cibo; tutto al 100%. Reset del dungeon una volta all'ora (bloccato durante la conquista)
+//  * RECLAMARE IL LUOGO: dungeon ripulito + almeno 8 giocatori VIVI dentro -> dopo 5 min "MODALITA' CONQUISTA SI AVVIERA' FRA 5 MINUTI",
+//    al minuto 10 e al minuto 20 entrano dall'entrata 24 banditi normali (per ondata, "tornano a casa"). Sotto gli 8: conquista sospesa,
+//    se entro 2 minuti non tornano 8 si annulla. Finiti i 20 minuti e uccisa l'ultima ondata: luogo conquistato per sempre
+//    (spawn spenti), 3 chiavi uguali a ognuno dei presenti, porta con serratura Esperto, cesta = deposito di gilda (serratura Adepto)
+//  * comandi staff (console, solo admin): elmorotto_on (riattiva il dungeon), elmorotto_status (on = attivo, off = conquistato)
+//    e quelli di prova: elmorotto_vai, elmorotto_reset, elmorotto_test, elmorotto_test_veloce, elmorotto_conquista, elmorotto_punti, elmorotto_qui_<punto>
+// Il codice che gira nel gioco (serrature, scasso, comandi da console) viene mandato dal server (makeProperty/makeEventSource):
+// NON serve cambiare skymp5-client.js. L'IA dei banditi usa il sistema rbFauna gia' nel client (come giganti e animali).
+(function () {
+  const DG = global.__rbDung = global.__rbDung || { attori: {}, base: null, claim: null, triggered: false, prossimoReset: 0, permessi: {}, cestaAperta: false, avviato: false, ultimoInvio: {}, prop: {}, msgN: 0 };
+  if (DG.ver === 3 || DG.ver === 4) {   // v5 (23/11): vita giusta dei banditi; v4: arcieri: arcieri con la base da arciere di Skyrim -> banditi rifatti
+    Object.keys(DG.attori || {}).forEach(function (k) { try { mpDestroy(Number(k)); } catch (e) { } });
+    DG.ver = 5; DG.base = null; DG.avviato = false; DG.attori = {}; DG.baseNati = false;
+  }
+  if (DG.ver !== 5) {   // v3: punti ricaricati (cesta nuova nell'atrio); v2: nome della cella con la maiuscola ("Skyrim.esm"); via i banditi rimasti senza posto dalla v1
+    DG.ver = 5; DG.E = null; DG.P = null; DG.base = null; DG.avviato = false; DG.attori = {};
+    let n = 0; for (let i = 1; i <= 0x2000; i++) { const id = 0xff000000 + i; try { if (mp.get(id, "profileId") !== -1) continue; const ld = mp.get(id, "locationalData"); if (ld && ld.cellOrWorldDesc) continue; if (mp.get(id, "private.rbTitle")) continue; mpDestroy(id); n++; } catch (e) { } }
+    if (n) log("[DUNGEON] tolti " + n + " banditi nati senza posto (v1)");
+  }
+  const NOME = "Valle dell'Elmo Rotto";
+  const ESM_FILE = "dungeon-elmorotto-esm.json";     // dati letti da Skyrim.esm (cella, porte, banditi e cesta originali)
+  const PUNTI_FILE = "dungeon-elmorotto.json";       // punti di spawn (modificabili in gioco con elmorotto_qui_<punto>)
+  const STATO_FILE = "dungeon-stato.json";           // conquistato si/no, generazione delle chiavi, deposito di gilda (resta dopo i riavvii)
+  const RESET_MS = 60 * 60 * 1000;
+  const CLAIM_MIN_DEF = 8, AVVISO_MS = 5 * 60 * 1000, ONDATE_MS = [10 * 60 * 1000, 20 * 60 * 1000], ONDATA_N = 24, PAUSA_MAX_MS = 2 * 60 * 1000;
+  const LVL_CESTA = 1, LVL_GILDA = 50, LVL_PORTA = 75;   // Skyrim: Novizio 1, Apprendista 25, Adepto 50, Esperto 75, Maestro 100
+  // 27/11 b: in Skyrim le chiavi vere (KEYM) non si possono gettare (regola fissa). La chiave del dungeon ora e' un oggetto "varie" (0xAADB6,
+  // nel gioco il teschio di Saerek, di un luogo fuori dai nostri feudi) a cui il client (skymp5-client.js, RB-DUNGEON 27/11 b) da' modello e nome
+  // della chiave vera: si getta e si raccoglie come un lingotto e apre porta e cesta (il controllo della chiave lo fa il server).
+  // CHIAVE_VECCHIA = la chiave di prima (Forte Sungard): vale ancora e viene cambiata da sola in quella nuova.
+  const CHIAVE = 0x000AADB6, CHIAVE_VECCHIA = 0x000798C1, CHIAVI_N = 3, CHIAVE_NOME = "Chiave della Valle dell'Elmo Rotto";
+  const PERMESSO_MS = 5 * 60 * 1000;   // dopo uno scasso riuscito della porta/cesta di gilda si passa per 5 minuti
+  const BASE_BANDITO = 0x00039D01, BASE_CAPO = 0x0003DF02, BASE_ARCIERE = 0x00037C05;   // EncBandit02Melee1HNordM, EncBandit05Boss2HNordM, EncBandit02MissileNordM (stile di combattimento da arciere)   // bandito fuorilegge, capo dei banditi (gli arcieri: bandito fuorilegge con arco)
+  const LONGBOW = 0x0003B562, FRECCIA_FERRO = 0x0001397D, FRECCIA_ACCIAIO = 0x0001397F, GRIMALDELLO = 0x0000000A;
+  const FRECCE = [0x1397D, 0x1397F, 0x139BB, 0x139BC, 0x139BD, 0x139BE, 0x139BF, 0x20DDF, 0x34182, 0x38341];
+  const INGREDIENTI = [0x77E1C, 0x77E1D, 0x77E1E, 0x45C28, 0x134AA, 0x4B0BA, 0x1B3BD, 0x3F7F8];   // fiore di montagna blu/rosso/viola, lavanda, cardo, grano, bacche di neve, cotone della tundra
+  const CIBO = [0x65C97, 0x64B2E, 0x64B31, 0x64B3F, 0x64B41, 0x669A5, 0x64B40, 0x722BD];   // pane, mela, spicchio di formaggio, cavolo, patata, porro, carota, carne di cervo cotta
+  const TITOLI = { bandito: "Bandito", bandito_capo: "Capo dei banditi", bandito_arciere: "Bandito arciere" };
+  // vita (stesso sistema dei forti: barra piena alla nascita, colpi necessari come una vita di N con armi d'acciaio)
+  ORC_HP.bandito = 36; ORC_HP.bandito_arciere = 36; ORC_HP.bandito_capo = 56;
+  ORC_BASE_HP.bandito = 65; ORC_BASE_HP.bandito_arciere = 65; ORC_BASE_HP.bandito_capo = 175;   // 23/11: vita vera del server = vita della razza (Nord 50) + scarto ACBS (bandito 15, capo 125); l'orco e' 50 + 175 = 225
+
+  const dlog = function (t) { log("[DUNGEON] " + t); };
+  const leggi = function (f, d) { try { return JSON.parse(_fs.readFileSync(f, "utf8")); } catch (e) { return d; } };
+  const scrivi = function (f, o) { try { _fs.writeFileSync(f, JSON.stringify(o, null, 1)); } catch (e) { dlog("scrittura " + f + " fallita " + e); } };
+  let STATO = global.__rbDungStato = global.__rbDungStato || leggi(STATO_FILE, null) || {};
+  if (!STATO.elmorotto) STATO.elmorotto = { conquistato: false, gen: 1, quando: 0, gilda: null, cesta: 0, attori: [] };
+  const ST = STATO.elmorotto;
+  const minimo = function () { return CLAIM_MIN_DEF; };   // 25/11: sempre 8 giocatori (per le prove si usa set_player_N, non piu' il file: c'era rimasto minGiocatori 1)
+  const salva = function () { ST.attori = Object.keys(DG.attori).map(Number); scrivi(STATO_FILE, STATO); };
+  const forma = function (x) { let d = null; try { d = mp.getDescFromId(x); } catch (e) { } if (!d) d = Number(x).toString(16) + ":Skyrim.esm"; return { type: "form", desc: d }; };
+  const scala = function () { return DG.claim && DG.claim.veloce ? 10 : 1; };   // elmorotto_test_veloce: tempi della conquista divisi per 10
+
+  // ---------- 1) dati da Skyrim.esm: cella, porte verso l'esterno, banditi e cesta originali ----------
+  function leggiEsm() {
+    let zlib = null; try { zlib = require("zlib"); } catch (e) { }
+    let path = null; try { path = JSON.parse(_fs.readFileSync("server-settings.json", "utf8")).loadOrder[0]; } catch (e) { }
+    if (!path) { dlog("ESM: percorso di Skyrim.esm non trovato in server-settings.json"); return null; }
+    const t0 = Date.now(); const fd = _fs.openSync(path, "r"); const hb = Buffer.alloc(24);
+    const rd = function (pos, n) { const b = Buffer.alloc(n); _fs.readSync(fd, b, 0, n, pos); return b; };
+    const hdr = function (pos) { _fs.readSync(fd, hb, 0, 24, pos); return { tag: hb.toString("latin1", 0, 4), size: hb.readUInt32LE(4), a: hb.readUInt32LE(8), b: hb.readInt32LE(12), flags: hb.readUInt32LE(8), id: hb.readUInt32LE(12) }; };
+    const dati = function (pos, h) { let d = rd(pos + 24, h.size); if (h.flags & 0x40000) d = zlib.inflateSync(d.slice(4)); return d; };
+    const campi = function (d) { const o = {}; let i = 0; while (i + 6 <= d.length) { const t = d.toString("latin1", i, i + 4), n = d.readUInt16LE(i + 4); if (!o[t]) o[t] = d.slice(i + 6, i + 6 + n); i += 6 + n; } return o; };
+    const celle = []; let target = null; const refs = [];
+    const walk = function (pos, end, depth) {
+      while (pos < end) {
+        const h = hdr(pos);
+        if (h.tag === "GRUP") {
+          const gtype = h.b, gend = pos + h.size, label = hb.toString("latin1", 8, 12), lab = h.a; let enter = false;
+          if (depth === 0) enter = label === "CELL";
+          else if (gtype === 2 || gtype === 3) enter = true;
+          else if (gtype === 6) enter = !!(target && lab === target.id);
+          else if (gtype === 8 || gtype === 9) enter = true;
+          if (enter) walk(pos + 24, gend, depth + 1);
+          pos = gend; continue;
+        }
+        if (h.tag === "CELL") {
+          try { const f = campi(dati(pos, h)); const ed = f.EDID ? f.EDID.toString("latin1").replace(/\0.*$/, "") : ""; if (/brokenhelm/i.test(ed)) { celle.push({ id: h.id, ed: ed }); if (!target) target = { id: h.id, ed: ed }; } } catch (e) { }
+        } else if ((h.tag === "REFR" || h.tag === "ACHR") && target) {
+          try {
+            const f = campi(dati(pos, h)); const r = { tag: h.tag, id: h.id, base: f.NAME ? f.NAME.readUInt32LE(0) : 0, dis: (h.flags & 0x800) ? 1 : 0 };
+            if (f.DATA && f.DATA.length >= 24) { r.p = [f.DATA.readFloatLE(0), f.DATA.readFloatLE(4), f.DATA.readFloatLE(8)].map(Math.round); r.rz = Math.round(f.DATA.readFloatLE(20) * 180 / Math.PI); }
+            if (f.XTEL && f.XTEL.length >= 16) r.tel = { porta: f.XTEL.readUInt32LE(0), p: [f.XTEL.readFloatLE(4), f.XTEL.readFloatLE(8), f.XTEL.readFloatLE(12)].map(Math.round) };
+            if (f.XLOC && f.XLOC.length >= 1) r.lock = f.XLOC.readUInt8(0);
+            refs.push(r);
+          } catch (e) { }
+        }
+        pos += 24 + h.size;
+      }
+    };
+    try { walk(0, _fs.fstatSync(fd).size, 0); } catch (e) { dlog("ESM: errore lettura " + e); }
+    try { _fs.closeSync(fd); } catch (e) { }
+    if (!target) { dlog("ESM: cella BrokenHelmHollow NON trovata"); return null; }
+    // nome e tipo delle basi
+    refs.forEach(function (r) { try { const rr = mp.lookupEspmRecordById(r.base); const rc = rr && rr.record; if (rc) { r.t = String(rc.type); r.ed = String(rc.editorId || ""); } } catch (e) { } });
+    // porta esterna: la destinazione delle porte interne; dalla porta esterna si legge il punto d'arrivo dentro la grotta
+    const esterne = [];
+    refs.filter(function (r) { return r.tel; }).forEach(function (r) {
+      const e = { id: r.tel.porta, fuori: r.tel.p, interna: r.id, arrivo: null, pos: null };
+      try {
+        const rr = mp.lookupEspmRecordById(r.tel.porta); const rc = rr && rr.record; const fl = (rc && rc.fields) || [];
+        const bytes = function (t) { const x = fl.find(function (q) { return q.type === t; }); if (!x) return null; const b = Buffer.alloc(x.data.length); for (let i = 0; i < x.data.length; i++) b[i] = x.data[i]; return b; };
+        const xt = bytes("XTEL"), da = bytes("DATA");
+        if (xt && xt.length >= 16) e.arrivo = [xt.readFloatLE(4), xt.readFloatLE(8), xt.readFloatLE(12)].map(Math.round);
+        if (da && da.length >= 12) e.pos = [da.readFloatLE(0), da.readFloatLE(4), da.readFloatLE(8)].map(Math.round);
+      } catch (x) { }
+      esterne.push(e);
+    });
+    const out = { cella: target.id, cellaEd: target.ed, celleTrovate: celle, porte: esterne, refs: refs, letto: new Date().toISOString(), ms: Date.now() - t0 };
+    scrivi(ESM_FILE, out);
+    dlog("ESM: cella " + target.ed + " (" + target.id.toString(16) + "), " + refs.length + " riferimenti, porte verso l'esterno " + esterne.map(function (e) { return e.id.toString(16); }).join(",") + " in " + out.ms + " ms");
+    return out;
+  }
+
+  // ---------- 2) punti di spawn: dai banditi originali di Skyrim (stessi posti), modificabili in gioco ----------
+  const d2 = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  function puntiDefault(E) {
+    const ach0 = E.refs.filter(function (r) { return r.tag === "ACHR" && r.p; });
+    const ach = ach0.some(function (r) { return /bandit/i.test(r.ed || ""); }) ? ach0.filter(function (r) { return /bandit/i.test(r.ed || ""); }) : ach0;   // solo i banditi (niente animali o prigionieri)
+    const arcieri = ach.filter(function (r) { return /missile|archer|bow/i.test(r.ed || ""); });
+    const boss = ach.filter(function (r) { return /boss|chief/i.test(r.ed || "") && arcieri.indexOf(r) < 0; });
+    const mischia = ach.filter(function (r) { return arcieri.indexOf(r) < 0 && boss.indexOf(r) < 0; });
+    const porta = E.porte[0] || {};
+    const intDoor = E.refs.find(function (r) { return r.id === porta.interna; });
+    const entrata = porta.arrivo || (intDoor && intDoor.p) || (ach[0] && ach[0].p) || [0, 0, 0];
+    const conts = E.refs.filter(function (r) { return r.t === "CONT" && r.p && !r.dis; });
+    let cesta = conts.find(function (r) { return /banditchestboss/i.test(r.ed || ""); }) || conts.find(function (r) { return /boss/i.test(r.ed || ""); });
+    if (!cesta) { const cx = ach.length ? [ach.reduce(function (s, r) { return s + r.p[0]; }, 0) / ach.length, ach.reduce(function (s, r) { return s + r.p[1]; }, 0) / ach.length] : entrata; cesta = conts.filter(function (r) { return /treas/i.test(r.ed || ""); }).sort(function (a, b) { return d2(a.p, cx) - d2(b.p, cx); })[0]; }
+    const c = cesta ? cesta.p : (ach[0] ? ach[0].p : entrata);
+    const pt = function (r) { return { x: r.p[0], y: r.p[1], z: r.p[2], r: r.rz || 0 }; };
+    const intorno = function (k, R) { const a = k * 1.3; return { x: Math.round(c[0] + Math.cos(a) * R), y: Math.round(c[1] + Math.sin(a) * R), z: c[2], r: 0 }; };
+    const usati = [];
+    const prendi = function (lista) { const r = lista.find(function (q) { return usati.indexOf(q) < 0; }); if (r) usati.push(r); return r; };
+    const capoR = prendi(boss) || prendi(mischia.slice().sort(function (a, b) { return d2(b.p, entrata) - d2(a.p, entrata); }));
+    const P = { capo: capoR ? pt(capoR) : intorno(0, 250), banditi: [], arcieri: [] };
+    const vicini = mischia.slice().sort(function (a, b) { return d2(a.p, c) - d2(b.p, c); });
+    for (let i = 0; i < 3; i++) { const r = prendi(vicini); P.banditi.push(r ? pt(r) : intorno(i + 1, 300)); }
+    for (let i = 0; i < 4; i++) { const r = prendi(arcieri) || prendi(ach); P.arcieri.push(r ? pt(r) : intorno(i + 4, 650)); }
+    const dx = c[0] - entrata[0], dy = c[1] - entrata[1], L = Math.hypot(dx, dy) || 1;
+    P.entrata = { x: entrata[0], y: entrata[1], z: entrata[2] };
+    P.roccia = { x: Math.round(entrata[0] + dx / L * 600), y: Math.round(entrata[1] + dy / L * 600), z: entrata[2] };   // da tarare in gioco: elmorotto_qui_roccia
+    P.cesta = cesta ? { id: cesta.id, base: cesta.base, x: c[0], y: c[1], z: c[2] } : null;
+    P.nota = "Punti presi dai banditi originali di Skyrim in questa grotta (" + ach.length + " trovati: " + arcieri.length + " arcieri, " + boss.length + " capi). Si cambiano in gioco con elmorotto_qui_<punto>.";
+    return P;
+  }
+  function carica() {
+    if (DG.E && DG.P) return true;
+    let E = leggi(ESM_FILE, null);
+    if (!E || !E.cella) { if (Date.now() - (DG.esmProva || 0) < 600000) return false; DG.esmProva = Date.now(); E = leggiEsm(); }   // se fallisce riprova ogni 10 minuti
+    if (!E) return false;
+    DG.E = E; DG.cella = E.cella.toString(16) + ":Skyrim.esm"; DG.cellaMin = DG.cella.toLowerCase();   // il server vuole "Skyrim.esm" con la maiuscola
+    DG.porte = E.porte.map(function (p) { return p.id; });
+    let P = leggi(PUNTI_FILE, null);
+    if (!P || !P.entrata) { P = puntiDefault(E); scrivi(PUNTI_FILE, P); dlog("punti di spawn creati da Skyrim.esm -> " + PUNTI_FILE); }
+    DG.P = P;
+    return true;
+  }
+
+  // ---------- 3) giocatori dentro la grotta ----------
+  function dentro() {
+    const out = [];
+    onlineUsers().forEach(function (u) {
+      try {
+        const a = mp.getUserActor(u); if (!a) return; const ld = mp.get(a, "locationalData");
+        if (!ld || String(ld.cellOrWorldDesc).toLowerCase() !== DG.cellaMin) return;
+        out.push({ u: u, a: a, pid: profileOfUser(u), pos: ld.pos, vivo: mp.get(a, "isDead") !== true });
+      } catch (e) { }
+    });
+    Object.keys(global.__rbFakePlayers || {}).forEach(function (k) { const f = global.__rbFakePlayers[k]; if (f.cella === DG.cella) out.push({ u: -1, a: 0, pid: k, pos: f.pos, vivo: f.vivo !== false, finto: true }); });
+    // set_player_N (prove): con i giocatori veri dentro ci sono altri giocatori SIMULATI, fino ad arrivare a N in tutto.
+    // Stanno dove sta il primo giocatore vero, sono vivi finche' e' vivo almeno un giocatore vero, escono quando escono i veri.
+    if (DG.setPlayer) {
+      const veri = out.filter(function (p) { return !p.finto && p.u >= 0; });
+      if (veri.length) { const vivoVero = veri.some(function (p) { return p.vivo; }); for (let i = veri.length; i < DG.setPlayer; i++) out.push({ u: -1, a: 0, pid: "simulato" + i, pos: veri[0].pos, vivo: vivoVero, finto: true, sim: true }); }
+    }
+    return out;
+  }
+  function vicinoPorta() {   // giocatori fuori, vicino alla porta esterna (per la serratura della porta)
+    const out = []; const pe = (DG.E.porte[0] || {}).pos; if (!pe) return out;
+    onlineUsers().forEach(function (u) { const p = PLAYERS[u]; if (p && p.world === 0x3c && Math.hypot(p.pos[0] - pe[0], p.pos[1] - pe[1]) < 4000) out.push({ u: u, a: mp.getUserActor(u), pid: profileOfUser(u) }); });
+    return out;
+  }
+  const banner = function (lista, testo) { lista.forEach(function (p) { if (p.u >= 0) sendTo(p.u, { customPacketType: "rbBanner", text: testo }); }); dlog("scritta a " + lista.length + " giocatori: " + testo); };
+  const avviso = function (lista, testo) { lista.forEach(function (p) { if (p.u >= 0) sendTo(p.u, { customPacketType: "rbNotify", text: testo }); }); };
+
+  // ---------- 4) banditi ----------
+  function vivo(id) { try { return !!DG.attori[id] && mp.get(id, "isDead") !== true; } catch (e) { return false; } }
+  function equipaggia(id, kind) {
+    try {
+      const W = getWeaponIds(); const inv = mp.get(id, "inventory"); if (!inv || !inv.entries) return;
+      const out = inv.entries.filter(function (e) { return !W.w.has(e.baseId) && !W.s.has(e.baseId) && FRECCE.indexOf(e.baseId) < 0; });
+      if (kind === "bandito_arciere") { out.push({ baseId: LONGBOW, count: 1, worn: true }); out.push({ baseId: FRECCIA_FERRO, count: 40, worn: true }); }
+      else { out.push({ baseId: STEEL_SWORD, count: 1, worn: true }); out.push({ baseId: STEEL_SHIELD, count: 1, worn: true }); }
+      mpSet(id, "inventory", { entries: out });
+    } catch (e) { dlog("equipaggiamento errore " + e); }
+  }
+  function nasci(p, kind, tipo, slot) {
+    const id = mpPlace(kind === "bandito_capo" ? BASE_CAPO : (kind === "bandito_arciere" ? BASE_ARCIERE : BASE_BANDITO));
+    mpSet(id, "locationalData", { cellOrWorldDesc: DG.cella, pos: [p.x, p.y, p.z + 20], rot: [0, 0, p.r || 0] });
+    mpSet(id, "private.rbEvoked", true); mpSet(id, "private.rbTitle", TITOLI[kind]);
+    DG.attori[id] = { kind: kind, tipo: tipo, slot: slot, home: [p.x, p.y, p.z], nato: Date.now() };
+    if (slot) slot.id = id;
+    (function (a) { setTimeout(function () { sanitizeInventory(a, "nascita"); }, 700); setTimeout(function () { equipaggia(a, kind); }, 900); })(id);
+    applyOrcHp(id, kind);
+    return id;
+  }
+  function slotsBase() {
+    if (DG.base) return DG.base;
+    const P = DG.P; DG.base = [{ p: P.capo, kind: "bandito_capo", id: 0 }];
+    P.banditi.forEach(function (p) { DG.base.push({ p: p, kind: "bandito", id: 0 }); });
+    P.arcieri.forEach(function (p) { DG.base.push({ p: p, kind: "bandito_arciere", id: 0 }); });
+    return DG.base;
+  }
+  function baseRipulito() { const S = slotsBase(); return DG.baseNati && S.every(function (s) { return !s.id || !vivo(s.id); }); }
+  function rinasciBase(motivo) {
+    if (ST.conquistato) return 0;
+    let n = 0; const S = slotsBase(); const coda = [];
+    const tutti = /reset_dungeon|reset_all/.test(String(motivo || ""));   // comandi admin: rifaccio TUTTI i banditi (anche i vivi feriti o spostati), nuovi al loro posto
+    S.forEach(function (s) { if (s.id && vivo(s.id) && !tutti) return; if (s.id) { if (tutti && vivo(s.id)) { try { mpDestroy(s.id); } catch (e) { } try { delete global.__rbHpScale[s.id]; } catch (e) { } } delete DG.attori[s.id]; } s.id = 0; coda.push(s); });
+    n = coda.length; if (tutti) DG.triggered = false;
+    if (coda.length) { DG.baseNati = false; DG.ripulitoGestito = false; }   // 24/11: finche' non sono nati tutti, la conquista non deve partire (prima partiva da sola dopo elmorotto_on)
+    let i = 0; const t = setInterval(function () {
+      for (let c = 0; c < 2 && i < coda.length; c++, i++) { try { nasci(coda[i].p, coda[i].kind, "base", coda[i]); } catch (e) { dlog("nascita errore " + e); } }
+      if (i >= coda.length) { clearInterval(t); DG.baseNati = true; salva(); }
+    }, 600);
+    if (!cestaId() && !DG.cestaInCreazione) {   // cesta creata dal server (quella di Skyrim nel gioco e' spenta): nasce accanto a un bandito appena nato
+      DG.cestaInCreazione = true;
+      setTimeout(function () { DG.cestaInCreazione = false; try { if (creaCestaAccanto()) riempiCesta(motivo + ", cesta nuova"); } catch (x) { dlog("cesta nuova errore " + x); } }, 6000);
+    } else riempiCesta(motivo);
+    DG.prossimoReset = Date.now() + RESET_MS; DG.triggered = false;
+    dlog("reset (" + motivo + "): rinascono " + coda.length + " banditi, cesta rifatta; prossimo reset tra 60 minuti");
+    return coda.length;
+  }
+  function rimettiACasa(motivo) {   // nessuno dentro: i banditi vivi tornano al LORO punto di spawn a vita piena (rifatti nuovi); i morti restano morti fino al reset dell'ora
+    const S = slotsBase(); let n = 0;
+    S.forEach(function (s) {
+      if (!s.id || !vivo(s.id)) return;
+      const A0 = DG.attori[s.id]; if (A0 && Date.now() - (A0.nato || 0) < 30000) return;   // appena nato: e' gia' al suo posto
+      let lontano = false, ferito = false;
+      try { const ps = mp.get(s.id, "pos"); lontano = !!ps && Math.hypot(ps[0] - s.p.x, ps[1] - s.p.y) > 250 || Math.abs(ps[2] - s.p.z) > 250; } catch (e) { }
+      try { const sc = global.__rbHpScale[s.id]; ferito = sc ? sc.last < 0.999 : (getHp(s.id) < 0.999); } catch (e) { }
+      if (!lontano && !ferito) return;
+      const old = s.id; try { mpDestroy(old); } catch (e) { } delete DG.attori[old]; try { delete global.__rbHpScale[old]; } catch (e) { }
+      s.id = 0; nasci(s.p, s.kind, "base", s); n++;
+    });
+    if (n) { salva(); dlog("nessun giocatore dentro (" + motivo + "): " + n + " banditi rifatti al loro punto di spawn"); }
+    return n;
+  }
+
+  // ---------- 5) cesta ----------
+  function cestaId() {
+    if (ST.cesta) return ST.cesta;
+    const C = DG.P.cesta; if (!C) return 0;
+    if (C.id && !C.nuova) return C.id;
+    return 0;
+  }
+  // 24/11: loot della cesta prima della conquista (deciso da Davide)
+  const ARCO_CACCIA = 0x00013985;
+  const SET_ACCIAIO = [0x13955, 0x13987, 0x13989, 0x1398A, 0x13984, 0x13983, 0x13954, 0x13951, 0x13953, 0x13952];   // scudo, spadone, spada, martello, ascione, ascia, elmo, stivali/gambali, guanti, armatura
+  const FERRO_GREZZO = 0x00071CF3, LINGOTTO_FERRO = 0x0005ACE4, LINGOTTO_ACCIAIO = 0x0005ACE5, AMETISTA = 0x00063B46, LINGOTTO_ORICALCO = 0x0005AD99;
+  function tiraCesta() {
+    const e = []; const add = function (b, n) { const x = e.find(function (q) { return q.baseId === b; }); if (x) x.count += n; else e.push({ baseId: b, count: n }); };
+    const uno = function (a) { return a[Math.floor(Math.random() * a.length)]; };
+    // 100%
+    add(ARCO_CACCIA, 1);
+    add(FRECCIA_ACCIAIO, 10);
+    add(GOLD, rnd(40, 100));
+    add(uno(SET_ACCIAIO), 1);
+    const porz = rnd(1, 5); for (let i = 0; i < porz; i++) add(uno(CIBO), 1);
+    // 30%: uno fra ferro grezzo (1-5), lingotti di ferro (1-2), lingotto d'acciaio
+    if (Math.random() < 0.30) { const t = rnd(1, 3); if (t === 1) add(FERRO_GREZZO, rnd(1, 5)); else if (t === 2) add(LINGOTTO_FERRO, rnd(1, 2)); else add(LINGOTTO_ACCIAIO, 1); }
+    // 10%: uno fra ametista e lingotto d'oricalco
+    if (Math.random() < 0.10) add(Math.random() < 0.5 ? AMETISTA : LINGOTTO_ORICALCO, 1);
+    return e;
+  }
+  function riempiCesta(motivo) {
+    const id = cestaId(); if (!id) { dlog("cesta: nessuna cesta trovata (usa elmorotto_qui_cesta)"); return; }
+    try { const e = tiraCesta(); mpSet(id, "inventory", { entries: e }); DG.cestaAperta = false; dlog("cesta " + id.toString(16) + " riempita (" + motivo + "): " + e.map(function (x) { return x.baseId.toString(16) + "x" + x.count; }).join(", ")); }
+    catch (e) {
+      dlog("cesta " + id.toString(16) + " errore riempimento: " + e);
+      if (!ST.cesta && !DG.cestaRifatta) { DG.cestaRifatta = true; setTimeout(function () { try { if (creaCestaAccanto()) riempiCesta(motivo + ", cesta nuova"); } catch (x) { dlog("cesta nuova errore " + x); } }, 6000); }
+    }
+  }
+  function creaCestaAccanto() {   // la cesta di Skyrim non risponde al server: ne metto una uguale nello stesso punto (spostata accanto a un bandito vivo, come i forzieri dei giganti)
+    const C = DG.P.cesta; if (!C) return 0;
+    const anc = Object.keys(DG.attori).map(Number).find(function (k) { return vivo(k) && DG.attori[k].tipo === "base"; }); if (!anc) { dlog("cesta nuova: nessun bandito vivo come riferimento"); return 0; }
+    const ap = mp.get(anc, "pos"); const id = mpPlace(C.base || 0x0002064F);
+    mp.callPapyrusFunction("method", "ObjectReference", "MoveTo", forma(id), [forma(anc), C.x - ap[0], C.y - ap[1], C.z - ap[2], false]);
+    try { mp.callPapyrusFunction("method", "ObjectReference", "Enable", forma(id), [false]); } catch (e) { }
+    try { if (C.id) mp.callPapyrusFunction("method", "ObjectReference", "Disable", forma(C.id), [false]); } catch (e) { }
+    ST.cesta = id; salva(); dlog("cesta nuova " + id.toString(16) + " al posto di quella di Skyrim"); return id;
+  }
+  function creaCestaQui(actor) {   // elmorotto_qui_cesta: nuova cesta dove sta l'admin (la cesta originale di Skyrim viene spenta)
+    const C = DG.P.cesta || {}; const base = C.base || 0x0002064F;   // TreasBanditChestBoss
+    const id = mpPlace(base);
+    mp.callPapyrusFunction("method", "ObjectReference", "MoveTo", forma(id), [forma(actor), 0, 0, 0, true]);
+    try { mp.callPapyrusFunction("method", "ObjectReference", "Enable", forma(id), [false]); } catch (e) { }
+    const vecchia = cestaId(); if (vecchia) { try { mp.callPapyrusFunction("method", "ObjectReference", "Disable", forma(vecchia), [false]); } catch (e) { } }
+    ST.cesta = id; salva();
+    if (!ST.conquistato) riempiCesta("cesta nuova");
+    return id;
+  }
+  function haChiave(actor) {
+    try { const inv = mp.get(actor, "inventory"); return !!(inv && inv.entries && inv.entries.some(function (e) { return (e.baseId === CHIAVE || e.baseId === CHIAVE_VECCHIA) && e.count > 0; })); } catch (e) { return false; }
+  }
+  function permesso(actor, rid) { const t = DG.permessi[actor + ":" + rid]; return !!(t && Date.now() - t < PERMESSO_MS); }
+
+  // ---------- 6) codice che gira nel gioco ----------
+  // serrature: valore { n, l: [[id server, livello, apri]], m: {n, t} }  (apri = questo giocatore ha la chiave o ha scassinato)
+  // Il client di Reborn RP manda al server le righe della console che contengono 'Script command ... not found' (pacchetto rbDbg):
+  // i comandi elmorotto_ e gli eventi dello scasso passano da li' (come i comandi trasforma_).
+  // Nel gioco le ceste/porte create dal server hanno l'attivazione bloccata da SkyMP (le apre il server). Per avere il minigioco dello scasso
+  // si usa il sistema dei forzieri dei giganti: elenco globalThis.__rbGigChiusiLocal + pacchetti rbGigScasso / rbGigAperto (vedi skymp5-client.js).
+  // valore: { n, l: [[id server, livello, apri, (x, y, z, angolo per la cesta creata dal server)]], m: {n, t} }
+  const OWNER_JS = [
+    "var sp = ctx.sp, st = ctx.state, now = Date.now();",
+    "var say = function (t) { try { sp.printConsole(t); } catch (e) { } };",
+    // comandi corti: il client di Reborn RP inoltra al server le righe 'evoca_<nome>_<numero>' senza limite (le righe 'Script command' solo le prime 20)
+    "var v = ctx.value; if (!v) return;",
+    "if (v.m && st.dgM !== v.m.n) { st.dgM = v.m.n; if (!v.m.ts || Math.abs(now - v.m.ts) < 15000) say(v.m.t); }",
+    "if (v.q && st.dgQ !== v.q.n) { st.dgQ = v.q.n; for (var j = 0; j < v.q.b.length; j++) { try { var bid = ctx.getFormIdInClientFormat(v.q.b[j][0]); var a = sp.Actor.from(sp.Game.getFormEx(bid)); if (!a) { say('[DGSONDA] ' + v.q.b[j][1] + ' non caricato'); continue; } var w = a.getEquippedWeapon(false), w2 = a.getEquippedWeapon(true), sh = a.getEquippedShield(); say('[DGSONDA2] ' + v.q.b[j][1] + ' frecce ferro=' + a.getItemCount(sp.Game.getFormEx(0x1397D)) + ' acciaio=' + a.getItemCount(sp.Game.getFormEx(0x1397F)) + ' combatte=' + a.isInCombat() + ' bersaglio=' + (a.getCombatTarget() ? a.getCombatTarget().getFormID().toString(16) : '-') + ' arma=' + (w ? w.getName() : '-')); say('[DGSONDA] ' + v.q.b[j][1] + ' ' + v.q.b[j][0].toString(16) + ' vitaBase=' + a.getBaseActorValue('Health') + ' vita=' + Math.round(a.getActorValue('Health')) + ' livello=' + a.getLevel() + ' arma=' + (w ? w.getName() : '-') + ' sinistra=' + (w2 ? w2.getName() : '-') + ' scudo=' + (sh ? sh.getName() : '-') + ' arco=' + (a.getEquippedItemType(1) === 7) + ' pos=' + Math.round(a.getPositionX()) + ',' + Math.round(a.getPositionY()) + ',' + Math.round(a.getPositionZ()) + ' combatte=' + a.isInCombat() + ' scudiAcciaio=' + a.getItemCount(sp.Game.getFormEx(0x13955)) + ' frecceFerro=' + a.getItemCount(sp.Game.getFormEx(0x1397D)) + ' bersaglio=' + (a.getCombatTarget() ? a.getCombatTarget().getFormID().toString(16) : '-')); } catch (e) { say('[DGSONDA] errore ' + e); } } }",
+    "if (now - (st.dgT || 0) < 300) return; st.dgT = now;",
+    // banditi del dungeon: finche' sono calmi (nessuno ha superato la roccia) stanno fermi al loro posto; spada+scudo e arco sempre in mano
+    "var H = v.h || [];",
+    "for (var k = 0; k < H.length; k++) {",
+    "  try {",
+    "    var hid = ctx.getFormIdInClientFormat(H[k][0]); if (!hid) continue; var ba = sp.Actor.from(sp.Game.getFormEx(hid)); if (!ba || ba.isDead()) continue;",
+    "    st.eq = st.eq || {}; if (!st.eq[hid] || now - st.eq[hid] > 5000) { st.eq[hid] = now; try { if (H[k][5] === 1 && !ba.getEquippedShield()) { var shf = sp.Game.getFormEx(0x13955); if (shf) ba.equipItem(shf, false, true); } if (H[k][5] === 2) { var arF = sp.Game.getFormEx(0x1397D); if (arF && ba.getItemCount(arF) < 10) { ba.addItem(arF, 40, true); ba.equipItem(arF, false, true); } } if (H[k][5] === 2 && ba.getEquippedItemType(1) !== 7) { var bw = sp.Game.getFormEx(0x3B562); if (bw && ba.getItemCount(bw) > 0) ba.equipItem(bw, false, true); var ar = sp.Game.getFormEx(0x1397D); if (ar && ba.getItemCount(ar) > 0) ba.equipItem(ar, false, true); } } catch (e) { } }",
+    // dopo la roccia: tolgo la calma (Aggressione 0 messa dal sistema fauna) e li mando all'attacco se non combattono
+    // 27/11: banditi della conquista (tipo 3). Il gioco a volte li fa comparire davanti al giocatore e poi li sposta: finche' non sono stati visti
+    // almeno una volta vicino all'entrata li tengo INVISIBILI (alpha 0) e li rimetto all'entrata; appena ci sono, tornano visibili.
+    "    if (H[k][5] === 3) { st.wok = st.wok || {}; var wx = ba.getPositionX() - H[k][1], wy = ba.getPositionY() - H[k][2]; var wd = wx * wx + wy * wy;",
+    "      if (!st.wok[hid]) { if (wd < 500 * 500) { st.wok[hid] = now; try { ba.setAlpha(1.0, false); } catch (x) { } } else { try { ba.setAlpha(0.0, false); ba.setPosition(H[k][1], H[k][2], H[k][3] + 10); } catch (x) { } } }",
+    "    }",
+    // 27/11: bandito in combattimento ma fermo (non si avvicina) per 6 s e lontano dal giocatore: lo tolgo dal combattimento e lo rimando all'attacco
+    "    if (!v.c) { try { st.mv = st.mv || {}; var pl6 = sp.Game.getPlayer(); var m6 = st.mv[hid]; var px6 = ba.getPositionX(), py6 = ba.getPositionY();",
+    "      if (!m6 || Math.abs(px6 - m6.x) + Math.abs(py6 - m6.y) > 60) { st.mv[hid] = { x: px6, y: py6, t: now }; }",
+    "      else if (now - m6.t > 6000 && pl6 && !pl6.isDead() && ba.getDistance(pl6) > 350 && ba.getDistance(pl6) < 6000) { st.mv[hid] = { x: px6, y: py6, t: now }; try { ba.stopCombat(); ba.evaluatePackage(); ba.startCombat(sp.Actor.from(pl6)); } catch (x) { } }",
+    "    } catch (x) { } }",
+    "    if (!v.c) { try { if (ba.getActorValue('Aggression') < 1) ba.setActorValue('Aggression', 1); if (ba.getActorValue('Confidence') < 3) ba.setActorValue('Confidence', 4); } catch (x) { }",
+    "      try { if (!ba.isInCombat()) { var pl = sp.Game.getPlayer(); st.sc = st.sc || {}; if (pl && !pl.isDead() && ba.getDistance(pl) < 6000 && (!st.sc[hid] || now - st.sc[hid] > 1500)) { st.sc[hid] = now; ba.startCombat(sp.Actor.from(pl)); } } } catch (x) { }",
+    "      continue; }",
+    "    if (ba.isInCombat()) continue;",
+    "    var ddx = ba.getPositionX() - H[k][1], ddy = ba.getPositionY() - H[k][2], ddz = ba.getPositionZ() - H[k][3];",
+    "    if (Math.sqrt(ddx * ddx + ddy * ddy) > 300 || Math.abs(ddz) > 250) { ba.setPosition(H[k][1], H[k][2], H[k][3] + 10); ba.setAngle(0, 0, H[k][4] || 0); }",
+    "  } catch (e) { }",
+    "}",
+    // 27/11: chiavi del dungeon a terra (oggetti del server). Il gioco a volte le crea senza modello o spente: le accendo, ricarico il modello
+    // e le rimetto nel punto del server (al massimo ogni 2 s per chiave).
+    "var K = v.k || []; st.kk = st.kk || {};",
+    "for (var q = 0; q < K.length; q++) { try {",
+    "  var kl = ctx.getFormIdInClientFormat(K[q][0]); if (!kl) continue; var kr = sp.ObjectReference.from(sp.Game.getFormEx(kl)); if (!kr) continue;",
+    "  var ks = st.kk[kl] || (st.kk[kl] = { t: 0, n: 0 }); if (now - ks.t < 2000) continue; ks.t = now;",
+    "  var kpl = sp.Game.getPlayer(); if (!kpl) continue; var kdx = kpl.getPositionX() - K[q][1], kdy = kpl.getPositionY() - K[q][2]; if (kdx * kdx + kdy * kdy > 4000 * 4000) continue;",   // distanza dal punto del SERVER (la copia nel gioco puo' essere lontanissima)
+    "  if (kr.isDisabled()) { kr.enable(false); }",
+    "  if (Math.abs(kr.getPositionX() - K[q][1]) > 30 || Math.abs(kr.getPositionY() - K[q][2]) > 30 || Math.abs(kr.getPositionZ() - K[q][3]) > 60) { kr.setPosition(K[q][1], K[q][2], K[q][3]); }",
+    "  if (!kr.is3DLoaded()) { kr.disable(false); kr.enable(false); }",
+    "} catch (e) { } }",
+    "var L = v.l || [], G = globalThis.__rbGigChiusiLocal = globalThis.__rbGigChiusiLocal || {};",
+    "for (var i = 0; i < L.length; i++) {",
+    "  var rid = L[i][0], lvl = L[i][1], ok = L[i][2], lid = rid, porta = rid < 0xff000000;",
+    "  if (!porta) { try { lid = ctx.getFormIdInClientFormat(rid); } catch (e) { lid = 0; } }",
+    "  if (!lid) continue; var r = null; try { r = sp.ObjectReference.from(sp.Game.getFormEx(lid)); } catch (e) { } if (!r) continue;",
+    // 27/11 sera: il gioco crea la cesta spenta accanto al giocatore e poi la porta al suo posto e la accende da solo (come i personaggi).
+    // Se il nostro codice la accendeva/spostava in quel momento, restava invisibile: ora aspetto 6 s dalla prima volta che la vedo.
+    "  st.cv = st.cv || {}; if (!st.cv[lid]) st.cv[lid] = now;",
+    "  if (L[i].length >= 6 && now - st.cv[lid] > 6000) { try { if (r.isDisabled()) r.enable(false); if (Math.abs(r.getPositionX() - L[i][3]) > 25 || Math.abs(r.getPositionY() - L[i][4]) > 25 || Math.abs(r.getPositionZ() - L[i][5]) > 25) { r.setPosition(L[i][3], L[i][4], L[i][5]); r.setAngle(0, 0, L[i][6] || 0); } } catch (e) { }",
+    // 24/11: la cesta creata dal server nasceva spenta all'entrata; riaccesa e spostata restava INVISIBILE (modello 3D non ricaricato) ma apribile.
+    // Se e' accesa, il giocatore e' vicino e il modello non e' caricato: la spengo e la riaccendo (ricarica il modello), al massimo ogni 3 s.
+    "    try { st.r3 = st.r3 || {}; var pl3 = sp.Game.getPlayer(); if (!r.isDisabled() && !r.is3DLoaded() && pl3 && r.getDistance(pl3) < 5000) { var f3 = st.r3[lid] || (st.r3[lid] = { t: 0, fase: 0 }); if (f3.fase === 1 && now - f3.t > 250) { r.enable(false); f3.fase = 0; f3.t = now; f3.n = (f3.n || 0) + 1; } else if (f3.fase === 0 && now - f3.t > 3000) { r.disable(false); f3.fase = 1; f3.t = now; } } else if (st.r3[lid] && st.r3[lid].fase === 1 && r.isDisabled()) { r.enable(false); st.r3[lid].fase = 0; } } catch (e) { } }",
+    "  try {",
+    "    if (ok) { if (G[lid]) { delete G[lid]; } if (r.isLocked()) r.lock(false, false); r.blockActivation(true);",
+    "      continue; }",
+    "    var e = G[lid] || (G[lid] = { rid: rid, lvl: lvl, chiuso: false, picked: false, dg: 1 }); e.lvl = lvl;",
+    "    if (e.picked) { r.blockActivation(true); continue; }",   // 24/11: la cesta scassinata la fa aprire dal server il client (skymp5-client.js, RB-DUNGEON)
+    "    var lpAperto = false; try { lpAperto = sp.Ui.isMenuOpen('Lockpicking Menu'); } catch (x) { } if (lpAperto) continue;",   // durante lo scasso non richiudo (prima la serratura si richiudeva appena scassinata)
+    "    r.blockActivation(false); if (!r.isLocked()) r.lock(true, false); if (r.getLockLevel() !== lvl) r.setLockLevel(lvl);",
+    "  } catch (e) { }",
+    "}",
+  ].join("\n");
+  try { mp.makeProperty("rbDung", { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: OWNER_JS, updateNeighbor: "" }); dlog("proprieta' rbDung registrata"); } catch (e) { dlog("makeProperty errore: " + e); }
+  // 24/11: i comandi corti arrivano dal pacchetto rbDbg del client (skymp5-client.js inoltra le righe 'Script command ... not found').
+  // Nota: il codice mandato dal server NON puo' agganciare la console (sp.on / execute danno 'hook inside hook context'),
+  // quindi il limite di 20 righe del client va tolto nel file skymp5-client.js del gioco (vedi dungeon-elmo-rotto.md).
+  function normCmd(c) {   // accetta anche le forme senza trattino basso / senza numero
+    c = String(c || "").toLowerCase();
+    c = c.replace(/^godmod_?on$/, "godmod_on").replace(/^godmod_?off$/, "godmod_off");
+    c = c.replace(/^set_?player(_\d+)?$/, function (x, n) { return "set_player" + (n || ""); });
+    c = c.replace(/^reset_?dungeon(_\d+)?$/, function (x, n) { return "reset_dungeon" + (n || "_1"); });
+    c = c.replace(/^reset_?all(_\d+)?$/, function (x, n) { return "reset_all" + (n || "_1"); });
+    return c;
+  }
+  mp._rbDungCmd = function (actorId, cmd) {
+    try {
+      const c = normCmd(cmd); const u = mp.getUserByActor(actorId);
+      const k = u + ":" + c; DG.ultimoCmd = DG.ultimoCmd || {}; if (DG.ultimoCmd[k] && Date.now() - DG.ultimoCmd[k] < 1500) return; DG.ultimoCmd[k] = Date.now();
+      dlog("comando console (canale nuovo) da " + u + ": " + c);
+      if (c === "set_player") { messaggioConsole(actorId, "Scrivi il numero attaccato con il trattino basso: set_player_8 (oppure set_player_1 ... set_player_7, set_player_0 per spegnere)"); return; }
+      mp._rbDungeon(actorId, "cmd", c, 0);
+    } catch (e) { dlog("errore comando console: " + e); }
+  };
+  global.__rbDungEvoca = function (userId, nome, qta) {   // arriva come pacchetto rbSpawn con nome 'dungeon_<comando>'
+    const b = String(nome || "").toLowerCase().replace(/^dungeon_/, ""); const n = Number(qta);
+    let c = b;
+    if (b === "set_player" || b === "reset_dungeon" || b === "reset_all") c = (n === 99) ? (b === "set_player" ? "set_player" : b + "_1") : b + "_" + n;
+    const actor = mp.getUserActor(userId); if (!actor) return;
+    dlog("comando console (via evoca) da " + userId + ": " + c);
+    mp._rbDungCmd(actor, c);
+  };
+  global.__rbDungConsole = function (userId, testo) {   // chiamata dal gestore rbDbg (righe della console del giocatore)
+    const ev = /elmorotto_evento_(scasso|aperto)_(\d+)_(\d+)_\d+/i.exec(testo);
+    const actor = mp.getUserActor(userId); if (!actor) return;
+    if (ev) { mp._rbDungeon(actor, ev[1].toLowerCase(), Number(ev[2]), Number(ev[3])); return; }
+    const m = /Script command "(elmo_?rotto_[a-zA-Z0-9_]+|godmod_on|godmod_off|set_player_\d+|reset_dungeon_\d+|reset_all_\d+)"/i.exec(testo); if (!m) return;
+    const k = userId + ":" + m[1].toLowerCase(); DG.ultimoCmd = DG.ultimoCmd || {}; if (DG.ultimoCmd[k] && Date.now() - DG.ultimoCmd[k] < 1500) return; DG.ultimoCmd[k] = Date.now();
+    mp._rbDungeon(actor, "cmd", m[1].toLowerCase(), 0);
+  };
+
+  function messaggioConsole(actor, testo) {   // scritta nella console del giocatore (e notifica in alto a sinistra)
+    DG.msgN++; const v = Object.assign({}, DG.prop[actor] || { n: 0, l: [] }, { m: { n: DG.msgN, t: testo, ts: Date.now() } }); DG.prop[actor] = v;
+    try { mpSet(actor, "rbDung", v); } catch (e) { }   // 27/11: solo in console (niente scritte di prova sullo schermo)
+  }
+  DG.chiusiPer = {};
+  global.__rbDungChiusi = function (u) { return DG.chiusiPer[u] || []; };   // usato da gigInviaForzieri (elenco dei forzieri chiusi per quel giocatore)
+  function casaLista() {   // [id, x, y, z, angolo, 1 = spada e scudo | 2 = arco] dei banditi del dungeon vivi
+    const out = []; (DG.base || []).forEach(function (s) { if (s.id && vivo(s.id)) out.push([s.id, s.p.x, s.p.y, s.p.z, s.p.r || 0, s.kind === "bandito_arciere" ? 2 : 1]); });
+    Object.keys(DG.attori).forEach(function (k) { const A = DG.attori[k]; if (A.tipo === "ondata" && vivo(Number(k))) out.push([Number(k), A.home[0], A.home[1], A.home[2], 0, 3]); });   // 24/11: banditi della conquista
+    return out;
+  }
+  function inviaSerrature() {   // ogni 2 s, ai giocatori dentro la grotta o vicini alla porta
+    nomeChiavi();
+    // tutti i giocatori online ricevono la proprieta' (anche lontani dal dungeon): serve per i comandi corti da console (godmod_on, set_player_N, ...)
+    try { onlineUsers().forEach(function (u) { const a = mp.getUserActor(u); if (a && !DG.prop[a]) { DG.prop[a] = { n: 1, l: [] }; try { mpSet(a, "rbDung", DG.prop[a]); } catch (e) { } } }); } catch (e) { }
+    const lista = dentro().concat(vicinoPorta()).filter(function (p) { return !p.finto && p.a; });
+    const Kc = Object.keys(ST.chiaviTerra || {}).map(function (k) { const id = Number(k); try { const q = mp.get(id, "pos"); return [id, Math.round(q[0]), Math.round(q[1]), Math.round(q[2])]; } catch (e) { return null; } }).filter(function (x) { return x; });
+    const cid = cestaId();
+    const CP = DG.P.cesta || {};
+    const cesta = function (lvl, ok) { const e = [cid, lvl, ok]; if (ST.cesta) e.push(CP.x, CP.y, CP.z, CP.r || 0); return e; };   // cesta creata dal server: il gioco la accende e la tiene nel punto giusto
+    lista.forEach(function (p) {
+      const L = [];
+      if (ST.conquistato) {
+        const k = haChiave(p.a);
+        DG.porte.forEach(function (d) { L.push([d, LVL_PORTA, k || permesso(p.a, d)]); });
+        if (cid) L.push(cesta(LVL_GILDA, k || permesso(p.a, cid)));
+      } else if (cid) L.push(cesta(LVL_CESTA, DG.cestaAperta));
+      const chiusi = L.filter(function (e) { return !e[2]; }).map(function (e) { return e[0]; });
+      const cambio = JSON.stringify(DG.chiusiPer[p.u] || []) !== JSON.stringify(chiusi); DG.chiusiPer[p.u] = chiusi;
+      if (cambio) { try { gigInviaForzieri(); } catch (e) { } }
+      const old = DG.prop[p.a] || { n: 0, l: [], m: null };
+      const Hc = casaLista(), calmi = !DG.triggered && !DG.claim;
+      if (JSON.stringify(old.l) === JSON.stringify(L) && JSON.stringify(old.h || []) === JSON.stringify(Hc) && !!old.c === calmi && JSON.stringify(old.k || []) === JSON.stringify(Kc)) return;
+      const v = { n: (old.n || 0) + 1, l: L, m: old.m, q: old.q, h: Hc, c: calmi, k: Kc }; DG.prop[p.a] = v;
+      try { mpSet(p.a, "rbDung", v); } catch (e) { }
+    });
+    // 27/11: chiavi a terra a TUTTI i giocatori online (anche fuori dal dungeon): il gioco le accende e le rimette al loro posto se non si vedono
+    const dentroA = lista.map(function (p) { return p.a; });
+    try { onlineUsers().forEach(function (u) { const a = mp.getUserActor(u); if (!a || dentroA.indexOf(a) >= 0) return; const old = DG.prop[a] || { n: 0, l: [] };
+      if (JSON.stringify(old.k || []) === JSON.stringify(Kc) && !(old.l && old.l.length) && !(old.h && old.h.length)) return;
+      const v = { n: (old.n || 0) + 1, l: [], m: old.m, q: old.q, h: [], c: old.c, k: Kc }; DG.prop[a] = v; try { mpSet(a, "rbDung", v); } catch (e) { } }); } catch (e) { }
+  }
+
+  // ---------- 7) IA: i banditi sono guidati dal gioco del giocatore (sistema rbFauna, come giganti e animali) ----------
+  // 24/11: ogni bandito punta il giocatore piu' vicino e lo TIENE; se quel giocatore si allontana (oltre 1500) e un altro e' piu' vicino,
+  // passa al piu' vicino e tiene lui. A pari distanza (entro 50) ne sceglie uno a caso. Se il bersaglio muore o esce dal dungeon, cambia.
+  function scegliBersaglio(id, A, vivi) {
+    if (!vivi.length) { A.tgt = null; return null; }
+    let bp = null; try { bp = mp.get(id, "pos"); } catch (e) { }
+    if (!bp) return A.tgt || null;
+    const dist = vivi.map(function (p) { return { pid: p.pid, d: Math.hypot(p.pos[0] - bp[0], p.pos[1] - bp[1], p.pos[2] - bp[2]) }; }).sort(function (a, b) { return a.d - b.d; });
+    const cur = A.tgt != null ? dist.find(function (x) { return String(x.pid) === String(A.tgt); }) : null;
+    if (cur && !(cur.d > 1500 && dist[0].d < cur.d - 50)) return cur.pid;
+    const pari = dist.filter(function (x) { return x.d - dist[0].d <= 50; });
+    const scelto = pari[Math.floor(Math.random() * pari.length)].pid;
+    if (String(scelto) !== String(A.tgt)) { A.tgt = scelto; if ((DG.tgtLog = (DG.tgtLog || 0) + 1) <= 40) dlog("bandito " + id.toString(16) + " punta il giocatore " + scelto + " (a " + Math.round(dist[0].d) + ")"); }
+    return scelto;
+  }
+  function inviaIA(D) {
+    if (!D.length) return;
+    const ids = Object.keys(DG.attori).filter(function (k) { return vivo(Number(k)); });
+    if (!ids.length) return;
+    const tp = {}; D.forEach(function (p) { if (!p.finto) tp[p.pid] = p.a; });
+    const vivi = D.filter(function (p) { return !p.finto && p.vivo && p.pos; });
+    const list = ids.map(function (k) {
+      const A = DG.attori[k]; const ostile = (A.tipo === "ondata" || DG.triggered) ? 2 : 0;
+      const tgt = ostile ? scegliBersaglio(Number(k), A, vivi) : null;
+      return [Number(k), A.home[0], A.home[1], A.home[2], 12000, ostile, 9000, tgt, 1];   // 1 = calmi finche' il server non dice di attaccare (prima della roccia)
+    });
+    D.forEach(function (p) { if (!p.finto) sendTo(p.u, { customPacketType: "rbFauna", list: list, tp: tp }); });
+  }
+
+  // ---------- 8) conquista ----------
+  // 24/11 (scene decise da Davide): morte dell'ultimo bandito iniziale con 8+ giocatori vivi dentro ->
+  //  +10 s  [Lore] incantesimo di richiamo (6 s) ; +5 s dopo  [Lore] spade sguainate (6 s) ; +10 s dopo  [OOC] MODALITA' CONQUISTA AVVIATA (6 s)
+  //  +30 s dopo  UNA ondata di 24 banditi dall'entrata ; uccisi tutti -> COMPLETATA (6 s) e 5 s dopo [Lore] chiavi.
+  //  Tutti a terra -> FALLITA ; tutti fuori dal dungeon -> ANNULLATA. In entrambi i casi il dungeon resta spento fino al prossimo spawn (ogni ora).
+  const T_LORE1 = 10000, T_LORE2 = 21000, T_OOC = 37000, T_ONDATA = 73000;
+  function iniziaClaim(test, veloce) {
+    const D0 = dentro().filter(function (p) { return !p.finto && p.u >= 0; });
+    DG.claim = { elapsed: 0, last: Date.now(), fase: 0, ondate: [false], spawnInCorso: 0, test: !!test, veloce: !!veloce, inizio: Date.now(), part: {}, vuotoDa: 0 };
+    D0.forEach(function (p) { DG.claim.part[p.u] = 1; });
+    dlog("CONQUISTA: inizia" + (test ? " (PROVA: basta 1 giocatore)" : "") + (veloce ? " (tempi /10)" : "") + " con " + D0.length + " giocatori dentro");
+    if (!test && !veloce) alertAdmins("DUNGEON - " + NOME + ": modalita' conquista in partenza (" + D0.length + " giocatori dentro).");
+  }
+  function chiudiClaim(motivo, testo, D) {   // FALLITA o ANNULLATA: via l'ondata, dungeon spento fino al prossimo spawn
+    const C = DG.claim; if (!C) return;
+    Object.keys(DG.attori).forEach(function (k) { const A = DG.attori[k]; if (A.tipo !== "ondata") return; try { if (vivo(Number(k))) mpDestroy(Number(k)); } catch (e) { } delete DG.attori[k]; });
+    DG.claim = null; DG.ripulitoGestito = true; salva();
+    const destinatari = {}; Object.keys(C.part).forEach(function (u) { destinatari[u] = 1; }); (D || []).forEach(function (p) { if (!p.finto && p.u >= 0) destinatari[p.u] = 1; });
+    Object.keys(destinatari).forEach(function (u) { try { sendTo(Number(u), { customPacketType: "rbBanner", text: testo }); } catch (e) { } });
+    dlog("CONQUISTA " + motivo + " -> scritta a " + Object.keys(destinatari).length + " giocatori: " + testo + " (dungeon spento fino al prossimo spawn)");
+  }
+  function annullaClaim(D, motivo) { chiudiClaim("annullata: " + motivo, "[OOC] Modalità conquista ANNULLATA", D); }
+  // 24/11 sera: i banditi della conquista nascono TUTTI nel punto esatto dell'entrata (dentro il dungeon), uno ogni 1,2 s, a gruppi di 8
+  // con 8 s di pausa tra un gruppo e l'altro. Prima nascevano in cerchio fino a 210 unita' dall'entrata e molti finivano fuori mappa / fuori dalle mura.
+  const GRUPPO_N = 8, GRUPPO_PAUSA_MS = 8000, NASCITA_MS = 1200;
+  function ondata(i) {
+    const C = DG.claim; C.ondate[i] = true; C.spawnInCorso++;
+    const E = DG.P.entrata; let n = 0;
+    const passo = function () {
+      if (DG.claim !== C) return;
+      try { const id = nasci({ x: E.x, y: E.y, z: E.z, r: 0 }, "bandito", "ondata", null); n++; try { inviaSerrature(); } catch (x) { }   // il gioco riceve subito "questo bandito va all'entrata"
+        // 25/11: il primo bandito compariva davanti ai giacigli (vicino al giocatore) e solo dopo all'entrata: lo rimetto all'entrata 3 volte nei primi 2 s
+        [300, 900, 2000].forEach(function (ms) { setTimeout(function () { try { if (!vivo(id)) return; const ld = mp.get(id, "locationalData"); const dx = ld.pos[0] - E.x, dy = ld.pos[1] - E.y;
+          if (dx * dx + dy * dy > 300 * 300) { mpSet(id, "locationalData", { cellOrWorldDesc: DG.cella, pos: [E.x, E.y, E.z + 20], rot: ld.rot || [0, 0, 0] }); dlog("bandito dell'ondata " + id.toString(16) + " nato a " + ld.pos.map(Math.round).join(",") + ": rimesso all'entrata (" + ms + " ms)"); } } catch (x) { } }, ms); });
+      } catch (e) { dlog("ondata nascita errore " + e); n++; }
+      if (n >= ONDATA_N) { C.spawnInCorso--; salva(); dlog("ondata " + (i + 1) + ": entrati " + n + " banditi (tutti dall'entrata)"); return; }
+      setTimeout(passo, n % GRUPPO_N === 0 ? GRUPPO_PAUSA_MS : NASCITA_MS);
+    };
+    passo();
+    dlog("ondata " + (i + 1) + " partita (" + ONDATA_N + " banditi dall'entrata, gruppi da " + GRUPPO_N + ")");
+  }
+  function dentroLeMura(pos) {   // il bandito e' dentro il dungeon? (scatola attorno a tutti i punti veri del dungeon, con margine)
+    const P = DG.P; const pts = [P.entrata, P.capo].concat(P.banditi || [], P.arcieri || []).filter(Boolean);
+    if (!DG.scatola) { const xs = pts.map(function (p) { return p.x; }), ys = pts.map(function (p) { return p.y; }), zs = pts.map(function (p) { return p.z; });
+      DG.scatola = { x0: Math.min.apply(null, xs) - 1500, x1: Math.max.apply(null, xs) + 1500, y0: Math.min.apply(null, ys) - 1500, y1: Math.max.apply(null, ys) + 1500, z0: Math.min.apply(null, zs) - 700, z1: Math.max.apply(null, zs) + 1200 }; }
+    const B = DG.scatola; return pos[0] >= B.x0 && pos[0] <= B.x1 && pos[1] >= B.y0 && pos[1] <= B.y1 && pos[2] >= B.z0 && pos[2] <= B.z1;
+  }
+  function controllaOndata() {   // ogni 2 s: un bandito dell'ondata finito fuori dalle mura (o sotto la mappa) torna all'entrata
+    const E = DG.P.entrata;
+    try { if (!DG.ondLogT || Date.now() - DG.ondLogT > 10000) { DG.ondLogT = Date.now(); const D = dentro().filter(function (p) { return !p.finto && p.vivo; }); const ds = [];
+      Object.keys(DG.attori).forEach(function (k) { const A = DG.attori[k]; if (A.tipo !== "ondata" || !vivo(Number(k))) return; const q = mp.get(Number(k), "pos"); let m = 1e9; D.forEach(function (p) { const dx = q[0] - p.pos[0], dy = q[1] - p.pos[1]; m = Math.min(m, Math.sqrt(dx * dx + dy * dy)); }); ds.push(Math.round(m)); });
+      if (ds.length) { ds.sort(function (a, b) { return a - b; }); dlog("ondata: " + ds.length + " vivi, distanza dal giocatore piu' vicino min " + ds[0] + " / mediana " + ds[Math.floor(ds.length / 2)] + " / max " + ds[ds.length - 1]); } } } catch (e) { }
+    Object.keys(DG.attori).forEach(function (k) {
+      const A = DG.attori[k]; if (A.tipo !== "ondata" || !vivo(Number(k))) return;
+      try { const ld = mp.get(Number(k), "locationalData"); if (!ld || !ld.pos) return;
+        // 27/11: bandito rimasto fermo all'entrata (non si e' mai mosso verso i giocatori): dopo 20 s lo sposto alla roccia
+        // (dopo i massi dell'entrata, lontano e fuori vista dalla sala grande) cosi' il gioco gli rifa' il percorso; al massimo 3 volte
+        const R = DG.P.roccia; const ex = ld.pos[0] - E.x, ey = ld.pos[1] - E.y;
+        if (R && Date.now() - A.nato > 20000 && (A.spinte || 0) < 3 && ex * ex + ey * ey < 400 * 400 && (!A.spintaT || Date.now() - A.spintaT > 20000)) {
+          A.spinte = (A.spinte || 0) + 1; A.spintaT = Date.now();
+          mpSet(Number(k), "locationalData", { cellOrWorldDesc: DG.cella, pos: [R.x, R.y, R.z + 20], rot: ld.rot || [0, 0, 0] });
+          dlog("bandito dell'ondata " + Number(k).toString(16) + " fermo all'entrata da " + Math.round((Date.now() - A.nato) / 1000) + " s: spostato alla roccia (" + A.spinte + ")"); return;
+        }
+        const fuoriCella = String(ld.cellOrWorldDesc).toLowerCase() !== DG.cellaMin;
+        if (fuoriCella || !dentroLeMura(ld.pos)) { mpSet(Number(k), "locationalData", { cellOrWorldDesc: DG.cella, pos: [E.x, E.y, E.z + 20], rot: ld.rot || [0, 0, 0] }); A.rimessi = (A.rimessi || 0) + 1; dlog("bandito dell'ondata " + Number(k).toString(16) + " era fuori dalle mura (" + ld.pos.map(Math.round).join(",") + "): rimesso all'entrata"); }
+      } catch (e) { }
+    });
+  }
+  function ondataViva() { return Object.keys(DG.attori).some(function (k) { return DG.attori[k].tipo === "ondata" && vivo(Number(k)); }); }
+  function conquista(D) {
+    ST.conquistato = true; ST.quando = Date.now(); ST.gen = (ST.gen || 1);
+    Object.keys(DG.attori).forEach(function (k) { try { if (vivo(Number(k))) mpDestroy(Number(k)); } catch (e) { } delete DG.attori[k]; });
+    DG.claim = null; DG.base = null; DG.triggered = false;
+    try { const cid = cestaId(); if (cid) mpSet(cid, "inventory", { entries: [] }); ST.gilda = []; dlog("cesta svuotata: ora e' il deposito della gilda"); } catch (e) { dlog("cesta svuotata errore " + e); }
+    salva();
+    const presenti = D.filter(function (p) { return !p.finto; });
+    banner(presenti, "[OOC] Modalità conquista COMPLETATA");
+    if (presenti.length) alertAdmins("DUNGEON - " + NOME + " CONQUISTATA da " + presenti.length + " giocatori. Spawn spenti per sempre (elmorotto_on per riattivarla).");
+    dlog("CONQUISTATA da " + presenti.map(function (p) { return p.pid; }).join(", "));
+    // la scritta resta 6 s; 5 s dopo che e' sparita: lore + chiavi a chi e' dentro in quel momento
+    setTimeout(function () {
+      const ora = dentro().filter(function (p) { return !p.finto && p.u >= 0; });
+      banner(ora, "[Lore] Frugando fra i cadaveri e all'interno della grotta, trovate svariate chiavi");
+      ora.forEach(function (p) { daiChiavi(p.a, CHIAVI_N); });
+    }, 11000);
+  }
+  // 27/11: con meno di 8 giocatori la prima apertura dopo lo scasso mostrava il loot VECCHIO (quello di prima del reset) e solo la seconda il nostro:
+  // il gioco teneva il contenuto vecchio della cesta. Quando qualcuno prova ad aprirla e quando la scassina, il server rimanda il contenuto giusto
+  // (prima vuoto, poi pieno: cosi' il gioco e' costretto ad aggiornarlo). La cesta e' chiusa a chiave in quel momento, nessuno la vede vuota.
+  function rinfrescaCesta(perche) {
+    const cid = cestaId(); if (!cid) return;
+    try { const inv = mp.get(cid, "inventory") || { entries: [] }; const copia = JSON.parse(JSON.stringify(inv));
+      if (DG.rinfrescoT && Date.now() - DG.rinfrescoT < 400) return; DG.rinfrescoT = Date.now();
+      mpSet(cid, "inventory", { entries: [] });
+      setTimeout(function () { try { mpSet(cid, "inventory", copia); dlog("cesta: contenuto rimandato al gioco (" + perche + "): " + (copia.entries || []).map(function (e) { return e.baseId.toString(16) + "x" + e.count; }).join(", ")); } catch (e) { dlog("cesta rinfresco errore " + e); } }, 150);
+    } catch (e) { dlog("cesta rinfresco errore " + e); }
+  }
+  function daiChiavi(actor, n) {
+    const inv = mp.get(actor, "inventory") || { entries: [] }; const out = (inv.entries || []).slice();
+    const e = out.find(function (x) { return x.baseId === CHIAVE; });
+    if (e) e.count += n; else out.push({ baseId: CHIAVE, count: n });   // 27/11: SENZA nome nel server (il nome lo mette il client sul tipo di oggetto): col nome il server non riconosceva la chiave messa nella cesta o data ad altri
+    mpSet(actor, "inventory", { entries: out });
+    dlog(n + " chiavi a " + Number(actor).toString(16));
+  }
+  // 25/11: le chiavi si possono gettare. Il client (skymp5-client.js, RB-DUNGEON) quando lasci la chiave dall'inventario manda rbDungDrop:
+  // il server te la toglie e la mette a terra davanti a te (oggetto vero del server: chiunque la puo' raccogliere con E).
+  // 04/12: le chiavi del dungeon NON si possono lasciare a terra (si scambiano con scambio_ID o si mettono in una cesta).
+  // Il gioco l'ha gia' tolta dall'inventario: il server la ridà subito e avvisa il giocatore.
+  global.__rbDungDrop = function (userId, n) {
+    const actor = mp.getUserActor(userId); if (!actor) return;
+    const inv = mp.get(actor, "inventory") || { entries: [] }; const out = (inv.entries || []).slice();
+    const e = out.find(function (x) { return x.baseId === CHIAVE; }); if (!e || e.count <= 0) { dlog("lascia chiave: " + userId + " non ne ha"); return; }
+    n = Math.max(1, Math.min(n, e.count)); e.count -= n; mpSet(actor, "inventory", { entries: out.filter(function (x) { return x.count > 0; }) });
+    setTimeout(function () { try { daiChiavi(actor, n); } catch (x) { dlog("ridai chiave errore " + x); } }, 400);   // tolta e ridata: il gioco si rimette in pari
+    try { sendTo(userId, { customPacketType: "rbNotify", text: "Le chiavi non si possono lasciare a terra: per darle a un altro giocatore usa scambio_ID." }); } catch (x) { }
+    dlog("chiave lasciata a terra da " + userId + ": ridata (" + n + ")");
+  };
+  function nomeChiavi() {   // 27/11: le chiavi nel server sono SENZA nome (stesso oggetto per gioco e server: si possono mettere in cesta e dare). Unisco quelle vecchie o con nome.
+    try { onlineUsers().forEach(function (u) { const a = mp.getUserActor(u); if (!a) return; const inv = mp.get(a, "inventory"); if (!inv || !inv.entries) return;
+      if (!inv.entries.some(function (x) { return (x.baseId === CHIAVE && x.name) || x.baseId === CHIAVE_VECCHIA; })) return;
+      let tot = 0; const out = inv.entries.filter(function (x) { if (x.baseId === CHIAVE || x.baseId === CHIAVE_VECCHIA) { tot += x.count; return false; } return true; }); out.push({ baseId: CHIAVE, count: tot }); mpSet(a, "inventory", { entries: out }); }); } catch (e) { }
+  }
+  function togliChiavi() {   // elmorotto_on: le chiavi vecchie non servono piu' (tolte a tutti i personaggi, anche scollegati)
+    let n = 0;
+    for (let i = 0; i <= 0x2000; i++) {
+      const id = 0xff000000 + i;
+      try { if (mp.get(id, "profileId") === -1) continue; const inv = mp.get(id, "inventory"); if (!inv || !inv.entries || !inv.entries.some(function (e) { return (e.baseId === CHIAVE || e.baseId === CHIAVE_VECCHIA); })) continue; mpSet(id, "inventory", { entries: inv.entries.filter(function (e) { return e.baseId !== CHIAVE && e.baseId !== CHIAVE_VECCHIA; }) }); n++; } catch (e) { }
+    }
+    return n;
+  }
+  function riattiva(motivo) {
+    ST.conquistato = false; ST.gen = (ST.gen || 1) + 1; ST.gilda = null;
+    if (DG.claim) annullaClaim(dentro(), motivo);
+    const n = togliChiavi(); DG.permessi = {};
+    salva(); rinasciBase(motivo);
+    dlog("RIATTIVATA (" + motivo + "): spawn accesi, porta senza serratura, chiavi tolte a " + n + " personaggi");
+    return n;
+  }
+
+  // ---------- 9) ciclo ogni 2 secondi ----------
+  function tick() {
+    try {
+      if (!carica()) return;
+      const now = Date.now(); const D = dentro();
+      if (!DG.avviato) { DG.avviato = true; vecchiAttori(); if (!ST.conquistato) rinasciBase("avvio"); }
+      inviaSerrature();
+      if (ST.conquistato) { salvaGilda(now); DG.visti = {}; return; }
+      // 24/11: chi entra nel dungeon vede per 6 secondi la scritta di lore (una volta per ingresso)
+      DG.visti = DG.visti || {}; const oraDentro = {};
+      const banditiVivi = Object.keys(DG.attori).some(function (k) { return vivo(Number(k)); });   // solo se nel dungeon ci sono banditi (non nel periodo del reset)
+      D.forEach(function (p) { if (p.finto || p.u < 0) return; oraDentro[p.u] = 1; if (!DG.visti[p.u]) { DG.visti[p.u] = 1; if (banditiVivi) banner([p], "[Lore] Udite rumori di passi e voci... Non siete soli!"); if (DG.setPlayer) { const ns = D.filter(function (q) { return q.sim; }).length; messaggioConsole(p.a, "[PROVA set_player_" + DG.setPlayer + "] dentro il dungeon con te ci sono altri " + ns + " giocatori simulati: in tutto " + (D.length) + " giocatori."); } } });
+      Object.keys(DG.visti).forEach(function (u) { if (!oraDentro[u]) delete DG.visti[u]; });
+      if (!D.length) {
+        if (DG.eraDentro || now - (DG.casaT || 0) > 20000) { DG.casaT = now; const m = DG.eraDentro ? "tutti usciti" : "controllo"; DG.eraDentro = false; DG.triggered = false; if (!DG.claim) rimettiACasa(m); }
+      } else {
+        DG.eraDentro = true;
+        const sogliaR = Math.hypot(DG.P.roccia.x - DG.P.entrata.x, DG.P.roccia.y - DG.P.entrata.y);
+        if (!DG.triggered && D.some(function (p) { return p.vivo && Math.hypot(p.pos[0] - DG.P.entrata.x, p.pos[1] - DG.P.entrata.y) >= sogliaR; })) { DG.triggered = true; dlog("un giocatore ha superato la roccia: i banditi attaccano"); }
+      }
+      inviaIA(D);
+      const C = DG.claim, vivi = D.filter(function (p) { return p.vivo && !p.finto; }).length + D.filter(function (p) { return p.vivo && p.finto; }).length;
+      if (!C) {
+        // la conquista parte SOLO nel momento in cui muore l'ultimo bandito iniziale, se in quel momento dentro ci sono almeno 8 giocatori vivi.
+        // Se i banditi li uccide un gruppo piu' piccolo, il dungeon resta vuoto e spento fino al prossimo spawn (ogni ora).
+        if (!DG.ripulitoGestito && baseRipulito()) {
+          DG.ripulitoGestito = true;
+          const conta = vivi;   // set_player_N: i giocatori simulati sono gia' dentro D (vedi dentro())
+          if (conta >= minimo()) iniziaClaim(false, false);
+          else dlog("banditi iniziali uccisi con " + conta + " giocatori vivi dentro (servono " + minimo() + "): niente conquista fino al prossimo spawn");
+        }
+        if (now >= DG.prossimoReset && DG.prossimoReset) { if (!D.length) rinasciBase("ogni ora"); }
+        return;
+      }
+      const k = scala();
+      if (C.fase >= 4) controllaOndata();
+      D.forEach(function (p) { if (!p.finto && p.u >= 0) C.part[p.u] = 1; });
+      // tutti a terra -> FALLITA ; nessuno dentro (per 5 s) -> ANNULLATA
+      if (!vivi) {
+        if (D.length) { chiudiClaim("fallita: tutti a terra", "[OOC] Modalità conquista FALLITA: tutti i guerrieri sono caduti", D); return; }
+        if (!C.vuotoDa) C.vuotoDa = now; else if (now - C.vuotoDa > 5000) { chiudiClaim("annullata: tutti usciti dal dungeon", "[OOC] Modalità conquista ANNULLATA", D); return; }
+      } else C.vuotoDa = 0;
+      C.elapsed += (now - C.last) * k; C.last = now;
+      if (C.fase < 1 && C.elapsed >= T_LORE1) { C.fase = 1; banner(D, "[Lore] Nell'esalare il suo ultimo respiro, uno dei banditi lancia un incantesimo.. Sembrerebbe un incantesimo di richiamo"); }
+      if (C.fase < 2 && C.elapsed >= T_LORE2) { C.fase = 2; banner(D, "[Lore] Dall'entrata, udite il rumore di spade sguainate e urla di rabbia"); }
+      if (C.fase < 3 && C.elapsed >= T_OOC) { C.fase = 3; banner(D, "[OOC] MODALITA' CONQUISTA AVVIATA: SCENA A RISCHIO PERMADEATH"); }
+      if (C.fase < 4 && C.elapsed >= T_ONDATA) { C.fase = 4; ondata(0); }
+      if (C.fase >= 4 && C.ondate[0] && !C.spawnInCorso && !ondataViva()) conquista(D);
+    } catch (e) { dlog("tick errore " + e + " " + (e && e.stack ? e.stack.split("\n")[1] : "")); }
+  }
+  function vecchiAttori() {   // banditi rimasti nel mondo da prima del riavvio: via (si rifanno)
+    let n = 0; (ST.attori || []).forEach(function (id) { if (DG.attori[id]) return; try { mpDestroy(Number(id)); n++; } catch (e) { } });
+    ST.attori = []; if (n) dlog("tolti " + n + " banditi rimasti da prima del riavvio");
+  }
+  function salvaGilda(now) {   // il deposito di gilda resta anche dopo i riavvii del server
+    if (now - (DG.gildaT || 0) < 30000) return; DG.gildaT = now;
+    const id = cestaId(); if (!id) return;
+    try {
+      const inv = mp.get(id, "inventory"); const e = (inv && inv.entries) || [];
+      if (!DG.gildaRipristinata) { DG.gildaRipristinata = true; if (!e.length && ST.gilda && ST.gilda.length) { mpSet(id, "inventory", { entries: ST.gilda }); dlog("deposito di gilda ripristinato (" + ST.gilda.length + " tipi di oggetto)"); return; } }
+      const j = JSON.stringify(e); if (j !== JSON.stringify(ST.gilda || [])) { ST.gilda = e; salva(); }
+    } catch (x) { }
+  }
+  if (global.__rbDungTimer) clearInterval(global.__rbDungTimer);
+  global.__rbDungTimer = setInterval(tick, 2000);
+
+  // ---------- 10) morte, attivazione (porta e cesta), scasso ----------
+  (function () {
+    const prev = global.__rbFortDeath;
+    global.__rbFortDeath = function (a, k) {
+      try {
+        const A = DG.attori[a];
+        if (A) {
+          dlog((A.tipo === "ondata" ? "bandito dell'ondata" : TITOLI[A.kind]) + " " + Number(a).toString(16) + " ucciso");
+          if (A.tipo === "base") [200, 900, 1500, 3000, 6000].forEach(function (ms) { setTimeout(function () { try { const inv = mp.get(a, "inventory"); if (inv && inv.entries && inv.entries.length) { mpSet(a, "inventory", { entries: [] }); if (ms >= 1500) dlog("cadavere " + Number(a).toString(16) + " svuotato (" + ms + " ms)"); } } catch (e) { } }, ms); });   // 22/11: i banditi del dungeon non lasciano niente, la ricompensa e' la cesta
+          else setTimeout(function () { try { const inv = mp.get(a, "inventory"); if (inv && inv.entries) mpSet(a, "inventory", { entries: inv.entries.filter(function (e) { return [STEEL_SWORD, STEEL_SHIELD, LONGBOW].indexOf(e.baseId) < 0; }) }); } catch (e) { } }, 1500);   // ondate: bottino di Skyrim senza le armi date da noi
+          if (A.tipo === "ondata") delete DG.attori[a];
+        }
+      } catch (e) { dlog("morte errore " + e); }
+      if (prev) return prev(a, k);
+    };
+  })();
+  (function () {
+    const prev = mp.onActivate;
+    mp.onActivate = function (target, caster) {
+      try {   // 27/11: chiave gettata a terra (oggetto del server): la raccoglie chi la attiva (il server da solo non la metteva nell'inventario)
+        if (ST.chiaviTerra && ST.chiaviTerra[target]) {
+          delete ST.chiaviTerra[target]; salva();
+          try { mp.callPapyrusFunction("method", "ObjectReference", "Disable", forma(target), [false]); } catch (x) { }
+          try { mp.callPapyrusFunction("method", "ObjectReference", "Delete", forma(target), []); } catch (x) { }
+          daiChiavi(caster, 1); dlog("chiave raccolta da terra (" + target.toString(16) + ") da " + Number(caster).toString(16));
+          return false;
+        }
+      } catch (e) { dlog("raccolta chiave errore " + e); }
+      try {
+        if (DG.porte && (DG.porte.indexOf(target) >= 0 || target === cestaId())) {
+          const u = onlineUsers().find(function (x) { return mp.getUserActor(x) === caster; });
+          if (u !== undefined) {
+            const cesta = target === cestaId();
+            if (ST.conquistato) {
+              if (!(haChiave(caster) || permesso(caster, target))) { sendTo(u, { customPacketType: "rbNotify", text: cesta ? "La cassa e' chiusa a chiave (serratura media)." : "La porta e' chiusa a chiave (serratura difficile)." }); dlog((cesta ? "cesta" : "porta") + " chiusa per " + profileOfUser(u)); return false; }
+            } else if (cesta && !DG.cestaAperta) { dlog("cesta chiusa (Novizio) per " + profileOfUser(u)); rinfrescaCesta("tentativo di apertura"); return false; }
+          }
+        }
+      } catch (e) { dlog("attivazione errore " + e); }
+      return prev ? prev(target, caster) : true;
+    };
+  })();
+  (function () {   // scasso col minigioco: arriva coi pacchetti dei giganti; se e' la nostra cesta/porta lo gestisce il dungeon
+    const prev = global.__rbCustomPacket;
+    global.__rbCustomPacket = function (userId, raw) {
+      try {
+        const c = JSON.parse(raw);
+        if (c && (c.customPacketType === "rbGigScasso" || c.customPacketType === "rbGigAperto")) {
+          const id = Number(c.id) >>> 0;
+          if (id && (id === cestaId() || (DG.porte || []).indexOf(id) >= 0)) {
+            const actor = mp.getUserActor(userId);
+            if (c.customPacketType === "rbGigScasso") mp._rbDungeon(actor, "scasso", id, 0);
+            else mp._rbDungeon(actor, "aperto", id, (c.aperto !== false ? 1 : 0) + 2 * (Number(c.usati) || 0));
+            return;
+          }
+        }
+      } catch (e) { }
+      if (prev) return prev(userId, raw);
+    };
+  })();
+  mp._rbDungeon = function (actorId, tipo, a, b) {
+    try {
+      const u = mp.getUserByActor(actorId);
+      if (tipo === "cmd") { comando(actorId, u, String(a || "")); return; }
+      const rid = Number(a) >>> 0;
+      if (tipo === "scasso") { DG.scassi = DG.scassi || {}; DG.scassi[actorId + ":" + rid] = Date.now(); dlog("scasso iniziato su " + rid.toString(16) + " da " + profileOfUser(u)); return; }
+      if (tipo === "aperto") {
+        const ok = (Number(b) & 1) === 1, rotti = Math.floor(Number(b) / 2);
+        if (rotti > 0) { try { const inv = mp.get(actorId, "inventory"); mpSet(actorId, "inventory", { entries: (inv.entries || []).map(function (e) { return e.baseId === GRIMALDELLO ? Object.assign({}, e, { count: Math.max(0, e.count - rotti) }) : e; }).filter(function (e) { return e.count > 0; }) }); } catch (e) { } }
+        const t0 = (DG.scassi || {})[actorId + ":" + rid];
+        if (!ok) { dlog("scasso fallito su " + rid.toString(16) + " (grimaldelli rotti " + rotti + ")"); return; }
+        if (!(t0 && Date.now() - t0 < 600000)) { dlog("aperto SENZA scasso su " + rid.toString(16) + ": ignorato"); return; }
+        if (!ST.conquistato && rid === cestaId()) { DG.cestaAperta = true; dlog("cesta scassinata da " + profileOfUser(u) + ": aperta per tutti fino al prossimo reset"); rinfrescaCesta("scassinata"); }
+        else { DG.permessi[actorId + ":" + rid] = Date.now(); dlog((rid === cestaId() ? "cesta di gilda" : "porta") + " scassinata da " + profileOfUser(u) + ": passa per 5 minuti"); }
+        inviaSerrature();
+        return;
+      }
+    } catch (e) { dlog("evento errore " + e); }
+  };
+
+  // ---------- 11) comandi da console ----------
+  function comando(actorId, u, cmd) {
+    let c = cmd.replace(/^elmo_?rotto_/, "");
+    // 24/11: comandi corti decisi da Davide (dungeon 1 = Valle dell'Elmo Rotto)
+    const corto = /^(godmod_on|godmod_off|set_player_(\d+)|reset_dungeon_(\d+)|reset_all_(\d+))$/.exec(c);
+    dlog("comando '" + cmd + "' da " + profileOfUser(u));
+    const say = function (t) { messaggioConsole(actorId, t); };
+    if (!isAdminUser(u)) { say("Comando riservato agli admin."); return; }
+    if (!carica()) { say("Dungeon non pronto: Skyrim.esm non letto (vedi npc-log.txt)."); return; }
+    if (corto) {
+      const pr = profileOfUser(u);
+      if (c === "godmod_on" || c === "godmod_off") {
+        global.__rbGod = global.__rbGod || {}; global.__rbGod[pr] = c === "godmod_on";
+        say("Godmod " + (global.__rbGod[pr] ? "ACCESA (999 di vita, ogni colpo uccide)" : "SPENTA")); log("[GOD] " + pr + " -> " + global.__rbGod[pr]); return;
+      }
+      const num = Number(corto[2] || corto[3] || corto[4]);
+      if (corto[2] !== undefined) {   // set_player_N: per le prove, conta N giocatori vivi dentro quando muore l'ultimo bandito (0 = conta quelli veri)
+        DG.setPlayer = num; say(num ? "Prova: dentro il dungeon conto TE + altri " + Math.max(0, num - 1) + " giocatori simulati = " + num + " giocatori (stanno con te, vivi finche' sei vivo, escono quando esci). " + (num >= minimo() ? "Uccidendo l'ultimo bandito PARTE la conquista." : "Uccidendo l'ultimo bandito: solo loot, niente conquista.") + " set_player_0 per spegnere." : "set_player spento: conto solo i giocatori veri.");
+        dlog("set_player = " + num); return;
+      }
+      if (num !== 1) { say("Dungeon " + num + " non esiste (1 = Valle dell'Elmo Rotto)."); return; }
+      if (corto[3] !== undefined) {   // reset_dungeon_1: rispawn subito (senza aspettare l'ora)
+        if (ST.conquistato) { say("La Valle dell'Elmo Rotto e' conquistata: per riportarla com'era usa reset_all_1."); return; }
+        if (DG.claim) chiudiClaim("annullata: reset_dungeon_1", "[OOC] Modalità conquista ANNULLATA", dentro());
+        say("reset_dungeon_1: rinascono " + rinasciBase("reset_dungeon_1") + " banditi, cesta rifatta."); return;
+      }
+      // reset_all_1: annulla la conquista e riporta tutto come all'inizio
+      if (DG.claim) chiudiClaim("annullata: reset_all_1", "[OOC] Modalità conquista ANNULLATA", dentro());
+      if (ST.conquistato) { const n = riattiva("reset_all_1"); say("reset_all_1: conquista annullata, chiavi tolte a " + n + " personaggi, banditi e cesta come all'inizio."); }
+      else say("reset_all_1: rinascono " + rinasciBase("reset_all_1") + " banditi, cesta rifatta (non era conquistata).");
+      return;
+    }
+    if (c === "status" || c === "stato") {
+      const v = ST.conquistato ? "off" : "on";
+      const extra = ST.conquistato ? " (conquistato il " + new Date(ST.quando).toLocaleString("it-IT") + ")" : (DG.claim ? " (conquista in corso: " + Math.floor(DG.claim.elapsed / 1000) + " s, fase " + DG.claim.fase + "/4)" : " (banditi vivi " + Object.keys(DG.attori).filter(function (k) { return vivo(Number(k)); }).length + (DG.ripulitoGestito ? ", spento fino al prossimo spawn" : "") + ")");
+      say("elmorotto: " + v + extra); return;
+    }
+    if ((c === "on" || c === "reset") && DG.claim && !ST.conquistato) annullaClaim(dentro(), "comando elmorotto_" + c);   // 24/11: on/reset fermano anche una conquista in corso
+    if (c === "on") { if (!ST.conquistato) { say("elmorotto: on (era gia' attivo). Banditi e cesta rifatti."); rinasciBase("comando"); return; } const n = riattiva("comando elmorotto_on"); say("elmorotto: on. Dungeon riattivato, chiavi tolte a " + n + " personaggi."); return; }
+    if (c === "reset") { if (ST.conquistato) { say("Il luogo e' conquistato: usa elmorotto_on."); return; } say("Reset: rinascono " + rinasciBase("comando") + " banditi, cesta rifatta."); return; }
+    if (c === "vai_cesta") {   // prova: ti mette sopra la cesta (poi basta guardare in basso)
+      const C = DG.P.cesta; if (!C) { say("Nessuna cesta."); return; }
+      const ld = mp.get(actorId, "locationalData");
+      mpSet(actorId, "locationalData", { cellOrWorldDesc: DG.cella, pos: [C.x, C.y + 40, C.z + 70], rot: ld.rot }); say("Sei sopra la cesta."); return;
+    }
+    if (c === "togli_chiavi") { const inv = mp.get(actorId, "inventory") || { entries: [] }; mpSet(actorId, "inventory", { entries: (inv.entries || []).filter(function (e) { return e.baseId !== CHIAVE && e.baseId !== CHIAVE_VECCHIA; }) }); say("Chiavi del dungeon tolte."); return; }
+    if (c === "dai_chiavi") { daiChiavi(actorId, CHIAVI_N); say("3 chiavi del dungeon aggiunte."); return; }
+    if (c === "grimaldelli") { const inv = mp.get(actorId, "inventory") || { entries: [] }; const out = (inv.entries || []).slice(); const e = out.find(function (x) { return x.baseId === GRIMALDELLO; }); if (e) e.count += 10; else out.push({ baseId: GRIMALDELLO, count: 10 }); mpSet(actorId, "inventory", { entries: out }); say("10 grimaldelli aggiunti."); return; }
+    if (c === "vai") { const E = DG.P.entrata; mpSet(actorId, "locationalData", { cellOrWorldDesc: DG.cella, pos: [E.x, E.y, E.z + 30], rot: [0, 0, 0] }); say("Sei all'entrata della " + NOME + "."); return; }
+    if (c === "test" || c === "test_veloce") { if (ST.conquistato) { say("Il luogo e' gia' conquistato."); return; } if (DG.claim) { say("Conquista gia' in corso."); return; } Object.keys(DG.attori).forEach(function (k) { if (vivo(Number(k))) mpSet(Number(k), "isDead", true); }); DG.baseNati = true; iniziaClaim(true, c === "test_veloce"); say("PROVA conquista avviata (basta 1 giocatore" + (c === "test_veloce" ? ", tempi divisi per 10: avviso a 30 s, ondate a 1 e 2 minuti" : "") + ")."); return; }
+    if (c === "veloce") { if (!DG.claim) { say("Nessuna conquista in corso."); return; } DG.claim.veloce = !DG.claim.veloce; say("Conquista: tempi " + (DG.claim.veloce ? "divisi per 10 (prova)" : "normali")); dlog("conquista veloce = " + DG.claim.veloce); return; }
+    if (c === "sonda") {   // prova: il gioco scrive in console vita, livello e armi di ogni bandito (righe [DGSONDA], finiscono anche in npc-log.txt)
+      DG.sondaN = (DG.sondaN || 0) + 1; const b = Object.keys(DG.attori).filter(function (k) { return vivo(Number(k)); }).map(function (k) { return [Number(k), DG.attori[k].kind]; });
+      const old = DG.prop[actorId] || { n: 0, l: [] }; const v = Object.assign({}, old, { n: (old.n || 0) + 1, q: { n: DG.sondaN, b: b } }); DG.prop[actorId] = v; try { mpSet(actorId, "rbDung", v); } catch (e) { }
+      say("Sonda inviata su " + b.length + " banditi (guarda le righe [DGSONDA])."); return;
+    }
+    const mm = /^minimo_(\d+)$/.exec(c);
+    if (mm) { const n = Math.max(1, Math.min(50, Number(mm[1]))); DG.P.minGiocatori = n; scrivi(PUNTI_FILE, DG.P); say("Conquista: ora servono almeno " + n + " giocatori vivi dentro (normale: 8)."); dlog("minimo giocatori per la conquista = " + n); return; }
+    if (c === "conquista") { if (ST.conquistato) { say("Gia' conquistato."); return; } conquista(dentro()); say("Conquista forzata (prova)."); return; }
+    if (c === "punti") { const P = DG.P; const f = function (p) { return Math.round(p.x) + "," + Math.round(p.y) + "," + Math.round(p.z); }; say("entrata " + f(P.entrata) + " | roccia " + f(P.roccia) + " | capo " + f(P.capo) + " | banditi " + P.banditi.map(f).join(" ; ") + " | arcieri " + P.arcieri.map(f).join(" ; ") + " | cesta " + (cestaId() ? cestaId().toString(16) : "nessuna")); return; }
+    const mq = /^qui_(entrata|roccia|capo|bandito([123])|arciere([1234])|cesta)$/.exec(c);
+    if (mq) {
+      const ld = mp.get(actorId, "locationalData");
+      if (String(ld.cellOrWorldDesc).toLowerCase() !== DG.cellaMin) { say("Devi essere dentro la " + NOME + "."); return; }
+      const p = { x: Math.round(ld.pos[0]), y: Math.round(ld.pos[1]), z: Math.round(ld.pos[2]), r: Math.round((ld.rot && ld.rot[2]) || 0) };
+      if (mq[1] === "cesta") { const id = creaCestaQui(actorId); say("Nuova cesta " + id.toString(16) + " messa qui (quella di Skyrim spenta)."); return; }
+      if (mq[1] === "entrata") DG.P.entrata = p; else if (mq[1] === "roccia") DG.P.roccia = p; else if (mq[1] === "capo") DG.P.capo = p;
+      else if (mq[2]) DG.P.banditi[Number(mq[2]) - 1] = p; else if (mq[3]) DG.P.arcieri[Number(mq[3]) - 1] = p;
+      scrivi(PUNTI_FILE, DG.P); DG.base = null;
+      Object.keys(DG.attori).forEach(function (k) { if (DG.attori[k].tipo === "base") { try { mpDestroy(Number(k)); } catch (e) { } delete DG.attori[k]; } });
+      if (!ST.conquistato) rinasciBase("punto cambiato");
+      say("Punto '" + mq[1] + "' salvato qui (" + p.x + "," + p.y + "," + p.z + "). Banditi rifatti."); return;
+    }
+    say("Comandi: elmorotto_on, elmorotto_status, elmorotto_minimo_<n>, elmorotto_veloce, elmorotto_vai, elmorotto_reset, elmorotto_test, elmorotto_test_veloce, elmorotto_conquista, elmorotto_punti, elmorotto_qui_<entrata|roccia|capo|bandito1-3|arciere1-4|cesta>");
+  }
+
+  // ---------- 12) autotest (file autotest-cmd.txt): dungeon stato | dungeon esm | dungeon finti <n> [dentro|fuori|morti] ----------
+  global.__rbDungCmd = function (parts) {
+    const op = parts[1];
+    if (op === "id") {   // dungeon id 39d01 3b562 ... : tipo ed editorId dei record di Skyrim.esm
+      parts.slice(2).forEach(function (h) { const x = parseInt(h, 16); try { const rr = mp.lookupEspmRecordById(x); const rc = rr && rr.record; atOut("ID " + h + " = " + (rc ? (rc.type + " " + rc.editorId) : "niente")); } catch (e) { atOut("ID " + h + " errore " + e); } });
+      return;
+    }
+    if (op === "acbs") {   // dungeon acbs 39d01 ...: livello, scarto vita (ACBS) e vita iniziale della razza
+      parts.slice(2).forEach(function (h) {
+        try {
+          const rc = mp.lookupEspmRecordById(parseInt(h, 16)).record; const fl = rc.fields || [];
+          const by = function (t) { const x = fl.find(function (q) { return q.type === t; }); if (!x) return null; const b = Buffer.alloc(x.data.length); for (let i = 0; i < x.data.length; i++) b[i] = x.data[i]; return b; };
+          const A = by("ACBS"), R = by("RNAM"); let txt = h + " " + rc.editorId + ": flags=" + A.readUInt32LE(0).toString(16) + " livello=" + A.readInt16LE(8) + " min=" + A.readInt16LE(10) + " max=" + A.readInt16LE(12) + " scartoVita=" + A.readInt16LE(20) + " scartoMagicka=" + A.readInt16LE(4) + " scartoStamina=" + A.readInt16LE(6);
+          if (R) { const rid = R.readUInt32LE(0); const rr = mp.lookupEspmRecordById(rid).record; const fl2 = rr.fields || []; const x = fl2.find(function (q) { return q.type === "DATA"; }); const b = Buffer.alloc(x.data.length); for (let i = 0; i < x.data.length; i++) b[i] = x.data[i]; txt += " razza=" + rr.editorId + " vitaRazza=" + b.readFloatLE(36); }
+          const T = by("TPLT"); if (T) txt += " modello=" + T.readUInt32LE(0).toString(16) + " tplFlags=" + A.readUInt16LE(18).toString(16);
+          const C = by("CNAM"); if (C) txt += " classe=" + C.readUInt32LE(0).toString(16);
+          atOut("ACBS " + txt);
+        } catch (e) { atOut("ACBS " + h + " errore " + e); }
+      });
+      return;
+    }
+    if (op === "scambio") {   // dungeon scambio <azione> [baseId] [n]: prova dello scambio come se il primo giocatore online cliccasse
+      const u = onlineUsers()[0]; if (u === undefined) { atOut("nessun giocatore"); return; }
+      try { atOut("SCAMBIO " + global.__rbTradeTest(u, parts[2], parts[3], parts[4])); } catch (e) { atOut("scambio errore " + e); } return; }
+    if (op === "riavvia_gioco") {   // dungeon riavvia_gioco: chiude Skyrim (anche se bloccato) e lo riapre (per i test)
+      try { const cp = require("child_process"); cp.exec('taskkill /F /IM SkyrimSE.exe', function (e1, o1) { atOut("taskkill: " + (e1 ? "errore " + e1.message : (o1 || "").trim()));
+        setTimeout(function () { try { cp.exec('start "" skse64_loader.exe', { cwd: "C:\\Users\\39320\\Desktop\\Skyrim Special Edition 1.7.104 BACKUP" }, function (e2) { atOut("avvio gioco: " + (e2 ? "errore " + e2.message : "ok")); }); } catch (x) { atOut("avvio errore " + x); } }, 4000); });
+      } catch (e) { atOut("riavvia_gioco errore " + e); } return; }
+    if (op === "chiavi") {   // dungeon chiavi: chiavi a terra (server) e posizione dei giocatori
+      const out = Object.keys(ST.chiaviTerra || {}).map(function (k) { const id = Number(k); let pos = "?", cell = "?", dis = "?"; try { pos = mp.get(id, "pos").map(Math.round).join(","); } catch (e) { pos = "ERR " + e; } try { cell = mp.get(id, "worldOrCellDesc"); } catch (e) { } try { dis = mp.get(id, "isDisabled"); } catch (e) { } return id.toString(16) + " pos=" + pos + " cella=" + cell + " spenta=" + dis; });
+      onlineUsers().forEach(function (u) { const a = mp.getUserActor(u); try { out.push("giocatore " + a.toString(16) + " pos=" + mp.get(a, "pos").map(Math.round).join(",") + " cella=" + mp.get(a, "worldOrCellDesc")); } catch (e) { } });
+      atOut("CHIAVI " + out.join(" | ")); return; }
+    if (op === "invg") {   // dungeon invg: inventario dei giocatori online (dal server)
+      onlineUsers().forEach(function (u) { try { const a = mp.getUserActor(u); const inv = mp.get(a, "inventory") || { entries: [] }; atOut("INVG " + a.toString(16) + ": " + (inv.entries || []).map(function (x) { return x.baseId.toString(16) + "x" + x.count + (x.worn ? "w" : "") + (x.baseId === CHIAVE ? JSON.stringify(x) : ""); }).join(", ")); } catch (e) { atOut("INVG errore " + e); } });
+      return;
+    }
+    if (op === "cancella") {   // dungeon cancella <id hex>: spegne e cancella un oggetto del server (prove)
+      const id = parseInt(parts[2], 16); try { mp.callPapyrusFunction("method", "ObjectReference", "Disable", forma(id), [false]); mp.callPapyrusFunction("method", "ObjectReference", "Delete", forma(id), []); atOut("CANCELLA " + parts[2] + " ok"); } catch (e) { atOut("CANCELLA errore " + e); } return;
+    }
+    if (op === "dai") {   // dungeon dai <id hex> <quanti>: oggetto a tutti i giocatori online (prove)
+      const b = parseInt(parts[2], 16), n = Math.max(1, Number(parts[3] || 1));
+      onlineUsers().forEach(function (u) { try { const a = mp.getUserActor(u); if (!a) return; const inv = mp.get(a, "inventory") || { entries: [] }; const out = (inv.entries || []).slice(); const x = out.find(function (q) { return q.baseId === b && !q.worn; }); if (x) x.count += n; else out.push({ baseId: b, count: n }); mpSet(a, "inventory", { entries: out }); atOut("DAI " + b.toString(16) + " x" + n + " a " + a.toString(16)); } catch (e) { atOut("DAI errore " + e); } });
+      return;
+    }
+    if (op === "cerca") {   // dungeon cerca <da> <a> <regex>: editorId che corrispondono nell'intervallo
+      const a = parseInt(parts[2], 16), b = parseInt(parts[3], 16), re = new RegExp(parts[4] || ".", "i"); const out = [];
+      for (let x = a; x <= b && out.length < 200; x++) { try { const rr = mp.lookupEspmRecordById(x); const rc = rr && rr.record; if (rc && re.test(String(rc.editorId || "")) && (!parts[5] || String(rc.type) === parts[5])) out.push(x.toString(16) + " " + rc.type + " " + rc.editorId); } catch (e) { } }
+      atOut("CERCA " + out.length + ": " + out.join(" | ")); return;
+    }
+    if (op === "esm") { try { _fs.unlinkSync(ESM_FILE); } catch (e) { } DG.E = null; DG.P = null; const E = leggiEsm(); atOut("DUNGEON esm: " + (E ? ("cella " + E.cellaEd + " " + E.cella.toString(16) + ", porte " + JSON.stringify(E.porte) + ", riferimenti " + E.refs.length) : "NON trovata")); carica(); return; }
+    if (op === "stato") { carica(); atOut("DUNGEON " + JSON.stringify({ conquistato: ST.conquistato, cella: DG.cella, porte: DG.porte, cesta: cestaId(), cestaAperta: DG.cestaAperta, attivati: DG.triggered, banditi: Object.keys(DG.attori).map(function (k) { return DG.attori[k].kind + ":" + DG.attori[k].tipo + ":" + Number(k).toString(16) + (vivo(Number(k)) ? "" : "(morto)"); }), claim: DG.claim, dentro: dentro().map(function (p) { return p.pid + (p.vivo ? "" : "(morto)"); }), prossimoResetMin: Math.round((DG.prossimoReset - Date.now()) / 60000) })); return; }
+    if (op === "console") {   // dungeon console <comando>: come se il primo giocatore online lo scrivesse in console (prove)
+      const u = onlineUsers()[0]; if (u === undefined) { atOut("CONSOLE: nessun giocatore online"); return; }
+      parts.slice(2).forEach(function (x, i) { setTimeout(function () { DG.ultimoCmd = {}; global.__rbDungConsole(u, 'Script command "' + x + '" not found.'); atOut("CONSOLE: inviato " + x + " come utente " + u + " | stato: conquistato=" + ST.conquistato + " claim=" + !!DG.claim + " banditi vivi=" + Object.keys(DG.attori).filter(function (k) { return vivo(Number(k)); }).length + " god=" + JSON.stringify(global.__rbGod || {}) + " setPlayer=" + DG.setPlayer); }, i * 4000); });
+      setTimeout(function () { atOut("CONSOLE: fine | conquistato=" + ST.conquistato + " claim=" + !!DG.claim + " banditi vivi=" + Object.keys(DG.attori).filter(function (k) { return vivo(Number(k)); }).length + " god=" + JSON.stringify(global.__rbGod || {}) + " setPlayer=" + DG.setPlayer); }, parts.length * 4000);
+      return;
+    }
+    if (op === "scene") {   // 24/11: prova automatica delle scene decise da Davide (giocatori finti, tempi veri). Risultati PASS/FAIL in autotest-result.txt
+      const ok = function (n, c, x) { atOut((c ? "PASS  " : "FAIL  ") + n + (x ? " - " + x : "")); };
+      const cmd = function () { global.__rbDungCmd(["dungeon"].concat(Array.prototype.slice.call(arguments))); };
+      const vivi = function () { return Object.keys(DG.attori).filter(function (k) { return vivo(Number(k)); }).length; };
+      const passi = []; let t = 0; const at = function (dt, f) { t += dt; passi.push([t, f]); };
+      if (ST.conquistato) riattiva("prova scene");
+      DG.P.minGiocatori = 8;
+      at(0, function () { if (DG.claim) chiudiClaim("prova", "[OOC] Modalità conquista ANNULLATA", []); cmd("finti", "0"); cmd("reset"); atOut("SCENE: inizio (minimo 8 giocatori)"); });
+      at(6000, function () { ok("reset: 8 banditi vivi", vivi() === 8, "vivi " + vivi()); cmd("finti", "4"); });
+      at(4000, function () { cmd("ripulisci"); });
+      at(5000, function () { ok("4 giocatori uccidono i banditi: la conquista NON parte", !DG.claim && DG.ripulitoGestito === true); });
+      at(1000, function () { cmd("finti", "8"); });
+      at(6000, function () { ok("8 giocatori entrano nel dungeon vuoto: la conquista NON parte", !DG.claim); cmd("finti", "0"); cmd("reset"); });
+      at(6000, function () { ok("nuovo spawn: banditi vivi", vivi() === 8, "vivi " + vivi()); cmd("finti", "8"); });
+      at(3000, function () { cmd("ripulisci"); });
+      at(4000, function () { ok("8 giocatori uccidono i banditi: conquista partita", !!DG.claim); });
+      at(8000, function () { ok("+10 s: scritta lore incantesimo", DG.claim && DG.claim.fase >= 1, "fase " + (DG.claim && DG.claim.fase)); });
+      at(12000, function () { ok("+21 s: scritta lore spade", DG.claim && DG.claim.fase >= 2, "fase " + (DG.claim && DG.claim.fase)); });
+      at(16000, function () { ok("+37 s: scritta OOC conquista avviata", DG.claim && DG.claim.fase >= 3, "fase " + (DG.claim && DG.claim.fase)); });
+      at(30000, function () { ok("prima dei 73 s nessuna ondata", DG.claim && DG.claim.fase === 3, "fase " + (DG.claim && DG.claim.fase)); });
+      at(25000, function () { const n = Object.keys(DG.attori).filter(function (k) { return DG.attori[k].tipo === "ondata" && vivo(Number(k)); }).length; ok("+73 s: UNA ondata da 24", DG.claim && DG.claim.fase === 4 && n === 24, "banditi ondata vivi " + n); cmd("ripulisci"); });
+      at(5000, function () { ok("uccisi tutti i 24: conquista COMPLETATA", ST.conquistato === true); let inv = null; try { inv = mp.get(cestaId(), "inventory"); } catch (e) { } ok("cesta vuota dopo la conquista", !!inv && (!inv.entries || inv.entries.length === 0)); });
+      at(14000, function () { ok("dungeon spento dopo la conquista (niente banditi)", vivi() === 0); cmd("finti", "0"); riattiva("prova scene"); });
+      at(6000, function () { cmd("finti", "8"); });
+      at(3000, function () { cmd("ripulisci"); });
+      at(4000, function () { ok("(fallita) conquista partita", !!DG.claim); });
+      at(40000, function () { cmd("finti", "8", "morti"); });
+      at(4000, function () { ok("tutti a terra: conquista FALLITA e dungeon spento", !DG.claim && !ST.conquistato && DG.ripulitoGestito === true); cmd("finti", "0"); cmd("reset"); });
+      at(6000, function () { cmd("finti", "8"); });
+      at(3000, function () { cmd("ripulisci"); });
+      at(4000, function () { ok("(annullata) conquista partita", !!DG.claim); });
+      at(40000, function () { cmd("finti", "0"); });
+      at(9000, function () { ok("tutti usciti: conquista ANNULLATA e dungeon spento", !DG.claim && !ST.conquistato && DG.ripulitoGestito === true); });
+      at(1000, function () { cmd("reset"); atOut("SCENE: fine (dungeon rimesso con 8 banditi)"); });
+      passi.forEach(function (p) { setTimeout(function () { try { p[1](); } catch (e) { atOut("FAIL  errore " + e); } }, p[0]); });
+      atOut("SCENE: avviata, durata circa " + Math.round(t / 1000) + " s"); return;
+    }
+    if (op === "finti") {   // giocatori FINTI dentro la grotta (per provare la conquista senza 8 persone): dungeon finti 8 | dungeon finti 8 morti | dungeon finti 0
+      global.__rbFakePlayers = global.__rbFakePlayers || {}; Object.keys(global.__rbFakePlayers).forEach(function (k) { if (/^dg/.test(k)) delete global.__rbFakePlayers[k]; });
+      const n = Number(parts[2]) || 0; const E = DG.P.entrata;
+      for (let i = 0; i < n; i++) global.__rbFakePlayers["dg" + i] = { t: Date.now(), world: 0, cella: DG.cella, pos: [E.x + 900, E.y, E.z], vivo: parts[3] !== "morti" };
+      atOut("DUNGEON: " + n + " giocatori finti dentro" + (parts[3] === "morti" ? " (morti)" : "")); return;
+    }
+    if (op === "prova") {   // dungeon prova: 8 giocatori finti dentro, banditi uccisi, conquista coi tempi /10 (nessun messaggio ai giocatori veri fuori)
+      global.__rbDungCmd(["dungeon", "finti", "8"]); Object.keys(DG.attori).forEach(function (k) { if (vivo(Number(k))) mpSet(Number(k), "isDead", true); }); DG.baseNati = true;
+      iniziaClaim(false, true); DG.claim.prova = true; atOut("DUNGEON: prova conquista avviata (8 finti, tempi /10)"); return;
+    }
+    if (op === "da_zero") {   // dungeon da_zero: tutto come all'inizio (conquista annullata, chiavi tolte, set_player spento, banditi e cesta rifatti, giocatore finto tolto)
+      if (DG.claim) chiudiClaim("annullata: da_zero", "[OOC] Modalità conquista ANNULLATA", dentro());
+      DG.setPlayer = 0;
+      let n = 0; if (ST.conquistato) n = riattiva("da_zero"); else { n = togliChiavi(); rinasciBase("da_zero"); }
+      try { if (global.__rbScambio && global.__rbScambio.finto) { mp.callPapyrusFunction("method", "ObjectReference", "Delete", forma(global.__rbScambio.finto.actor), []); global.__rbScambio.finto = null; } } catch (e) { }
+      atOut("DUNGEON DA ZERO: conquistato=" + !!ST.conquistato + ", chiavi tolte a " + n + ", set_player spento, giocatore finto tolto"); return; }
+    if (op === "on") { atOut("DUNGEON: riattivato, chiavi tolte a " + riattiva("autotest") + " personaggi"); return; }
+    if (op === "reset") { atOut("DUNGEON: reset, rinascono " + rinasciBase("autotest")); return; }
+    if (op === "scassina") {   // dungeon scassina: simula un minigioco riuscito del primo giocatore collegato sulla cesta (o "porta")
+      const u = onlineUsers()[0]; const a = mp.getUserActor(u); const rid = parts[2] === "porta" ? DG.porte[0] : cestaId();
+      mp._rbDungeon(a, "scasso", rid, 0); mp._rbDungeon(a, "aperto", rid, 1); atOut("DUNGEON: scasso riuscito simulato su " + rid.toString(16)); return;
+    }
+    if (op === "inv") {   // dungeon inv: cosa hanno addosso i banditi (anche morti) e cosa c'e' nella cesta
+      const out = []; Object.keys(DG.attori).forEach(function (k) { try { const inv = mp.get(Number(k), "inventory"); out.push(DG.attori[k].kind + ":" + Number(k).toString(16) + (vivo(Number(k)) ? "" : "(morto)") + " = " + JSON.stringify((inv.entries || []).map(function (e) { return e.baseId.toString(16) + "x" + e.count + (e.worn ? "w" : ""); }))); } catch (e) { out.push(k + " errore " + e); } });
+      try { const ci = mp.get(cestaId(), "inventory"); out.push("CESTA " + JSON.stringify((ci.entries || []).map(function (e) { return e.baseId.toString(16) + "x" + e.count; }))); } catch (e) { }
+      atOut("DUNGEON inv:\n" + out.join("\n")); return;
+    }
+    if (op === "ripulisci") { Object.keys(DG.attori).forEach(function (k) { if (vivo(Number(k))) mpSet(Number(k), "isDead", true); }); atOut("DUNGEON: banditi uccisi"); return; }
+    atOut("DUNGEON comandi: stato | esm | finti <n> [morti] | ripulisci | prova | on | reset");
+  };
+  // 27/11: a ogni riavvio le chiavi lasciate a terra spariscono (non restano sparse per il dungeon)
+  setTimeout(function () { try { const ids = Object.keys(ST.chiaviTerra || {}); let n = 0;
+    ids.forEach(function (k) { const id = Number(k); try { mp.callPapyrusFunction("method", "ObjectReference", "Disable", forma(id), [false]); } catch (e) { } try { mp.callPapyrusFunction("method", "ObjectReference", "Delete", forma(id), []); n++; } catch (e) { } });
+    ST.chiaviTerra = {}; salva(); if (ids.length) dlog("riavvio: tolte " + n + "/" + ids.length + " chiavi rimaste a terra"); } catch (e) { dlog("pulizia chiavi errore " + e); } }, 5000);
+  dlog("caricato: " + NOME + " " + (ST.conquistato ? "CONQUISTATA (spawn spenti)" : "attiva"));
+})();
+
+
+// ================== SCAMBIO FRA GIOCATORI [sc_v1] (04/12/2026) ==================
+// Regole di Davide:
+//  * in console: scambio_<ID> (l'ID e' quello in basso a sinistra). L'altro riceve la richiesta e accetta o rifiuta.
+//  * finestra di scambio: il tuo inventario, la tua offerta, l'offerta dell'altro. Si puo' anche regalare (nessun controllo di valore).
+//  * tutti e due cliccano OK (se uno cambia l'offerta gli OK si azzerano), poi a tutti e due "Vuoi effettuare questo scambio?" Si'/No.
+//  * lo scambio avviene solo con due Si'. Il server sposta gli oggetti (niente doppioni, niente perdite).
+//  * vicini (circa 5 metri); si annulla se uno si allontana, chiude la finestra, muore o esce. Gli oggetti indossati non si scambiano.
+//  * prove (solo admin): scambio_finto = un "giocatore finto" (ID 9999) davanti a te che accetta, da' OK e dice Si' da solo.
+(function () {
+  const SC = global.__rbScambio = global.__rbScambio || { sess: {}, rich: {}, finto: null, n: 0 };
+  const slog = function (t) { log("[SCAMBIO] " + t); };
+  const FINTO_PID = 9999, FINTO_BASE = 0x00013480, FINTO_BASE2 = 0x000A2C8E;   // aspetto di Faendal (cittadino qualsiasi, non ferma il giocatore per parlare); riserva: Lydia
+  const DIST_INIZIO = 420, DIST_FINE = 700;          // ~6 m per iniziare, ~10 m e si annulla
+  const RICHIESTA_MS = 10000;   // dopo 10 s senza risposta: "Scambio annullato" a chi l'ha chiesto
+
+  // --- chi e' chi: u = userId (giocatore vero) oppure "finto" ---
+  function attore(u) { if (u === "finto") return SC.finto ? SC.finto.actor : 0; try { return mp.getUserActor(u) || 0; } catch (e) { return 0; } }
+  function pidDi(u) { return u === "finto" ? FINTO_PID : profileOfUser(u); }
+  function nomeDi(u) {   // nome del personaggio in gioco (se c'e'), altrimenti "Giocatore N"
+    if (u === "finto") return "Giocatore finto";
+    try { const ap = mp.get(mp.getUserActor(u), "appearance"); if (ap && ap.name && String(ap.name).trim()) return String(ap.name).trim(); } catch (e) { }
+    return "Giocatore " + profileOfUser(u);
+  }
+  function userDaPid(pid) {
+    if (pid === FINTO_PID && SC.finto) return "finto";
+    const us = onlineUsers(); for (let i = 0; i < us.length; i++) if (profileOfUser(us[i]) === pid) return us[i];
+    return null;
+  }
+  function manda(u, o) { if (u === "finto") return; o.customPacketType = "rbTrade"; sendTo(u, o); }
+  function avvisa(u, t) { if (u === "finto") return; sendTo(u, { customPacketType: "rbNotify", text: t }); }
+  function distanza(a, b) { try { const p = mp.get(a, "pos"), q = mp.get(b, "pos"); const dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2]; return Math.sqrt(dx * dx + dy * dy + dz * dz); } catch (e) { return 1e9; } }
+  function stessaCella(a, b) { try { return mp.get(a, "worldOrCellDesc") === mp.get(b, "worldOrCellDesc"); } catch (e) { return false; } }
+  function morto(a) { try { return !!mp.get(a, "isDead"); } catch (e) { return false; } }
+
+  // --- inventario: solo gli oggetti NON indossati; ogni tipo ha una chiave k (l'oggetto senza quantita') ---
+  function chiaveDi(x) { const c = {}; Object.keys(x).sort().forEach(function (f) { if (f !== "count" && f !== "worn" && f !== "wornLeft") c[f] = x[f]; }); return JSON.stringify(c); }
+  function liberi(a) {
+    const out = {}; let inv = null; try { inv = mp.get(a, "inventory"); } catch (e) { }
+    ((inv && inv.entries) || []).forEach(function (x) { if (!x || x.worn || x.wornLeft || !(x.count > 0)) return; const k = chiaveDi(x); if (!out[k]) out[k] = { k: k, e: x, c: 0 }; out[k].c += x.count; });
+    return out;
+  }
+  SC.ed = SC.ed || {};
+  function editorId(b) { if (SC.ed[b] !== undefined) return SC.ed[b]; let e = ""; try { const r = mp.lookupEspmRecordById(b); e = (r && r.record && r.record.editorId) || ""; } catch (x) { } SC.ed[b] = e; return e; }
+  function vistaOggetto(o, c) { return { k: o.k, b: o.e.baseId, c: c, nm: o.e.name || "", ed: editorId(o.e.baseId) }; }   // ed: nome tecnico, se il gioco non da' il nome
+
+  // --- sessioni ---
+  function sessDi(u) { const ids = Object.keys(SC.sess); for (let i = 0; i < ids.length; i++) { const s = SC.sess[ids[i]]; if (s.a === u || s.b === u) return s; } return null; }
+  function lato(s, u) { return s.a === u ? "a" : "b"; }
+  function altro(s, u) { return s.a === u ? s.b : s.a; }
+
+  function inviaStato(s) {
+    [s.a, s.b].forEach(function (u) {
+      if (u === "finto") return;
+      const io = lato(s, u), lui = io === "a" ? "b" : "a";
+      const mieLib = liberi(attore(u)), sueLib = liberi(attore(altro(s, u)));
+      const inv = Object.keys(mieLib).map(function (k) { const giaOff = s.off[io][k] || 0; return vistaOggetto(mieLib[k], mieLib[k].c - giaOff); }).filter(function (x) { return x.c > 0; });
+      const mia = Object.keys(s.off[io]).filter(function (k) { return mieLib[k]; }).map(function (k) { return vistaOggetto(mieLib[k], s.off[io][k]); });
+      const sua = Object.keys(s.off[lui]).filter(function (k) { return sueLib[k]; }).map(function (k) { return vistaOggetto(sueLib[k], s.off[lui][k]); });
+      manda(u, { t: "stato", sid: s.id, altro: pidDi(altro(s, u)), nome: nomeDi(altro(s, u)), inv: inv, mia: mia, sua: sua, okIo: !!s.ok[io], okLui: !!s.ok[lui], fase: s.fase, siIo: s.si[io] });
+    });
+  }
+  function chiudi(s, motivo, perChi) {
+    if (!SC.sess[s.id]) return; delete SC.sess[s.id];
+    [s.a, s.b].forEach(function (u) { manda(u, { t: "chiudi", motivo: (perChi && perChi[u]) || motivo }); });
+    slog("sessione " + s.id + " chiusa: " + motivo);
+  }
+  function apri(a, b) {
+    SC.n++; const s = { id: SC.n, a: a, b: b, off: { a: {}, b: {} }, ok: { a: false, b: false }, si: { a: null, b: null }, fase: "offerta", t: Date.now() };
+    SC.sess[s.id] = s; slog("sessione " + s.id + " aperta: " + pidDi(a) + " con " + pidDi(b));
+    if (b === "finto" || a === "finto") { const f = s.a === "finto" ? "a" : "b"; const lib = liberi(attore("finto")); const oro = Object.keys(lib).filter(function (k) { return lib[k].e.baseId === 0xF; })[0]; if (oro) s.off[f][oro] = Math.min(10, lib[oro].c); }   // il finto regala 10 monete (prova dei due versi)
+    inviaStato(s);
+  }
+
+  // --- esecuzione: controlla di nuovo tutto e sposta gli oggetti ---
+  function esegui(s) {
+    const A = attore(s.a), B = attore(s.b);
+    const libA = liberi(A), libB = liberi(B);
+    const manca = function (lib, off) { return Object.keys(off).some(function (k) { return !lib[k] || lib[k].c < off[k]; }); };
+    if (manca(libA, s.off.a) || manca(libB, s.off.b)) { chiudi(s, "Scambio annullato: qualcuno non ha piu' gli oggetti offerti."); return; }
+    const togli = function (actor, off) {
+      const inv = mp.get(actor, "inventory") || { entries: [] }; const out = (inv.entries || []).map(function (x) { return Object.assign({}, x); });
+      Object.keys(off).forEach(function (k) { let n = off[k]; out.forEach(function (x) { if (n <= 0 || x.worn || x.wornLeft || chiaveDi(x) !== k) return; const t = Math.min(n, x.count); x.count -= t; n -= t; }); });
+      return out.filter(function (x) { return x.count > 0; });
+    };
+    const metti = function (entries, lib, off) {
+      Object.keys(off).forEach(function (k) { const n = off[k]; if (!(n > 0)) return; const e = entries.find(function (x) { return !x.worn && !x.wornLeft && chiaveDi(x) === k; });
+        if (e) e.count += n; else { const nuovo = Object.assign({}, lib[k].e); delete nuovo.worn; delete nuovo.wornLeft; nuovo.count = n; entries.push(nuovo); } });
+      return entries;
+    };
+    let invA = togli(A, s.off.a), invB = togli(B, s.off.b);
+    invA = metti(invA, libB, s.off.b); invB = metti(invB, libA, s.off.a);
+    try { mpSet(A, "inventory", { entries: invA }); mpSet(B, "inventory", { entries: invB }); }
+    catch (e) { slog("ERRORE scambio " + s.id + ": " + e); chiudi(s, "Errore: scambio annullato."); return; }
+    const conta = function (off) { return Object.keys(off).reduce(function (t, k) { return t + off[k]; }, 0); };
+    slog("FATTO " + s.id + ": " + pidDi(s.a) + " da' " + JSON.stringify(s.off.a) + " | " + pidDi(s.b) + " da' " + JSON.stringify(s.off.b));
+    const msg = {}; msg[s.a] = "Scambio effettuato: hai ricevuto " + conta(s.off.b) + " oggetti."; msg[s.b] = "Scambio effettuato: hai ricevuto " + conta(s.off.a) + " oggetti.";
+    chiudi(s, "Scambio effettuato.", msg);
+  }
+
+  // --- il giocatore finto risponde da solo ---
+  function fintoAgisce(s) {
+    if (!(s.a === "finto" || s.b === "finto")) return;
+    const f = s.a === "finto" ? "a" : "b", h = f === "a" ? "b" : "a";
+    setTimeout(function () {
+      if (!SC.sess[s.id]) return;
+      if (s.fase === "offerta" && s.ok[h] && !s.ok[f]) { s.ok[f] = true; dopoOk(s); }
+      else if (s.fase === "conferma" && s.si[f] === null) { s.si[f] = true; dopoSi(s); }
+    }, 1200);
+  }
+  function dopoOk(s) {
+    if (s.ok.a && s.ok.b && s.fase === "offerta") { s.fase = "conferma"; s.si = { a: null, b: null }; }
+    inviaStato(s); fintoAgisce(s);
+  }
+  function dopoSi(s) {
+    if (s.si.a === false || s.si.b === false) { const chi = s.si.a === false ? s.a : s.b; chiudi(s, "Scambio rifiutato da " + nomeDi(chi) + "."); return; }
+    if (s.si.a && s.si.b) { esegui(s); return; }
+    inviaStato(s); fintoAgisce(s);
+  }
+
+  // --- comandi dalla console: scambio_<ID>, scambio_finto, scambio_finto_via ---
+  global.__rbScambioConsole = function (userId, testo) {
+    if (/Script command "avvia[_-]?scambio"/i.test(testo)) {   // prova (admin): dopo 5 s il giocatore finto ti manda una richiesta di scambio
+      const k0 = userId + ":avvia"; SC.ult = SC.ult || {}; if (SC.ult[k0] && Date.now() - SC.ult[k0] < 1500) return; SC.ult[k0] = Date.now();
+      if (!isAdminUser(userId)) { avvisa(userId, "Comando riservato agli admin."); return; }
+      if (!SC.finto) { avvisa(userId, "Prima scrivi scambio_finto (il giocatore finto, ID " + FINTO_PID + ")."); return; }
+      if (sessDi(userId) || sessDi("finto")) { avvisa(userId, "C'e' gia' uno scambio aperto."); return; }
+      avvisa(userId, "Tra 5 secondi il giocatore finto (ID " + FINTO_PID + ") ti chiede uno scambio.");
+      setTimeout(function () {
+        try {
+          if (sessDi(userId) || sessDi("finto")) return;
+          const A = attore("finto"), B = attore(userId);
+          if (!A || !B || !stessaCella(A, B) || distanza(A, B) > DIST_INIZIO) { avvisa(userId, "Il giocatore finto e' troppo lontano: scrivi di nuovo scambio_finto per averlo davanti."); return; }
+          SC.rich[userId] = { da: "finto", t: Date.now() }; manda(userId, { t: "richiesta", da: FINTO_PID, nome: nomeDi("finto") });
+          slog("avvia_scambio: il finto chiede a " + profileOfUser(userId));
+        } catch (e) { slog("avvia_scambio errore " + e); }
+      }, 5000);
+      return;
+    }
+    const m = /Script command "scambio[_-]?([a-zA-Z0-9_-]+)"/i.exec(testo); if (!m) return;   // scambio_2 (anche scambio-2 / scambio2)
+    const arg = m[1].toLowerCase().replace(/-/g, "_");
+    const k = userId + ":" + arg; SC.ult = SC.ult || {}; if (SC.ult[k] && Date.now() - SC.ult[k] < 1500) return; SC.ult[k] = Date.now();
+    if (arg === "finto" || arg === "finto_via") {
+      if (!isAdminUser(userId)) { avvisa(userId, "Comando riservato agli admin."); return; }
+      if (SC.finto) { try { mp.callPapyrusFunction("method", "ObjectReference", "Delete", { type: "form", desc: mp.getDescFromId(SC.finto.actor) }, []); } catch (e) { } SC.finto = null; }
+      if (arg === "finto_via") { avvisa(userId, "Giocatore finto tolto."); return; }
+      try {
+        const me = mp.getUserActor(userId); const ld = mp.get(me, "locationalData"); const a = ((ld.rot && ld.rot[2]) || 0) * Math.PI / 180;
+        let id = 0; try { id = mpPlace(FINTO_BASE); } catch (e0) { slog("base del finto non va: " + e0); id = mpPlace(FINTO_BASE2); }
+        mpSet(id, "locationalData", { cellOrWorldDesc: ld.cellOrWorldDesc, pos: [ld.pos[0] + Math.sin(a) * 150, ld.pos[1] + Math.cos(a) * 150, ld.pos[2] + 10], rot: [0, 0, ((ld.rot && ld.rot[2]) || 0) + 180] });
+        mpSet(id, "private.rbTitle", "Giocatore finto (ID " + FINTO_PID + ")");
+        setTimeout(function () { try { const inv0 = mp.get(id, "inventory") || { entries: [] }; const ent = (inv0.entries || []).slice();   // tiene i suoi vestiti e aggiunge gli oggetti per le prove
+          ent.push({ baseId: 0xF, count: 100 }, { baseId: 0x0001397E, count: 1 }, { baseId: 0xA, count: 5 }); mpSet(id, "inventory", { entries: ent }); } catch (e) { slog("finto inventario errore " + e); } }, 800);
+        SC.finto = { actor: id };
+        avvisa(userId, "Giocatore finto davanti a te: ID " + FINTO_PID + ". Scrivi scambio_" + FINTO_PID + ".");
+        slog("giocatore finto creato " + id.toString(16));
+      } catch (e) { avvisa(userId, "Giocatore finto: errore " + e); slog("finto errore " + e); }
+      return;
+    }
+    const pid = Number(arg); if (!(pid >= 0)) { avvisa(userId, "Scrivi scambio_ seguito dall'ID del giocatore, per esempio scambio_2."); return; }
+    if (pid === profileOfUser(userId)) { avvisa(userId, "Non puoi scambiare con te stesso."); return; }
+    const altroU = userDaPid(pid); if (altroU === null) { avvisa(userId, "Il giocatore " + pid + " non e' online."); return; }
+    if (sessDi(userId)) { avvisa(userId, "Stai gia' facendo uno scambio."); return; }
+    if (Object.keys(SC.rich).some(function (x) { return SC.rich[x].da === userId; })) { avvisa(userId, "Stai gia' aspettando una risposta."); return; }
+    if (sessDi(altroU)) { avvisa(userId, "Il giocatore " + pid + " sta gia' facendo uno scambio."); return; }
+    const A = attore(userId), B = attore(altroU);
+    if (!A || !B || !stessaCella(A, B) || distanza(A, B) > DIST_INIZIO) { avvisa(userId, "Devi essere vicino al giocatore " + pid + " (circa 5 metri)."); return; }
+    if (morto(A) || morto(B)) { avvisa(userId, "Non si puo' scambiare adesso."); return; }
+    if (altroU === "finto") { manda(userId, { t: "attesa" }); setTimeout(function () { if (!sessDi(userId)) apri(userId, "finto"); }, 1500); return; }
+    if (SC.rich[altroU] && Date.now() - SC.rich[altroU].t < RICHIESTA_MS) { avvisa(userId, "Il giocatore " + pid + " ha gia' una richiesta di scambio: riprova tra poco."); return; }
+    SC.rich[altroU] = { da: userId, t: Date.now() };
+    manda(altroU, { t: "richiesta", da: profileOfUser(userId), nome: nomeDi(userId) });
+    manda(userId, { t: "attesa" });   // a schermo: "In attesa di risposta..."
+    slog(profileOfUser(userId) + " chiede scambio a " + pid);
+  };
+
+  // --- pacchetti dalla finestra di scambio ---
+  global.__rbTrade = function (userId, c) {
+    const a = String(c.a || "");
+    if (a === "accetta" || a === "rifiuta") {
+      const r = SC.rich[userId]; delete SC.rich[userId];
+      if (!r || Date.now() - r.t > RICHIESTA_MS + 1500) { manda(userId, { t: "chiudi", motivo: "" }); return; }
+      if (a === "rifiuta") { manda(r.da, { t: "chiudi", motivo: "Scambio annullato" }); return; }
+      if (sessDi(r.da) || sessDi(userId)) { manda(userId, { t: "chiudi", motivo: "Uno dei due sta gia' facendo uno scambio." }); return; }
+      const A = attore(r.da), B = attore(userId);
+      if (!A || !B || !stessaCella(A, B) || distanza(A, B) > DIST_FINE) { manda(userId, { t: "chiudi", motivo: "Siete troppo lontani per scambiare." }); avvisa(r.da, "Scambio annullato: siete troppo lontani."); return; }
+      apri(r.da, userId); return;
+    }
+    const s = sessDi(userId); if (!s) { manda(userId, { t: "chiudi", motivo: "" }); return; }
+    const io = lato(s, userId), lui = io === "a" ? "b" : "a";
+    if (a === "annulla") { const msg = {}; msg[altro(s, userId)] = nomeDi(userId) + " ha chiuso lo scambio."; msg[userId] = "Scambio annullato."; chiudi(s, "annullato", msg); return; }
+    if (a === "agg" || a === "tog") {
+      if (s.fase !== "offerta") return;
+      const k = String(c.k || ""); const lib = liberi(attore(userId)); if (!lib[k]) return;
+      const ora = s.off[io][k] || 0; let n = Math.floor(Number(c.n) || 0); if (n === -1) n = (a === "agg" ? lib[k].c - ora : ora);   // -1 = tutto
+      if (!(n > 0)) return;   // niente numeri strani
+      const nuovo = a === "agg" ? Math.min(lib[k].c, ora + n) : Math.max(0, ora - n);
+      if (nuovo === ora) return;
+      if (nuovo > 0) s.off[io][k] = nuovo; else delete s.off[io][k];
+      s.ok = { a: false, b: false };   // l'offerta e' cambiata: OK di nuovo per tutti e due
+      inviaStato(s); return;
+    }
+    if (a === "ok") { if (s.fase !== "offerta") return; s.ok[io] = !s.ok[io]; dopoOk(s); return; }
+    if (a === "si" || a === "no") { if (s.fase !== "conferma" || s.si[io] !== null) return; s.si[io] = a === "si"; dopoSi(s); return; }
+  };
+
+  // --- prove dal server (autotest "dungeon scambio <azione> [baseId hex] [n]"): come se il giocatore cliccasse nella finestra ---
+  global.__rbTradeTest = function (userId, a, baseHex, n) {
+    if (a === "clicca") { manda(userId, { t: "clicca", testo: String(baseHex || "").replace(/~/g, " "), riga: String(n || "").replace(/~/g, " ") }); return "clic mandato: " + baseHex + (n ? " (riga " + n + ")" : ""); }
+    if (a === "lontano" || a === "vicino") { if (!SC.finto) return "manca il finto"; const me = mp.getUserActor(userId); const ld = mp.get(me, "locationalData"); const d = a === "lontano" ? 1200 : 150;
+      mpSet(SC.finto.actor, "locationalData", { cellOrWorldDesc: ld.cellOrWorldDesc, pos: [ld.pos[0] + d, ld.pos[1], ld.pos[2] + 10], rot: ld.rot }); return "finto spostato a " + d; }
+    if (a === "attesa") { if (!SC.finto) return "manca il finto"; SC.rich["finto"] = { da: userId, t: Date.now() }; manda(userId, { t: "attesa" }); return "chiesto al finto, che non risponde"; }   // prova: il giocatore chiede e l'altro non avvia
+    if (a === "richiesta") { if (!SC.finto) return "manca il giocatore finto"; SC.rich[userId] = { da: "finto", t: Date.now() }; manda(userId, { t: "richiesta", da: FINTO_PID, nome: nomeDi("finto") }); return "richiesta mandata"; }
+    const c = { a: a, n: Number(n) || 1 };
+    if (baseHex) { const lib = liberi(attore(userId)); const b = parseInt(baseHex, 16); const s0 = sessDi(userId); const off = s0 ? s0.off[lato(s0, userId)] : {};
+      const k = Object.keys(lib).filter(function (x) { return lib[x].e.baseId === b; })[0] || Object.keys(off).filter(function (x) { try { return JSON.parse(x).baseId === b; } catch (e) { return false; } })[0]; c.k = k; }
+    global.__rbTrade(userId, c);
+    const s = sessDi(userId); return s ? JSON.stringify({ fase: s.fase, ok: s.ok, si: s.si, off: s.off }) : "nessuna sessione";
+  };
+
+  // --- controllo continuo: distanza, morte, uscita, richieste scadute ---
+  if (SC.timer) { try { clearInterval(SC.timer); } catch (e) { } }
+  SC.timer = setInterval(function () {
+    try {
+      const on = onlineUsers();
+      Object.keys(SC.rich).forEach(function (u) { if (Date.now() - SC.rich[u].t > RICHIESTA_MS) { const r = SC.rich[u]; delete SC.rich[u]; manda(u === "finto" ? "finto" : Number(u), { t: "chiudi", motivo: "" }); manda(r.da, { t: "chiudi", motivo: "Scambio annullato" }); } });
+      Object.keys(SC.sess).forEach(function (id) {
+        const s = SC.sess[id]; const A = attore(s.a), B = attore(s.b);
+        const fuori = function (u) { return u !== "finto" && on.indexOf(u) < 0; };
+        if (fuori(s.a) || fuori(s.b) || !A || !B) { chiudi(s, "Scambio annullato: un giocatore e' uscito."); return; }
+        if (morto(A) || morto(B)) { chiudi(s, "Scambio annullato."); return; }
+        if (!stessaCella(A, B) || distanza(A, B) > DIST_FINE) { chiudi(s, "Scambio annullato: vi siete allontanati."); return; }
+        if (Date.now() - s.t > 10 * 60 * 1000) { chiudi(s, "Scambio annullato: tempo scaduto."); return; }
+      });
+    } catch (e) { slog("controllo errore " + e); }
+  }, 1000);
+  slog("caricato");
+})();

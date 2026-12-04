@@ -1,0 +1,4734 @@
+{
+ "cella": 86704,
+ "cellaEd": "BrokenHelmHollow01",
+ "celleTrovate": [
+  {
+   "id": 86704,
+   "ed": "BrokenHelmHollow01"
+  }
+ ],
+ "porte": [
+  {
+   "id": 89455,
+   "fuori": [
+    190870,
+    -109179,
+    11060
+   ],
+   "interna": 86972,
+   "arrivo": [
+    1332,
+    -1175,
+    553
+   ],
+   "pos": [
+    190812,
+    -109189,
+    11041
+   ]
+  }
+ ],
+ "refs": [
+  {
+   "tag": "REFR",
+   "id": 1103052,
+   "base": 928711,
+   "dis": 0,
+   "p": [
+    -1767,
+    2270,
+    80
+   ],
+   "rz": 273,
+   "t": "FURN",
+   "ed": "PickaxeMiningWallMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 1103051,
+   "base": 398246,
+   "dis": 0,
+   "p": [
+    1186,
+    1771,
+    393
+   ],
+   "rz": 291,
+   "t": "FURN",
+   "ed": "PickaxeMiningFloorMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 1065410,
+   "base": 111552,
+   "dis": 0,
+   "p": [
+    676,
+    521,
+    862
+   ],
+   "rz": 169,
+   "t": "ACTI",
+   "ed": "TrapMace01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135622,
+   "base": 132687,
+   "dis": 0,
+   "p": [
+    665,
+    446,
+    665
+   ],
+   "rz": 159,
+   "t": "CONT",
+   "ed": "TreasBanditChestBoss"
+  },
+  {
+   "tag": "ACHR",
+   "id": 796785,
+   "base": 933549,
+   "dis": 0,
+   "p": [
+    -1467,
+    1956,
+    90
+   ],
+   "rz": 272,
+   "t": "NPC_",
+   "ed": "FFHM01LeifnarrTreasCorpse"
+  },
+  {
+   "tag": "REFR",
+   "id": 175699,
+   "base": 52,
+   "dis": 0,
+   "p": [
+    1351,
+    -1019,
+    567
+   ],
+   "rz": 5,
+   "t": "STAT",
+   "ed": "XMarkerHeading"
+  },
+  {
+   "tag": "REFR",
+   "id": 175698,
+   "base": 59,
+   "dis": 0,
+   "p": [
+    145,
+    2393,
+    413
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "XMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 175696,
+   "base": 52,
+   "dis": 0,
+   "p": [
+    566,
+    1849,
+    371
+   ],
+   "rz": 311,
+   "t": "STAT",
+   "ed": "XMarkerHeading"
+  },
+  {
+   "tag": "REFR",
+   "id": 175695,
+   "base": 52,
+   "dis": 0,
+   "p": [
+    -1794,
+    2230,
+    84
+   ],
+   "rz": 95,
+   "t": "STAT",
+   "ed": "XMarkerHeading"
+  },
+  {
+   "tag": "REFR",
+   "id": 86972,
+   "base": 228606,
+   "dis": 0,
+   "p": [
+    1344,
+    -1248,
+    560
+   ],
+   "rz": 180,
+   "tel": {
+    "porta": 89455,
+    "p": [
+     190870,
+     -109179,
+     11060
+    ]
+   },
+   "t": "DOOR",
+   "ed": "MineDoor01Load"
+  },
+  {
+   "tag": "REFR",
+   "id": 796666,
+   "base": 773277,
+   "dis": 0,
+   "p": [
+    1419,
+    -765,
+    705
+   ],
+   "rz": 87,
+   "t": "LIGH",
+   "ed": "DefaultTorch01NS_Fast"
+  },
+  {
+   "tag": "REFR",
+   "id": 796668,
+   "base": 773277,
+   "dis": 0,
+   "p": [
+    958,
+    1099,
+    530
+   ],
+   "rz": 10,
+   "t": "LIGH",
+   "ed": "DefaultTorch01NS_Fast"
+  },
+  {
+   "tag": "REFR",
+   "id": 796689,
+   "base": 157784,
+   "dis": 0,
+   "p": [
+    -331,
+    2000,
+    523
+   ],
+   "rz": 46,
+   "t": "ACTI",
+   "ed": "GenPullChain01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796690,
+   "base": 773277,
+   "dis": 0,
+   "p": [
+    -301,
+    2057,
+    511
+   ],
+   "rz": 10,
+   "t": "LIGH",
+   "ed": "DefaultTorch01NS_Fast"
+  },
+  {
+   "tag": "REFR",
+   "id": 796692,
+   "base": 773277,
+   "dis": 0,
+   "p": [
+    -563,
+    2103,
+    440
+   ],
+   "rz": 10,
+   "t": "LIGH",
+   "ed": "DefaultTorch01NS_Fast"
+  },
+  {
+   "tag": "REFR",
+   "id": 796694,
+   "base": 157784,
+   "dis": 0,
+   "p": [
+    -502,
+    2029,
+    455
+   ],
+   "rz": 355,
+   "t": "ACTI",
+   "ed": "GenPullChain01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796714,
+   "base": 224979,
+   "dis": 0,
+   "p": [
+    592,
+    637,
+    666
+   ],
+   "rz": 68,
+   "t": "FURN",
+   "ed": "Bedroll01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796724,
+   "base": 242638,
+   "dis": 0,
+   "p": [
+    145,
+    2100,
+    361
+   ],
+   "rz": 196,
+   "t": "FURN",
+   "ed": "Bedroll01L"
+  },
+  {
+   "tag": "REFR",
+   "id": 796728,
+   "base": 242638,
+   "dis": 0,
+   "p": [
+    448,
+    2023,
+    370
+   ],
+   "rz": 24,
+   "t": "FURN",
+   "ed": "Bedroll01L"
+  },
+  {
+   "tag": "REFR",
+   "id": 796774,
+   "base": 163153,
+   "dis": 0,
+   "p": [
+    -1549,
+    2287,
+    152
+   ],
+   "rz": 0,
+   "t": "TXST",
+   "ed": "DecalBloodSprayGroundSmall"
+  },
+  {
+   "tag": "REFR",
+   "id": 796775,
+   "base": 163153,
+   "dis": 0,
+   "p": [
+    -1599,
+    2100,
+    152
+   ],
+   "rz": 319,
+   "t": "TXST",
+   "ed": "DecalBloodSprayGroundSmall"
+  },
+  {
+   "tag": "REFR",
+   "id": 796783,
+   "base": 163153,
+   "dis": 0,
+   "p": [
+    -1779,
+    2199,
+    171
+   ],
+   "rz": 326,
+   "t": "TXST",
+   "ed": "DecalBloodSprayGroundSmall"
+  },
+  {
+   "tag": "REFR",
+   "id": 796791,
+   "base": 163153,
+   "dis": 0,
+   "p": [
+    -1442,
+    1962,
+    152
+   ],
+   "rz": 344,
+   "t": "TXST",
+   "ed": "DecalBloodSprayGroundSmall"
+  },
+  {
+   "tag": "REFR",
+   "id": 796795,
+   "base": 569179,
+   "dis": 0,
+   "p": [
+    -1480,
+    2400,
+    95
+   ],
+   "rz": 197,
+   "t": "ACTI",
+   "ed": "WeaponRackMid"
+  },
+  {
+   "tag": "REFR",
+   "id": 796797,
+   "base": 569179,
+   "dis": 0,
+   "p": [
+    -1450,
+    2391,
+    95
+   ],
+   "rz": 197,
+   "t": "ACTI",
+   "ed": "WeaponRackMid"
+  },
+  {
+   "tag": "REFR",
+   "id": 796798,
+   "base": 569177,
+   "dis": 0,
+   "p": [
+    -1450,
+    2391,
+    95
+   ],
+   "rz": 197,
+   "t": "ACTI",
+   "ed": "WeaponRackMidACTIVATOR"
+  },
+  {
+   "tag": "REFR",
+   "id": 796799,
+   "base": 569179,
+   "dis": 0,
+   "p": [
+    -1419,
+    2382,
+    95
+   ],
+   "rz": 197,
+   "t": "ACTI",
+   "ed": "WeaponRackMid"
+  },
+  {
+   "tag": "REFR",
+   "id": 796800,
+   "base": 569177,
+   "dis": 0,
+   "p": [
+    -1419,
+    2382,
+    95
+   ],
+   "rz": 197,
+   "t": "ACTI",
+   "ed": "WeaponRackMidACTIVATOR"
+  },
+  {
+   "tag": "REFR",
+   "id": 796803,
+   "base": 80261,
+   "dis": 0,
+   "p": [
+    -1463,
+    2345,
+    175
+   ],
+   "rz": 180,
+   "t": "WEAP",
+   "ed": "HuntingBow"
+  },
+  {
+   "tag": "REFR",
+   "id": 796804,
+   "base": 80265,
+   "dis": 0,
+   "p": [
+    -1509,
+    2353,
+    175
+   ],
+   "rz": 180,
+   "t": "WEAP",
+   "ed": "SteelSword"
+  },
+  {
+   "tag": "REFR",
+   "id": 796796,
+   "base": 569177,
+   "dis": 0,
+   "p": [
+    -1480,
+    2400,
+    95
+   ],
+   "rz": 197,
+   "t": "ACTI",
+   "ed": "WeaponRackMidACTIVATOR"
+  },
+  {
+   "tag": "REFR",
+   "id": 796808,
+   "base": 163153,
+   "dis": 0,
+   "p": [
+    -1533,
+    2200,
+    152
+   ],
+   "rz": 325,
+   "t": "TXST",
+   "ed": "DecalBloodSprayGroundSmall"
+  },
+  {
+   "tag": "REFR",
+   "id": 796809,
+   "base": 163153,
+   "dis": 0,
+   "p": [
+    -1451,
+    2132,
+    152
+   ],
+   "rz": 8,
+   "t": "TXST",
+   "ed": "DecalBloodSprayGroundSmall"
+  },
+  {
+   "tag": "REFR",
+   "id": 796830,
+   "base": 31,
+   "dis": 0,
+   "p": [
+    -1264,
+    2160,
+    272
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "RoomMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 796831,
+   "base": 31,
+   "dis": 0,
+   "p": [
+    967,
+    2249,
+    480
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "RoomMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 796832,
+   "base": 31,
+   "dis": 0,
+   "p": [
+    264,
+    336,
+    480
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "RoomMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 796833,
+   "base": 31,
+   "dis": 0,
+   "p": [
+    1672,
+    -976,
+    792
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "RoomMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 1103053,
+   "base": 666605,
+   "dis": 0,
+   "p": [
+    -1903,
+    2274,
+    90
+   ],
+   "rz": 102,
+   "t": "ACTI",
+   "ed": "MineOreCorundum01"
+  },
+  {
+   "tag": "REFR",
+   "id": 1103050,
+   "base": 666605,
+   "dis": 0,
+   "p": [
+    1116,
+    1794,
+    344
+   ],
+   "rz": 120,
+   "t": "ACTI",
+   "ed": "MineOreCorundum01"
+  },
+  {
+   "tag": "REFR",
+   "id": 1083975,
+   "base": 110556,
+   "dis": 0,
+   "p": [
+    463,
+    502,
+    692
+   ],
+   "rz": 156,
+   "t": "BOOK",
+   "ed": "SkillTwoHanded5"
+  },
+  {
+   "tag": "REFR",
+   "id": 1072432,
+   "base": 468897,
+   "dis": 0,
+   "p": [
+    386,
+    2278,
+    389
+   ],
+   "rz": 15,
+   "t": "FURN",
+   "ed": "CraftingTanningRackMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 1072431,
+   "base": 1052851,
+   "dis": 0,
+   "p": [
+    259,
+    1961,
+    358
+   ],
+   "rz": 18,
+   "t": "FURN",
+   "ed": "CraftingCookingPotSm"
+  },
+  {
+   "tag": "REFR",
+   "id": 1072430,
+   "base": 1054947,
+   "dis": 0,
+   "p": [
+    273,
+    2000,
+    372
+   ],
+   "rz": 18,
+   "t": "STAT",
+   "ed": "CookingSpitSm01"
+  },
+  {
+   "tag": "REFR",
+   "id": 1067886,
+   "base": 3,
+   "dis": 0,
+   "p": [
+    1842,
+    -970,
+    1390
+   ],
+   "rz": 90,
+   "t": "STAT",
+   "ed": "NorthMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 1065411,
+   "base": 140539,
+   "dis": 0,
+   "p": [
+    659,
+    462,
+    989
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGBoulderM01"
+  },
+  {
+   "tag": "REFR",
+   "id": 1065409,
+   "base": 713952,
+   "dis": 0,
+   "p": [
+    599,
+    441,
+    680
+   ],
+   "rz": 81,
+   "lock": 1,
+   "t": "DOOR",
+   "ed": "TrapTriggerHinge"
+  },
+  {
+   "tag": "REFR",
+   "id": 1065408,
+   "base": 303175,
+   "dis": 0,
+   "p": [
+    1029,
+    1092,
+    375
+   ],
+   "rz": 274,
+   "t": "ACTI",
+   "ed": "TrapBoneAlarmHorizontal"
+  },
+  {
+   "tag": "REFR",
+   "id": 1040847,
+   "base": 104602,
+   "dis": 0,
+   "p": [
+    1564,
+    1728,
+    373
+   ],
+   "rz": 0,
+   "t": "SOUN",
+   "ed": "AMBDungeonCaveDripsC2DLP"
+  },
+  {
+   "tag": "REFR",
+   "id": 1040846,
+   "base": 115026,
+   "dis": 0,
+   "p": [
+    -1580,
+    2193,
+    79
+   ],
+   "rz": 0,
+   "t": "SOUN",
+   "ed": "AMBRumbleALP"
+  },
+  {
+   "tag": "REFR",
+   "id": 1040845,
+   "base": 1022251,
+   "dis": 0,
+   "p": [
+    289,
+    2077,
+    469
+   ],
+   "rz": 0,
+   "t": "SOUN",
+   "ed": "AMBDungeonFortWindRadius2DLP"
+  },
+  {
+   "tag": "REFR",
+   "id": 1040844,
+   "base": 123298,
+   "dis": 0,
+   "p": [
+    1382,
+    -1518,
+    516
+   ],
+   "rz": 0,
+   "t": "SOUN",
+   "ed": "AMBDungeonWindrDoorLP"
+  },
+  {
+   "tag": "REFR",
+   "id": 980304,
+   "base": 313066,
+   "dis": 0,
+   "p": [
+    1320,
+    -448,
+    576
+   ],
+   "rz": 0,
+   "t": "ACTI",
+   "ed": "defaultWICommentTRIG"
+  },
+  {
+   "tag": "REFR",
+   "id": 979025,
+   "base": 927270,
+   "dis": 0,
+   "p": [
+    452,
+    516,
+    672
+   ],
+   "rz": 204,
+   "t": "STAT",
+   "ed": "CommonShelf05"
+  },
+  {
+   "tag": "REFR",
+   "id": 979023,
+   "base": 434302,
+   "dis": 0,
+   "p": [
+    442,
+    533,
+    691
+   ],
+   "rz": 105,
+   "t": "ALCH",
+   "ed": "DummyPotion"
+  },
+  {
+   "tag": "REFR",
+   "id": 979021,
+   "base": 882790,
+   "dis": 0,
+   "p": [
+    -1332,
+    1998,
+    97
+   ],
+   "rz": 344,
+   "t": "BOOK",
+   "ed": "DummyBook"
+  },
+  {
+   "tag": "REFR",
+   "id": 979020,
+   "base": 434302,
+   "dis": 0,
+   "p": [
+    -1350,
+    2005,
+    142
+   ],
+   "rz": 0,
+   "t": "ALCH",
+   "ed": "DummyPotion"
+  },
+  {
+   "tag": "REFR",
+   "id": 979019,
+   "base": 927270,
+   "dis": 0,
+   "p": [
+    -1331,
+    2011,
+    77
+   ],
+   "rz": 99,
+   "t": "STAT",
+   "ed": "CommonShelf05"
+  },
+  {
+   "tag": "REFR",
+   "id": 933550,
+   "base": 80253,
+   "dis": 0,
+   "p": [
+    -1472,
+    1934,
+    92
+   ],
+   "rz": 184,
+   "t": "AMMO",
+   "ed": "IronArrow"
+  },
+  {
+   "tag": "REFR",
+   "id": 503999,
+   "base": 140519,
+   "dis": 0,
+   "p": [
+    1582,
+    -1019,
+    828
+   ],
+   "rz": 315,
+   "t": "STAT",
+   "ed": "CaveGRockL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 503998,
+   "base": 140518,
+   "dis": 0,
+   "p": [
+    1234,
+    -1239,
+    1207
+   ],
+   "rz": 298,
+   "t": "STAT",
+   "ed": "CaveGRockL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 503997,
+   "base": 140518,
+   "dis": 0,
+   "p": [
+    1537,
+    -1259,
+    1207
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGRockL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 503996,
+   "base": 140519,
+   "dis": 0,
+   "p": [
+    1440,
+    -1232,
+    1095
+   ],
+   "rz": 275,
+   "t": "STAT",
+   "ed": "CaveGRockL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 503995,
+   "base": 140519,
+   "dis": 0,
+   "p": [
+    1110,
+    -1272,
+    1118
+   ],
+   "rz": 277,
+   "t": "STAT",
+   "ed": "CaveGRockL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 503994,
+   "base": 140521,
+   "dis": 0,
+   "p": [
+    1547,
+    -1206,
+    565
+   ],
+   "rz": 85,
+   "t": "STAT",
+   "ed": "CaveGRockL04"
+  },
+  {
+   "tag": "REFR",
+   "id": 503993,
+   "base": 140521,
+   "dis": 0,
+   "p": [
+    1197,
+    -1248,
+    565
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGRockL04"
+  },
+  {
+   "tag": "REFR",
+   "id": 503992,
+   "base": 140518,
+   "dis": 0,
+   "p": [
+    1363,
+    -1316,
+    800
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGRockL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 503991,
+   "base": 135025,
+   "dis": 0,
+   "p": [
+    1344,
+    -960,
+    448
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLHallEntrance02"
+  },
+  {
+   "tag": "ACHR",
+   "id": 503990,
+   "base": 253719,
+   "dis": 0,
+   "p": [
+    553,
+    558,
+    672
+   ],
+   "rz": 15,
+   "t": "NPC_",
+   "ed": "LvlBanditBoss"
+  },
+  {
+   "tag": "REFR",
+   "id": 178559,
+   "base": 2117,
+   "dis": 0,
+   "p": [
+    131,
+    1768,
+    351
+   ],
+   "rz": 0,
+   "t": "CONT",
+   "ed": "BarrelFood01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135623,
+   "base": 2117,
+   "dis": 0,
+   "p": [
+    170,
+    1731,
+    352
+   ],
+   "rz": 296,
+   "t": "CONT",
+   "ed": "BarrelFood01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135608,
+   "base": 415212,
+   "dis": 0,
+   "p": [
+    1360,
+    1804,
+    557
+   ],
+   "rz": 0,
+   "t": "LIGH",
+   "ed": "BleakFallsFungus01NS"
+  },
+  {
+   "tag": "REFR",
+   "id": 135602,
+   "base": 99765,
+   "dis": 0,
+   "p": [
+    535,
+    2266,
+    392
+   ],
+   "rz": 92,
+   "t": "STAT",
+   "ed": "FirewoodPileMedium01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135601,
+   "base": 99762,
+   "dis": 0,
+   "p": [
+    544,
+    2164,
+    367
+   ],
+   "rz": 82,
+   "t": "STAT",
+   "ed": "FirewoodPileLarge01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135600,
+   "base": 191996,
+   "dis": 0,
+   "p": [
+    297,
+    2094,
+    453
+   ],
+   "rz": 0,
+   "t": "LIGH",
+   "ed": "BleakFallsDraugrTorch01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135599,
+   "base": 140539,
+   "dis": 0,
+   "p": [
+    1680,
+    1845,
+    352
+   ],
+   "rz": 49,
+   "t": "STAT",
+   "ed": "CaveGBoulderM01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135598,
+   "base": 140539,
+   "dis": 0,
+   "p": [
+    1392,
+    1583,
+    300
+   ],
+   "rz": 353,
+   "t": "STAT",
+   "ed": "CaveGBoulderM01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135597,
+   "base": 140539,
+   "dis": 0,
+   "p": [
+    1492,
+    1516,
+    380
+   ],
+   "rz": 49,
+   "t": "STAT",
+   "ed": "CaveGBoulderM01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135596,
+   "base": 140519,
+   "dis": 0,
+   "p": [
+    1678,
+    2149,
+    637
+   ],
+   "rz": 356,
+   "t": "STAT",
+   "ed": "CaveGRockL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135595,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1877,
+    2075,
+    816
+   ],
+   "rz": 188,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135594,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1757,
+    1800,
+    562
+   ],
+   "rz": 133,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135593,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1803,
+    1823,
+    870
+   ],
+   "rz": 100,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135592,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1593,
+    1637,
+    856
+   ],
+   "rz": 100,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135591,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1500,
+    1474,
+    761
+   ],
+   "rz": 179,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135590,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1562,
+    1452,
+    597
+   ],
+   "rz": 216,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135589,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1611,
+    1625,
+    513
+   ],
+   "rz": 106,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135588,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1685,
+    1376,
+    361
+   ],
+   "rz": 148,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135587,
+   "base": 132593,
+   "dis": 0,
+   "p": [
+    1482,
+    1799,
+    347
+   ],
+   "rz": 308,
+   "t": "MSTT",
+   "ed": "FXCreekFlatLong01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135586,
+   "base": 132593,
+   "dis": 0,
+   "p": [
+    823,
+    2608,
+    382
+   ],
+   "rz": 320,
+   "t": "MSTT",
+   "ed": "FXCreekFlatLong01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135585,
+   "base": 118248,
+   "dis": 0,
+   "p": [
+    1580,
+    2238,
+    340
+   ],
+   "rz": 43,
+   "t": "STAT",
+   "ed": "CaveGCliffs03NS"
+  },
+  {
+   "tag": "REFR",
+   "id": 135584,
+   "base": 118253,
+   "dis": 0,
+   "p": [
+    743,
+    2323,
+    384
+   ],
+   "rz": 49,
+   "t": "STAT",
+   "ed": "CaveGCliffsIsland01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135583,
+   "base": 118254,
+   "dis": 0,
+   "p": [
+    68,
+    2626,
+    311
+   ],
+   "rz": 327,
+   "t": "STAT",
+   "ed": "CaveGCliffsIsland01NS"
+  },
+  {
+   "tag": "REFR",
+   "id": 135582,
+   "base": 110980,
+   "dis": 0,
+   "p": [
+    832,
+    2112,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomMid01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135581,
+   "base": 110980,
+   "dis": 0,
+   "p": [
+    320,
+    2112,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomMid01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135580,
+   "base": 140518,
+   "dis": 0,
+   "p": [
+    862,
+    900,
+    315
+   ],
+   "rz": 299,
+   "t": "STAT",
+   "ed": "CaveGRockL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135579,
+   "base": 140519,
+   "dis": 0,
+   "p": [
+    690,
+    1037,
+    295
+   ],
+   "rz": 278,
+   "t": "STAT",
+   "ed": "CaveGRockL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135578,
+   "base": 140519,
+   "dis": 0,
+   "p": [
+    827,
+    727,
+    494
+   ],
+   "rz": 14,
+   "t": "STAT",
+   "ed": "CaveGRockL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135577,
+   "base": 118252,
+   "dis": 0,
+   "p": [
+    241,
+    612,
+    404
+   ],
+   "rz": 178,
+   "t": "STAT",
+   "ed": "CaveGCliffsCornerOut01NS"
+  },
+  {
+   "tag": "REFR",
+   "id": 135576,
+   "base": 118255,
+   "dis": 0,
+   "p": [
+    447,
+    1260,
+    375
+   ],
+   "rz": 228,
+   "t": "STAT",
+   "ed": "CaveGCliffs01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135575,
+   "base": 110981,
+   "dis": 0,
+   "p": [
+    832,
+    2624,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomWall01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135574,
+   "base": 110981,
+   "dis": 0,
+   "p": [
+    320,
+    2624,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomWall01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135573,
+   "base": 110985,
+   "dis": 0,
+   "p": [
+    -192,
+    2624,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomCorner01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135572,
+   "base": 110990,
+   "dis": 0,
+   "p": [
+    -192,
+    2112,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomDoor02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135571,
+   "base": 110982,
+   "dis": 0,
+   "p": [
+    320,
+    1088,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomWall02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135570,
+   "base": 110986,
+   "dis": 0,
+   "p": [
+    -192,
+    1600,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomCorner02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135569,
+   "base": 110976,
+   "dis": 0,
+   "p": [
+    320,
+    1600,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomInCorner01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135568,
+   "base": 110988,
+   "dis": 0,
+   "p": [
+    1344,
+    2624,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomCorner04"
+  },
+  {
+   "tag": "REFR",
+   "id": 135567,
+   "base": 110978,
+   "dis": 0,
+   "p": [
+    1344,
+    2112,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomInCorner03"
+  },
+  {
+   "tag": "REFR",
+   "id": 135566,
+   "base": 110987,
+   "dis": 0,
+   "p": [
+    1856,
+    1600,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomCorner03"
+  },
+  {
+   "tag": "REFR",
+   "id": 135565,
+   "base": 110988,
+   "dis": 0,
+   "p": [
+    1856,
+    2112,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomCorner04"
+  },
+  {
+   "tag": "REFR",
+   "id": 135564,
+   "base": 110987,
+   "dis": 0,
+   "p": [
+    832,
+    576,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomCorner03"
+  },
+  {
+   "tag": "REFR",
+   "id": 135563,
+   "base": 110986,
+   "dis": 0,
+   "p": [
+    320,
+    576,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomCorner02"
+  },
+  {
+   "tag": "REFR",
+   "id": 135562,
+   "base": 110979,
+   "dis": 0,
+   "p": [
+    832,
+    1600,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomInCorner04"
+  },
+  {
+   "tag": "REFR",
+   "id": 135561,
+   "base": 110971,
+   "dis": 0,
+   "p": [
+    832,
+    1088,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomDoorL04"
+  },
+  {
+   "tag": "REFR",
+   "id": 135560,
+   "base": 110961,
+   "dis": 0,
+   "p": [
+    1344,
+    1088,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLHall3Way01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135559,
+   "base": 110970,
+   "dis": 0,
+   "p": [
+    1344,
+    1600,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLRoomDoorL03"
+  },
+  {
+   "tag": "REFR",
+   "id": 135557,
+   "base": 126001,
+   "dis": 0,
+   "p": [
+    1216,
+    576,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLHall1Way128R01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135556,
+   "base": 126000,
+   "dis": 0,
+   "p": [
+    1344,
+    64,
+    320
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLHall1Way128L01"
+  },
+  {
+   "tag": "REFR",
+   "id": 135555,
+   "base": 125999,
+   "dis": 0,
+   "p": [
+    1344,
+    -448,
+    448
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGLHall1Way128D01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796762,
+   "base": 284116,
+   "dis": 0,
+   "p": [
+    1292,
+    190,
+    593
+   ],
+   "rz": 9,
+   "t": "STAT",
+   "ed": "MineScaffoldRope02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796761,
+   "base": 186439,
+   "dis": 0,
+   "p": [
+    1305,
+    189,
+    506
+   ],
+   "rz": 91,
+   "t": "STAT",
+   "ed": "CandleLanternwithCandle01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796760,
+   "base": 284073,
+   "dis": 0,
+   "p": [
+    1481,
+    170,
+    596
+   ],
+   "rz": 274,
+   "t": "STAT",
+   "ed": "MineWoodbeamShort01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796759,
+   "base": 557624,
+   "dis": 0,
+   "p": [
+    1312,
+    196,
+    513
+   ],
+   "rz": 0,
+   "t": "LIGH",
+   "ed": "DefaultCandleLight01NS"
+  },
+  {
+   "tag": "REFR",
+   "id": 796758,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    1441,
+    1087,
+    352
+   ],
+   "rz": 307,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796757,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1095,
+    26,
+    832
+   ],
+   "rz": 197,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796756,
+   "base": 118125,
+   "dis": 0,
+   "p": [
+    1092,
+    249,
+    262
+   ],
+   "rz": 1,
+   "t": "STAT",
+   "ed": "CaveGLPillar02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796755,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1513,
+    873,
+    914
+   ],
+   "rz": 55,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796754,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    1362,
+    689,
+    1025
+   ],
+   "rz": 345,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796753,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1296,
+    375,
+    983
+   ],
+   "rz": 93,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796752,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    407,
+    1656,
+    1124
+   ],
+   "rz": 146,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796751,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    292,
+    1471,
+    1076
+   ],
+   "rz": 148,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796750,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    427,
+    1315,
+    1106
+   ],
+   "rz": 246,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796749,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    663,
+    1424,
+    1057
+   ],
+   "rz": 173,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796748,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    638,
+    1671,
+    1050
+   ],
+   "rz": 60,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796747,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    479,
+    1509,
+    909
+   ],
+   "rz": 60,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796746,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    938,
+    2063,
+    1044
+   ],
+   "rz": 60,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796745,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    212,
+    2822,
+    806
+   ],
+   "rz": 101,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796744,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    -357,
+    2413,
+    580
+   ],
+   "rz": 342,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796743,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    -219,
+    2672,
+    567
+   ],
+   "rz": 106,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796742,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    -49,
+    2759,
+    596
+   ],
+   "rz": 265,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796741,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    489,
+    2788,
+    644
+   ],
+   "rz": 69,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796740,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    231,
+    2567,
+    554
+   ],
+   "rz": 336,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796739,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    -47,
+    2521,
+    564
+   ],
+   "rz": 241,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796738,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    -125,
+    2291,
+    577
+   ],
+   "rz": 293,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796737,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    -240,
+    2300,
+    591
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "ACHR",
+   "id": 796736,
+   "base": 253643,
+   "dis": 0,
+   "p": [
+    388,
+    1853,
+    364
+   ],
+   "rz": 0,
+   "t": "NPC_",
+   "ed": "LvlBanditMelee1H"
+  },
+  {
+   "tag": "ACHR",
+   "id": 796735,
+   "base": 253643,
+   "dis": 0,
+   "p": [
+    140,
+    1920,
+    362
+   ],
+   "rz": 0,
+   "t": "NPC_",
+   "ed": "LvlBanditMelee1H"
+  },
+  {
+   "tag": "REFR",
+   "id": 796734,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    1214,
+    1821,
+    376
+   ],
+   "rz": 59,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796733,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    1329,
+    1641,
+    370
+   ],
+   "rz": 153,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796732,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    1073,
+    1950,
+    390
+   ],
+   "rz": 105,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796731,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    917,
+    1912,
+    390
+   ],
+   "rz": 358,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796730,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    739,
+    1992,
+    387
+   ],
+   "rz": 303,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796729,
+   "base": 284106,
+   "dis": 0,
+   "p": [
+    476,
+    2027,
+    368
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "MineWoodplanks04"
+  },
+  {
+   "tag": "REFR",
+   "id": 796786,
+   "base": 80253,
+   "dis": 0,
+   "p": [
+    -1516,
+    1825,
+    164
+   ],
+   "rz": 179,
+   "t": "AMMO",
+   "ed": "IronArrow"
+  },
+  {
+   "tag": "REFR",
+   "id": 796727,
+   "base": 284075,
+   "dis": 0,
+   "p": [
+    -197,
+    1896,
+    404
+   ],
+   "rz": 273,
+   "t": "STAT",
+   "ed": "MineWoodplanks02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796726,
+   "base": 284106,
+   "dis": 0,
+   "p": [
+    -93,
+    1779,
+    439
+   ],
+   "rz": 81,
+   "t": "STAT",
+   "ed": "MineWoodplanks04"
+  },
+  {
+   "tag": "REFR",
+   "id": 796725,
+   "base": 284106,
+   "dis": 0,
+   "p": [
+    145,
+    2131,
+    359
+   ],
+   "rz": 90,
+   "t": "STAT",
+   "ed": "MineWoodplanks04"
+  },
+  {
+   "tag": "REFR",
+   "id": 796788,
+   "base": 80253,
+   "dis": 0,
+   "p": [
+    -1471,
+    1818,
+    184
+   ],
+   "rz": 199,
+   "t": "AMMO",
+   "ed": "IronArrow"
+  },
+  {
+   "tag": "REFR",
+   "id": 796723,
+   "base": 557623,
+   "dis": 0,
+   "p": [
+    596,
+    522,
+    826
+   ],
+   "rz": 0,
+   "t": "LIGH",
+   "ed": "DefaultCandleLight01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796722,
+   "base": 186439,
+   "dis": 0,
+   "p": [
+    619,
+    560,
+    815
+   ],
+   "rz": 234,
+   "t": "STAT",
+   "ed": "CandleLanternwithCandle01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796721,
+   "base": 186439,
+   "dis": 0,
+   "p": [
+    571,
+    478,
+    823
+   ],
+   "rz": 32,
+   "t": "STAT",
+   "ed": "CandleLanternwithCandle01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796720,
+   "base": 284114,
+   "dis": 0,
+   "p": [
+    688,
+    663,
+    867
+   ],
+   "rz": 138,
+   "t": "STAT",
+   "ed": "MineScaffoldRope06"
+  },
+  {
+   "tag": "REFR",
+   "id": 796719,
+   "base": 284073,
+   "dis": 0,
+   "p": [
+    721,
+    704,
+    868
+   ],
+   "rz": 222,
+   "t": "STAT",
+   "ed": "MineWoodbeamShort01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796718,
+   "base": 284073,
+   "dis": 0,
+   "p": [
+    548,
+    380,
+    879
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "MineWoodbeamShort01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796717,
+   "base": 284114,
+   "dis": 0,
+   "p": [
+    545,
+    433,
+    877
+   ],
+   "rz": 276,
+   "t": "STAT",
+   "ed": "MineScaffoldRope06"
+  },
+  {
+   "tag": "REFR",
+   "id": 796716,
+   "base": 284125,
+   "dis": 0,
+   "p": [
+    526,
+    407,
+    879
+   ],
+   "rz": 302,
+   "t": "STAT",
+   "ed": "MineScaffoldRopeLong04"
+  },
+  {
+   "tag": "REFR",
+   "id": 796715,
+   "base": 284073,
+   "dis": 0,
+   "p": [
+    570,
+    741,
+    651
+   ],
+   "rz": 267,
+   "t": "STAT",
+   "ed": "MineWoodbeamShort01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796713,
+   "base": 284057,
+   "dis": 0,
+   "p": [
+    547,
+    623,
+    663
+   ],
+   "rz": 351,
+   "t": "STAT",
+   "ed": "MineScaffoldTop0Sided01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796712,
+   "base": 118126,
+   "dis": 0,
+   "p": [
+    757,
+    720,
+    503
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGLPillar03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796711,
+   "base": 87056,
+   "dis": 0,
+   "p": [
+    196,
+    852,
+    629
+   ],
+   "rz": 271,
+   "t": "STAT",
+   "ed": "CaveGDirtMound03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796710,
+   "base": 87056,
+   "dis": 0,
+   "p": [
+    440,
+    763,
+    632
+   ],
+   "rz": 271,
+   "t": "STAT",
+   "ed": "CaveGDirtMound03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796709,
+   "base": 284070,
+   "dis": 0,
+   "p": [
+    326,
+    1098,
+    656
+   ],
+   "rz": 271,
+   "t": "STAT",
+   "ed": "MineWoodplanks03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796708,
+   "base": 284070,
+   "dis": 0,
+   "p": [
+    260,
+    1188,
+    627
+   ],
+   "rz": 70,
+   "t": "STAT",
+   "ed": "MineWoodplanks03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796707,
+   "base": 87056,
+   "dis": 0,
+   "p": [
+    306,
+    1098,
+    622
+   ],
+   "rz": 237,
+   "t": "STAT",
+   "ed": "CaveGDirtMound03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796706,
+   "base": 270487,
+   "dis": 0,
+   "p": [
+    196,
+    1321,
+    590
+   ],
+   "rz": 266,
+   "t": "STAT",
+   "ed": "MineWoodplanks01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796705,
+   "base": 270487,
+   "dis": 0,
+   "p": [
+    98,
+    1528,
+    534
+   ],
+   "rz": 287,
+   "t": "STAT",
+   "ed": "MineWoodplanks01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796704,
+   "base": 140518,
+   "dis": 0,
+   "p": [
+    -214,
+    1436,
+    379
+   ],
+   "rz": 332,
+   "t": "STAT",
+   "ed": "CaveGRockL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796703,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    -96,
+    1513,
+    489
+   ],
+   "rz": 300,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796702,
+   "base": 284057,
+   "dis": 0,
+   "p": [
+    35,
+    1593,
+    498
+   ],
+   "rz": 318,
+   "t": "STAT",
+   "ed": "MineScaffoldTop0Sided01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796701,
+   "base": 87056,
+   "dis": 0,
+   "p": [
+    124,
+    1379,
+    546
+   ],
+   "rz": 318,
+   "t": "STAT",
+   "ed": "CaveGDirtMound03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796700,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    760,
+    474,
+    666
+   ],
+   "rz": 224,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796699,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    324,
+    452,
+    686
+   ],
+   "rz": 298,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796698,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    483,
+    402,
+    687
+   ],
+   "rz": 353,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796697,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    231,
+    521,
+    675
+   ],
+   "rz": 37,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796695,
+   "base": 87056,
+   "dis": 0,
+   "p": [
+    -184,
+    1873,
+    371
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGDirtMound03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796784,
+   "base": 284057,
+   "dis": 0,
+   "p": [
+    -1489,
+    1837,
+    108
+   ],
+   "rz": 269,
+   "t": "STAT",
+   "ed": "MineScaffoldTop0Sided01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796693,
+   "base": 595230,
+   "dis": 0,
+   "p": [
+    -556,
+    2032,
+    401
+   ],
+   "rz": 3,
+   "t": "ACTI",
+   "ed": "RemovableTorchSconce01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796789,
+   "base": 80253,
+   "dis": 0,
+   "p": [
+    -1514,
+    1836,
+    137
+   ],
+   "rz": 199,
+   "t": "AMMO",
+   "ed": "IronArrow"
+  },
+  {
+   "tag": "REFR",
+   "id": 796691,
+   "base": 595230,
+   "dis": 0,
+   "p": [
+    -311,
+    1962,
+    462
+   ],
+   "rz": 80,
+   "t": "ACTI",
+   "ed": "RemovableTorchSconce01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796782,
+   "base": 255649,
+   "dis": 0,
+   "p": [
+    -1806,
+    2146,
+    106
+   ],
+   "rz": 36,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodySkull"
+  },
+  {
+   "tag": "REFR",
+   "id": 796781,
+   "base": 255648,
+   "dis": 0,
+   "p": [
+    -1769,
+    2223,
+    84
+   ],
+   "rz": 253,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyArm"
+  },
+  {
+   "tag": "REFR",
+   "id": 796688,
+   "base": 140519,
+   "dis": 0,
+   "p": [
+    758,
+    2731,
+    550
+   ],
+   "rz": 40,
+   "t": "STAT",
+   "ed": "CaveGRockL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796687,
+   "base": 140518,
+   "dis": 0,
+   "p": [
+    974,
+    2811,
+    496
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveGRockL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796686,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    -387,
+    1903,
+    527
+   ],
+   "rz": 66,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796685,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    -370,
+    2095,
+    806
+   ],
+   "rz": 84,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796684,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    -446,
+    2275,
+    803
+   ],
+   "rz": 203,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796683,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    -373,
+    2248,
+    647
+   ],
+   "rz": 84,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796682,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    -437,
+    2054,
+    656
+   ],
+   "rz": 182,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796681,
+   "base": 111016,
+   "dis": 0,
+   "p": [
+    -1600,
+    2368,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGRoomWall04"
+  },
+  {
+   "tag": "REFR",
+   "id": 796680,
+   "base": 111009,
+   "dis": 0,
+   "p": [
+    -1600,
+    2112,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGRoomInCorner02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796679,
+   "base": 111017,
+   "dis": 0,
+   "p": [
+    -1856,
+    2112,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGRoomCorner01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796678,
+   "base": 111020,
+   "dis": 0,
+   "p": [
+    -1856,
+    2368,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGRoomCorner04"
+  },
+  {
+   "tag": "REFR",
+   "id": 796677,
+   "base": 111019,
+   "dis": 0,
+   "p": [
+    -1344,
+    2368,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGRoomCorner03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796676,
+   "base": 111018,
+   "dis": 0,
+   "p": [
+    -1344,
+    1856,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGRoomCorner02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796675,
+   "base": 111017,
+   "dis": 0,
+   "p": [
+    -1600,
+    1856,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGRoomCorner01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796674,
+   "base": 111002,
+   "dis": 0,
+   "p": [
+    -1344,
+    2112,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGRoomDoor03"
+  },
+  {
+   "tag": "REFR",
+   "id": 796673,
+   "base": 110998,
+   "dis": 0,
+   "p": [
+    -1088,
+    2112,
+    64
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGHall1Way01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796672,
+   "base": 126019,
+   "dis": 0,
+   "p": [
+    -832,
+    2112,
+    192
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGHall1Way128D01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796671,
+   "base": 126019,
+   "dis": 0,
+   "p": [
+    -576,
+    2112,
+    320
+   ],
+   "rz": 270,
+   "t": "STAT",
+   "ed": "CaveGHall1Way128D01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796669,
+   "base": 221001,
+   "dis": 0,
+   "p": [
+    308,
+    2090,
+    365
+   ],
+   "rz": 359,
+   "t": "MSTT",
+   "ed": "Campfire01Burning"
+  },
+  {
+   "tag": "REFR",
+   "id": 796780,
+   "base": 255655,
+   "dis": 0,
+   "p": [
+    -1788,
+    2165,
+    96
+   ],
+   "rz": 255,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyBone"
+  },
+  {
+   "tag": "REFR",
+   "id": 796667,
+   "base": 595230,
+   "dis": 0,
+   "p": [
+    1013,
+    1215,
+    505
+   ],
+   "rz": 181,
+   "t": "ACTI",
+   "ed": "RemovableTorchSconce01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796779,
+   "base": 255655,
+   "dis": 0,
+   "p": [
+    -1779,
+    2177,
+    93
+   ],
+   "rz": 86,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyBone"
+  },
+  {
+   "tag": "REFR",
+   "id": 796665,
+   "base": 595230,
+   "dis": 0,
+   "p": [
+    1503,
+    -773,
+    649
+   ],
+   "rz": 273,
+   "t": "ACTI",
+   "ed": "RemovableTorchSconce01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796778,
+   "base": 255647,
+   "dis": 0,
+   "p": [
+    -1795,
+    2166,
+    100
+   ],
+   "rz": 82,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyHand"
+  },
+  {
+   "tag": "REFR",
+   "id": 796777,
+   "base": 255646,
+   "dis": 0,
+   "p": [
+    -1797,
+    2153,
+    100
+   ],
+   "rz": 314,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyLeg"
+  },
+  {
+   "tag": "REFR",
+   "id": 796776,
+   "base": 255645,
+   "dis": 0,
+   "p": [
+    -1849,
+    2125,
+    122
+   ],
+   "rz": 348,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyRibcage"
+  },
+  {
+   "tag": "REFR",
+   "id": 796824,
+   "base": 412462,
+   "dis": 0,
+   "p": [
+    1261,
+    75,
+    379
+   ],
+   "rz": 18,
+   "t": "ALCH",
+   "ed": "FoodApple"
+  },
+  {
+   "tag": "REFR",
+   "id": 796792,
+   "base": 284057,
+   "dis": 0,
+   "p": [
+    -1347,
+    2332,
+    88
+   ],
+   "rz": 322,
+   "t": "STAT",
+   "ed": "MineScaffoldTop0Sided01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796793,
+   "base": 270487,
+   "dis": 0,
+   "p": [
+    -1455,
+    2223,
+    71
+   ],
+   "rz": 301,
+   "t": "STAT",
+   "ed": "MineWoodplanks01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796794,
+   "base": 191516,
+   "dis": 0,
+   "p": [
+    -1355,
+    2234,
+    92
+   ],
+   "rz": 240,
+   "t": "FURN",
+   "ed": "CommonChair01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796823,
+   "base": 412462,
+   "dis": 0,
+   "p": [
+    1254,
+    80,
+    377
+   ],
+   "rz": 0,
+   "t": "ALCH",
+   "ed": "FoodApple"
+  },
+  {
+   "tag": "REFR",
+   "id": 796825,
+   "base": 412462,
+   "dis": 0,
+   "p": [
+    1265,
+    79,
+    377
+   ],
+   "rz": 59,
+   "t": "ALCH",
+   "ed": "FoodApple"
+  },
+  {
+   "tag": "REFR",
+   "id": 796821,
+   "base": 202988,
+   "dis": 0,
+   "p": [
+    1240,
+    85,
+    377
+   ],
+   "rz": 316,
+   "t": "MISC",
+   "ed": "Lantern01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796826,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1131,
+    -796,
+    745
+   ],
+   "rz": 213,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796827,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    1225,
+    -805,
+    509
+   ],
+   "rz": 165,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796801,
+   "base": 583166,
+   "dis": 0,
+   "p": [
+    -1404,
+    2377,
+    95
+   ],
+   "rz": 197,
+   "t": "STAT",
+   "ed": "WeaponRackEndCap"
+  },
+  {
+   "tag": "REFR",
+   "id": 796802,
+   "base": 583166,
+   "dis": 0,
+   "p": [
+    -1496,
+    2405,
+    95
+   ],
+   "rz": 197,
+   "t": "STAT",
+   "ed": "WeaponRackEndCap"
+  },
+  {
+   "tag": "REFR",
+   "id": 796828,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1611,
+    -393,
+    870
+   ],
+   "rz": 60,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796829,
+   "base": 140548,
+   "dis": 0,
+   "p": [
+    1636,
+    -299,
+    1020
+   ],
+   "rz": 34,
+   "t": "STAT",
+   "ed": "CaveGBoulderL01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796836,
+   "base": 284073,
+   "dis": 0,
+   "p": [
+    62,
+    2081,
+    355
+   ],
+   "rz": 201,
+   "t": "STAT",
+   "ed": "MineWoodbeamShort01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796805,
+   "base": 186439,
+   "dis": 0,
+   "p": [
+    -1365,
+    1917,
+    83
+   ],
+   "rz": 318,
+   "t": "STAT",
+   "ed": "CandleLanternwithCandle01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796806,
+   "base": 192005,
+   "dis": 0,
+   "p": [
+    -1382,
+    1907,
+    158
+   ],
+   "rz": 0,
+   "t": "LIGH",
+   "ed": "BleakFallsCandleLight01NS"
+  },
+  {
+   "tag": "REFR",
+   "id": 796807,
+   "base": 80253,
+   "dis": 0,
+   "p": [
+    -1390,
+    2256,
+    92
+   ],
+   "rz": 242,
+   "t": "AMMO",
+   "ed": "IronArrow"
+  },
+  {
+   "tag": "REFR",
+   "id": 796834,
+   "base": 32,
+   "dis": 0,
+   "p": [
+    1340,
+    824,
+    675
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "PortalMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 796835,
+   "base": 32,
+   "dis": 0,
+   "p": [
+    -440,
+    2105,
+    447
+   ],
+   "rz": 90,
+   "t": "STAT",
+   "ed": "PortalMarker"
+  },
+  {
+   "tag": "REFR",
+   "id": 796657,
+   "base": 253508,
+   "dis": 0,
+   "p": [
+    233,
+    2307,
+    364
+   ],
+   "rz": 336,
+   "t": "STAT",
+   "ed": "ExteriorWoodenTable01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796810,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    719,
+    2376,
+    633
+   ],
+   "rz": 241,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796811,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    716,
+    2079,
+    614
+   ],
+   "rz": 161,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796812,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    984,
+    1939,
+    627
+   ],
+   "rz": 272,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796813,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    1023,
+    2159,
+    610
+   ],
+   "rz": 241,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796814,
+   "base": 140549,
+   "dis": 0,
+   "p": [
+    1340,
+    2708,
+    771
+   ],
+   "rz": 78,
+   "t": "STAT",
+   "ed": "CaveGBoulderL02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796815,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    1346,
+    2547,
+    611
+   ],
+   "rz": 274,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796816,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    1103,
+    2624,
+    611
+   ],
+   "rz": 195,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796817,
+   "base": 140514,
+   "dis": 0,
+   "p": [
+    1529,
+    2378,
+    617
+   ],
+   "rz": 241,
+   "t": "STAT",
+   "ed": "CaveGRockPileS02"
+  },
+  {
+   "tag": "REFR",
+   "id": 796818,
+   "base": 2117,
+   "dis": 0,
+   "p": [
+    1199,
+    134,
+    327
+   ],
+   "rz": 294,
+   "t": "CONT",
+   "ed": "BarrelFood01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796819,
+   "base": 140513,
+   "dis": 0,
+   "p": [
+    1210,
+    237,
+    330
+   ],
+   "rz": 109,
+   "t": "STAT",
+   "ed": "CaveGRockPileS01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796820,
+   "base": 193081,
+   "dis": 0,
+   "p": [
+    1253,
+    84,
+    334
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CommonTableSquare01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796822,
+   "base": 80254,
+   "dis": 0,
+   "p": [
+    1268,
+    103,
+    390
+   ],
+   "rz": 340,
+   "t": "WEAP",
+   "ed": "IronDagger"
+  },
+  {
+   "tag": "REFR",
+   "id": 796790,
+   "base": 80253,
+   "dis": 0,
+   "p": [
+    -1450,
+    1829,
+    138
+   ],
+   "rz": 184,
+   "t": "AMMO",
+   "ed": "IronArrow"
+  },
+  {
+   "tag": "REFR",
+   "id": 796787,
+   "base": 80253,
+   "dis": 0,
+   "p": [
+    -1464,
+    1817,
+    164
+   ],
+   "rz": 200,
+   "t": "AMMO",
+   "ed": "IronArrow"
+  },
+  {
+   "tag": "REFR",
+   "id": 796773,
+   "base": 193268,
+   "dis": 0,
+   "p": [
+    -1557,
+    2274,
+    115
+   ],
+   "rz": 61,
+   "t": "WEAP",
+   "ed": "Axe01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796772,
+   "base": 193936,
+   "dis": 0,
+   "p": [
+    -1548,
+    2301,
+    68
+   ],
+   "rz": 359,
+   "t": "STAT",
+   "ed": "ChoppingBlock01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796771,
+   "base": 191996,
+   "dis": 0,
+   "p": [
+    -1691,
+    2274,
+    190
+   ],
+   "rz": 0,
+   "t": "LIGH",
+   "ed": "BleakFallsDraugrTorch01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796770,
+   "base": 212388,
+   "dis": 0,
+   "p": [
+    -1683,
+    2274,
+    138
+   ],
+   "rz": 0,
+   "t": "MSTT",
+   "ed": "FXfireWithEmbersHeavy"
+  },
+  {
+   "tag": "REFR",
+   "id": 796769,
+   "base": 255535,
+   "dis": 0,
+   "p": [
+    -1683,
+    2276,
+    33
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CaveLamp01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796768,
+   "base": 179602,
+   "dis": 0,
+   "p": [
+    -1676,
+    2071,
+    366
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "ShipAnchorChain01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796767,
+   "base": 179602,
+   "dis": 0,
+   "p": [
+    -1626,
+    2036,
+    358
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "ShipAnchorChain01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796670,
+   "base": 456451,
+   "dis": 0,
+   "p": [
+    -424,
+    2097,
+    337
+   ],
+   "rz": 90,
+   "t": "DOOR",
+   "ed": "CaveGSecretDoor01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796766,
+   "base": 519680,
+   "dis": 0,
+   "p": [
+    1412,
+    1804,
+    513
+   ],
+   "rz": 121,
+   "t": "FLOR",
+   "ed": "GlowingMushroomCluster"
+  },
+  {
+   "tag": "REFR",
+   "id": 796765,
+   "base": 50,
+   "dis": 0,
+   "p": [
+    1326,
+    -1108,
+    554
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "COCMarkerHeading"
+  },
+  {
+   "tag": "REFR",
+   "id": 796764,
+   "base": 284073,
+   "dis": 0,
+   "p": [
+    1153,
+    215,
+    591
+   ],
+   "rz": 284,
+   "t": "STAT",
+   "ed": "MineWoodbeamShort01"
+  },
+  {
+   "tag": "REFR",
+   "id": 796763,
+   "base": 186439,
+   "dis": 0,
+   "p": [
+    1325,
+    187,
+    507
+   ],
+   "rz": 269,
+   "t": "STAT",
+   "ed": "CandleLanternwithCandle01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993878,
+   "base": 489330,
+   "dis": 0,
+   "p": [
+    1173,
+    1694,
+    371
+   ],
+   "rz": 107,
+   "t": "MSTT",
+   "ed": "FXMistLow01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993879,
+   "base": 91201,
+   "dis": 0,
+   "p": [
+    542,
+    496,
+    676
+   ],
+   "rz": 295,
+   "t": "MSTT",
+   "ed": "FXMistLow01Adjust"
+  },
+  {
+   "tag": "REFR",
+   "id": 993880,
+   "base": 203235,
+   "dis": 0,
+   "p": [
+    478,
+    513,
+    736
+   ],
+   "rz": 257,
+   "t": "MISC",
+   "ed": "BasicTankard01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993881,
+   "base": 203073,
+   "dis": 0,
+   "p": [
+    442,
+    527,
+    736
+   ],
+   "rz": 6,
+   "t": "MISC",
+   "ed": "BasicWoodenPlate01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993882,
+   "base": 77791,
+   "dis": 0,
+   "p": [
+    779,
+    522,
+    678
+   ],
+   "rz": 0,
+   "t": "MISC",
+   "ed": "Bucket01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993883,
+   "base": 501257,
+   "dis": 0,
+   "p": [
+    776,
+    594,
+    680
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "CrateSmall02"
+  },
+  {
+   "tag": "REFR",
+   "id": 993884,
+   "base": 203073,
+   "dis": 0,
+   "p": [
+    774,
+    576,
+    701
+   ],
+   "rz": 343,
+   "t": "MISC",
+   "ed": "BasicWoodenPlate01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993887,
+   "base": 203235,
+   "dis": 0,
+   "p": [
+    445,
+    515,
+    690
+   ],
+   "rz": 308,
+   "t": "MISC",
+   "ed": "BasicTankard01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993888,
+   "base": 203235,
+   "dis": 0,
+   "p": [
+    431,
+    519,
+    690
+   ],
+   "rz": 251,
+   "t": "MISC",
+   "ed": "BasicTankard01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993889,
+   "base": 501257,
+   "dis": 0,
+   "p": [
+    314,
+    510,
+    703
+   ],
+   "rz": 354,
+   "t": "STAT",
+   "ed": "CrateSmall02"
+  },
+  {
+   "tag": "REFR",
+   "id": 993890,
+   "base": 77389,
+   "dis": 0,
+   "p": [
+    315,
+    519,
+    724
+   ],
+   "rz": 35,
+   "t": "ARMO",
+   "ed": "ArmorIronHelmet"
+  },
+  {
+   "tag": "REFR",
+   "id": 993891,
+   "base": 80254,
+   "dis": 0,
+   "p": [
+    776,
+    607,
+    702
+   ],
+   "rz": 303,
+   "t": "WEAP",
+   "ed": "IronDagger"
+  },
+  {
+   "tag": "REFR",
+   "id": 993892,
+   "base": 317951,
+   "dis": 0,
+   "p": [
+    1108,
+    509,
+    344
+   ],
+   "rz": 331,
+   "t": "FLOR",
+   "ed": "FloraMushroom01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993893,
+   "base": 317951,
+   "dis": 0,
+   "p": [
+    1221,
+    -175,
+    346
+   ],
+   "rz": 0,
+   "t": "FLOR",
+   "ed": "FloraMushroom01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993894,
+   "base": 317956,
+   "dis": 0,
+   "p": [
+    1454,
+    117,
+    365
+   ],
+   "rz": 263,
+   "t": "FLOR",
+   "ed": "FloraMushroom02"
+  },
+  {
+   "tag": "REFR",
+   "id": 993895,
+   "base": 317956,
+   "dis": 0,
+   "p": [
+    1486,
+    899,
+    352
+   ],
+   "rz": 286,
+   "t": "FLOR",
+   "ed": "FloraMushroom02"
+  },
+  {
+   "tag": "REFR",
+   "id": 993896,
+   "base": 501271,
+   "dis": 0,
+   "p": [
+    1088,
+    1214,
+    366
+   ],
+   "rz": 25,
+   "t": "STAT",
+   "ed": "CrateSmall03"
+  },
+  {
+   "tag": "REFR",
+   "id": 993897,
+   "base": 501271,
+   "dis": 0,
+   "p": [
+    272,
+    2338,
+    448
+   ],
+   "rz": 6,
+   "t": "STAT",
+   "ed": "CrateSmall03"
+  },
+  {
+   "tag": "REFR",
+   "id": 993898,
+   "base": 77791,
+   "dis": 0,
+   "p": [
+    180,
+    2306,
+    427
+   ],
+   "rz": 274,
+   "t": "MISC",
+   "ed": "Bucket01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993899,
+   "base": 501273,
+   "dis": 0,
+   "p": [
+    144,
+    2390,
+    390
+   ],
+   "rz": 6,
+   "t": "STAT",
+   "ed": "CrateSmall04"
+  },
+  {
+   "tag": "REFR",
+   "id": 993900,
+   "base": 203002,
+   "dis": 0,
+   "p": [
+    272,
+    2332,
+    469
+   ],
+   "rz": 349,
+   "t": "MISC",
+   "ed": "CastIronPotSmall01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993901,
+   "base": 239012,
+   "dis": 0,
+   "p": [
+    261,
+    2319,
+    472
+   ],
+   "rz": 277,
+   "t": "ALCH",
+   "ed": "DamageHealth01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993904,
+   "base": 201532,
+   "dis": 0,
+   "p": [
+    146,
+    2286,
+    427
+   ],
+   "rz": 0,
+   "t": "ALCH",
+   "ed": "FoodWineBottle02"
+  },
+  {
+   "tag": "REFR",
+   "id": 993905,
+   "base": 807752,
+   "dis": 0,
+   "p": [
+    161,
+    2273,
+    427
+   ],
+   "rz": 303,
+   "t": "ALCH",
+   "ed": "FoodWineBottle02A"
+  },
+  {
+   "tag": "REFR",
+   "id": 993910,
+   "base": 255645,
+   "dis": 0,
+   "p": [
+    -1382,
+    2018,
+    92
+   ],
+   "rz": 358,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyRibcage"
+  },
+  {
+   "tag": "REFR",
+   "id": 993911,
+   "base": 255646,
+   "dis": 0,
+   "p": [
+    -1340,
+    2025,
+    145
+   ],
+   "rz": 320,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyLeg"
+  },
+  {
+   "tag": "REFR",
+   "id": 993912,
+   "base": 255646,
+   "dis": 0,
+   "p": [
+    -1329,
+    2052,
+    145
+   ],
+   "rz": 289,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyLeg"
+  },
+  {
+   "tag": "REFR",
+   "id": 993913,
+   "base": 255646,
+   "dis": 0,
+   "p": [
+    -1347,
+    1977,
+    145
+   ],
+   "rz": 284,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodyLeg"
+  },
+  {
+   "tag": "REFR",
+   "id": 993914,
+   "base": 255649,
+   "dis": 0,
+   "p": [
+    -1326,
+    2031,
+    146
+   ],
+   "rz": 78,
+   "t": "MSTT",
+   "ed": "BoneHumanBloodySkull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993915,
+   "base": 622446,
+   "dis": 0,
+   "p": [
+    369,
+    544,
+    696
+   ],
+   "rz": 200,
+   "t": "CONT",
+   "ed": "MiscSackLargeFlat02"
+  },
+  {
+   "tag": "REFR",
+   "id": 993916,
+   "base": 622444,
+   "dis": 0,
+   "p": [
+    306,
+    565,
+    704
+   ],
+   "rz": 251,
+   "t": "CONT",
+   "ed": "MiscSackLargeFlat01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993917,
+   "base": 845700,
+   "dis": 0,
+   "p": [
+    182,
+    683,
+    663
+   ],
+   "rz": 263,
+   "t": "STAT",
+   "ed": "CommonShelf03"
+  },
+  {
+   "tag": "REFR",
+   "id": 993918,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    191,
+    648,
+    781
+   ],
+   "rz": 0,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993919,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    182,
+    643,
+    731
+   ],
+   "rz": 78,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993920,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    178,
+    703,
+    731
+   ],
+   "rz": 74,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993921,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    333,
+    530,
+    728
+   ],
+   "rz": 0,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993922,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    437,
+    529,
+    742
+   ],
+   "rz": 102,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993923,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    778,
+    527,
+    685
+   ],
+   "rz": 0,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993924,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    788,
+    524,
+    693
+   ],
+   "rz": 0,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993925,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    776,
+    527,
+    696
+   ],
+   "rz": 0,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993926,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    783,
+    520,
+    704
+   ],
+   "rz": 266,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993927,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    778,
+    536,
+    704
+   ],
+   "rz": 284,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993928,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    774,
+    577,
+    708
+   ],
+   "rz": 215,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993929,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    777,
+    618,
+    706
+   ],
+   "rz": 309,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993930,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    636,
+    728,
+    673
+   ],
+   "rz": 294,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993931,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    585,
+    735,
+    674
+   ],
+   "rz": 31,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993932,
+   "base": 718333,
+   "dis": 0,
+   "p": [
+    188,
+    650,
+    686
+   ],
+   "rz": 27,
+   "t": "MISC",
+   "ed": "BoneHumanSkullFull"
+  },
+  {
+   "tag": "REFR",
+   "id": 993933,
+   "base": 109769,
+   "dis": 0,
+   "p": [
+    187,
+    687,
+    778
+   ],
+   "rz": 291,
+   "t": "BOOK",
+   "ed": "Book2CommonDarkestDarkness"
+  },
+  {
+   "tag": "REFR",
+   "id": 993934,
+   "base": 203235,
+   "dis": 0,
+   "p": [
+    181,
+    709,
+    776
+   ],
+   "rz": 320,
+   "t": "MISC",
+   "ed": "BasicTankard01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993935,
+   "base": 203235,
+   "dis": 0,
+   "p": [
+    176,
+    731,
+    776
+   ],
+   "rz": 211,
+   "t": "MISC",
+   "ed": "BasicTankard01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993936,
+   "base": 203235,
+   "dis": 0,
+   "p": [
+    181,
+    663,
+    726
+   ],
+   "rz": 337,
+   "t": "MISC",
+   "ed": "BasicTankard01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993937,
+   "base": 203235,
+   "dis": 0,
+   "p": [
+    181,
+    680,
+    726
+   ],
+   "rz": 245,
+   "t": "MISC",
+   "ed": "BasicTankard01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993938,
+   "base": 77791,
+   "dis": 0,
+   "p": [
+    181,
+    697,
+    681
+   ],
+   "rz": 337,
+   "t": "MISC",
+   "ed": "Bucket01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993939,
+   "base": 77791,
+   "dis": 0,
+   "p": [
+    1099,
+    1219,
+    389
+   ],
+   "rz": 1,
+   "t": "MISC",
+   "ed": "Bucket01"
+  },
+  {
+   "tag": "REFR",
+   "id": 993940,
+   "base": 557643,
+   "dis": 0,
+   "p": [
+    1330,
+    -1292,
+    689
+   ],
+   "rz": 0,
+   "t": "LIGH",
+   "ed": "DefaultSunlightBounceAmb01NS"
+  },
+  {
+   "tag": "REFR",
+   "id": 993941,
+   "base": 557643,
+   "dis": 0,
+   "p": [
+    1322,
+    -1047,
+    689
+   ],
+   "rz": 0,
+   "t": "LIGH",
+   "ed": "DefaultSunlightBounceAmb01NS"
+  },
+  {
+   "tag": "REFR",
+   "id": 993942,
+   "base": 91201,
+   "dis": 0,
+   "p": [
+    1324,
+    -1152,
+    547
+   ],
+   "rz": 25,
+   "t": "MSTT",
+   "ed": "FXMistLow01Adjust"
+  },
+  {
+   "tag": "REFR",
+   "id": 993943,
+   "base": 191247,
+   "dis": 0,
+   "p": [
+    1340,
+    -1241,
+    694
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "FXGlowFillRoundXBrt"
+  },
+  {
+   "tag": "REFR",
+   "id": 993944,
+   "base": 191247,
+   "dis": 0,
+   "p": [
+    1340,
+    -1241,
+    694
+   ],
+   "rz": 0,
+   "t": "STAT",
+   "ed": "FXGlowFillRoundXBrt"
+  },
+  {
+   "tag": "REFR",
+   "id": 993945,
+   "base": 317964,
+   "dis": 0,
+   "p": [
+    1251,
+    -1088,
+    551
+   ],
+   "rz": 308,
+   "t": "FLOR",
+   "ed": "FloraMushroom06"
+  },
+  {
+   "tag": "REFR",
+   "id": 993946,
+   "base": 317962,
+   "dis": 0,
+   "p": [
+    1514,
+    -718,
+    497
+   ],
+   "rz": 286,
+   "t": "FLOR",
+   "ed": "FloraMushroom05"
+  },
+  {
+   "tag": "REFR",
+   "id": 993947,
+   "base": 317961,
+   "dis": 0,
+   "p": [
+    1243,
+    -646,
+    458
+   ],
+   "rz": 234,
+   "t": "FLOR",
+   "ed": "FloraMushroom04Small"
+  },
+  {
+   "tag": "REFR",
+   "id": 993948,
+   "base": 317961,
+   "dis": 0,
+   "p": [
+    1321,
+    1610,
+    368
+   ],
+   "rz": 0,
+   "t": "FLOR",
+   "ed": "FloraMushroom04Small"
+  },
+  {
+   "tag": "REFR",
+   "id": 993949,
+   "base": 317961,
+   "dis": 0,
+   "p": [
+    1081,
+    2037,
+    616
+   ],
+   "rz": 0,
+   "t": "FLOR",
+   "ed": "FloraMushroom04Small"
+  },
+  {
+   "tag": "REFR",
+   "id": 993950,
+   "base": 317961,
+   "dis": 0,
+   "p": [
+    1035,
+    2304,
+    603
+   ],
+   "rz": 326,
+   "t": "FLOR",
+   "ed": "FloraMushroom04Small"
+  },
+  {
+   "tag": "REFR",
+   "id": 993951,
+   "base": 317962,
+   "dis": 0,
+   "p": [
+    817,
+    2199,
+    601
+   ],
+   "rz": 321,
+   "t": "FLOR",
+   "ed": "FloraMushroom05"
+  },
+  {
+   "tag": "REFR",
+   "id": 993952,
+   "base": 317962,
+   "dis": 0,
+   "p": [
+    642,
+    857,
+    611
+   ],
+   "rz": 314,
+   "t": "FLOR",
+   "ed": "FloraMushroom05"
+  },
+  {
+   "tag": "REFR",
+   "id": 993953,
+   "base": 317957,
+   "dis": 0,
+   "p": [
+    176,
+    956,
+    623
+   ],
+   "rz": 313,
+   "t": "FLOR",
+   "ed": "FloraMushroom02Small"
+  },
+  {
+   "tag": "REFR",
+   "id": 993954,
+   "base": 317957,
+   "dis": 0,
+   "p": [
+    317,
+    1565,
+    360
+   ],
+   "rz": 0,
+   "t": "FLOR",
+   "ed": "FloraMushroom02Small"
+  },
+  {
+   "tag": "REFR",
+   "id": 993955,
+   "base": 317958,
+   "dis": 0,
+   "p": [
+    362,
+    1448,
+    360
+   ],
+   "rz": 264,
+   "t": "FLOR",
+   "ed": "FloraMushroom03"
+  },
+  {
+   "tag": "REFR",
+   "id": 993956,
+   "base": 317958,
+   "dis": 0,
+   "p": [
+    700,
+    1929,
+    378
+   ],
+   "rz": 257,
+   "t": "FLOR",
+   "ed": "FloraMushroom03"
+  },
+  {
+   "tag": "REFR",
+   "id": 993957,
+   "base": 317956,
+   "dis": 0,
+   "p": [
+    778,
+    1861,
+    377
+   ],
+   "rz": 188,
+   "t": "FLOR",
+   "ed": "FloraMushroom02"
+  },
+  {
+   "tag": "REFR",
+   "id": 993958,
+   "base": 317956,
+   "dis": 0,
+   "p": [
+    1048,
+    1868,
+    383
+   ],
+   "rz": 159,
+   "t": "FLOR",
+   "ed": "FloraMushroom02"
+  }
+ ],
+ "letto": "2026-11-21T18:59:34.837Z",
+ "ms": 398
+}

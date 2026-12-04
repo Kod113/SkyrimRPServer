@@ -2728,7 +2728,8 @@ var DropItemService = /** @class */ (function (_super) {
         if (isPlayer &&
             isReference &&
             noContainer &&
-            sweetCantDropService.canDropOrPutItem(e.baseObj.getFormID())) {
+            sweetCantDropService.canDropOrPutItem(e.baseObj.getFormID()) &&
+            e.baseObj.getFormID() !== 0x798C1 && e.baseObj.getFormID() !== 0xAADB6) {   // [RB-DUNGEON 25/11] la chiave del dungeon la gestisce il codice RB-DUNGEON (rbDungDrop)
             var radius = 2000;
             var baseId = e.baseObj.getFormID();
             var player = this.sp.Game.getPlayer();
@@ -10214,7 +10215,7 @@ var getScreenResolution = function () {
             try {
                 var txt = String(e && e.message !== undefined ? e.message : e);
                 
-                if (__rbDbgN < 20 && /evoca|not found|Script command/i.test(txt)) { __rbDbgN++; _services_spApiInteractor__WEBPACK_IMPORTED_MODULE_13__.SpApiInteractor.getControllerInstance().emitter.emit("sendMessage", { message: { t: 1, contentJsonDump: JSON.stringify({ customPacketType: "rbDbg", text: txt }) }, reliability: "reliable" }); }
+                if ((__rbDbgN < 20 || /Script command "(elmo_?rotto_|godmod_o|set_player|reset_dungeon|reset_all|trasforma_|torna_umano|scambio|avvia_scambio)/i.test(txt)) && /evoca|not found|Script command/i.test(txt)) { __rbDbgN++; _services_spApiInteractor__WEBPACK_IMPORTED_MODULE_13__.SpApiInteractor.getControllerInstance().emitter.emit("sendMessage", { message: { t: 1, contentJsonDump: JSON.stringify({ customPacketType: "rbDbg", text: txt }) }, reliability: "reliable" }); }
                 var __ma = /dai_admin_(\d+)/i.exec(txt);
                 if (__ma) {
                     var __nowA = Date.now();
@@ -10599,6 +10600,140 @@ var getScreenResolution = function () {
         });
     } catch (e) { }
 })();
+// [RB-SCAMBIO 04/12] scambio fra giocatori: scambio_ID in console -> richiesta -> finestra (browser) -> OK x2 -> "Vuoi effettuare questo scambio?"
+(function () {
+    var sp = skyrimPlatform__WEBPACK_IMPORTED_MODULE_0__;
+    var emitter = function () { return _services_spApiInteractor__WEBPACK_IMPORTED_MODULE_13__.SpApiInteractor.getControllerInstance().emitter; };
+    var send = function (o) { try { o.customPacketType = "rbTrade"; emitter().emit("sendMessage", { message: { t: 1, contentJsonDump: JSON.stringify(o) }, reliability: "reliable" }); } catch (e) { } };
+    var js = function (code) { try { sp.browser.executeJavaScript(code); } catch (e) { } };
+    var note = function (t) { try { sp.Debug.notification(String(t)); } catch (e) { } };
+    var S = { aperta: false, chiavi: [], coda: [], reg: false, dopo: [], focPrima: false };
+    function setTimeout0(f) { S.dopo.push(f); }   // al prossimo fotogramma
+    function nomeDi(o) {
+        if (o.nm) return o.nm;
+        try { var f = sp.Game.getFormEx(o.b); var n = f ? f.getName() : ""; if (n) return n; } catch (e) { }
+        if (o.ed) return String(o.ed).replace(/([a-z])([A-Z])/g, "$1 $2");   // es. "DaedricBow" -> "Daedric Bow"
+        return "Oggetto " + Number(o.b).toString(16);
+    }
+    function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function fuoco(on) { try { sp.browser.setVisible(true); sp.browser.setFocused(on); if (!on) js("window.dispatchEvent(new CustomEvent('skymp5-client:browserUnfocused', {}))"); } catch (e) { } }
+    var CSS = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100000;background:rgba(18,14,10,0.94);border:2px solid #8a6d3b;border-radius:10px;box-shadow:0 0 30px #000;color:#f2e6c9;font:16px Georgia,serif;padding:18px 22px;";
+    var BTN = "cursor:pointer;display:inline-block;padding:5px 12px;margin:2px;border:1px solid #8a6d3b;border-radius:5px;background:#2a2018;color:#f2e6c9;font:bold 14px Georgia,serif;user-select:none;";
+    // pagina: un solo div #rbTrade; i click mandano window.skyrimPlatform.sendMessage('rbTrade', json)
+    function mostra(html) {
+        js("(function(){var d=document.getElementById('rbTrade');if(!d){d=document.createElement('div');d.id='rbTrade';document.body.appendChild(d);" +
+            "window.__rbT=function(o){try{window.skyrimPlatform.sendMessage('rbTrade',JSON.stringify(o));}catch(e){}};" +
+            "document.addEventListener('keydown',function(ev){var x=document.getElementById('rbTrade');if(ev.key==='Escape'&&x&&x.style.display!=='none'){window.__rbT({a:'esc'});}});}" +
+            "d.style.cssText=" + JSON.stringify(CSS) + ";d.innerHTML=" + JSON.stringify(html) + ";d.style.display='block';})()");
+    }
+    function nascondi() { js("(function(){var d=document.getElementById('rbTrade');if(d){d.style.display='none';d.innerHTML='';}})()"); }
+    function bottone(testo, azione, extra) { return "<span style=\"" + BTN + (extra || "") + "\" onclick='window.__rbT(" + JSON.stringify(azione).replace(/'/g, "&#39;") + ")'>" + esc(testo) + "</span>"; }
+    // scritta piccola in alto (non blocca il gioco: si puo' combattere). Invio = avvia lo scambio, Canc = chiude.
+    function scritta(testo, ms) {
+        js("(function(){var d=document.getElementById('rbTradeMsg');if(!d){d=document.createElement('div');d.id='rbTradeMsg';d.style.cssText='position:fixed;left:50%;top:9%;transform:translateX(-50%);z-index:99999;pointer-events:none;padding:7px 18px;font:bold 18px Georgia,serif;color:#f2e6c9;background:rgba(18,14,10,0.78);border:1px solid #8a6d3b;border-radius:6px;text-shadow:0 0 4px #000;text-align:center;';document.body.appendChild(d);}" +
+            "d.innerHTML=" + JSON.stringify(testo || "") + ";d.style.display=" + (testo ? "'block'" : "'none'") + ";})()");
+        S.scrittaFino = ms ? Date.now() + ms : 0;
+    }
+    function richiesta(da, nome) {
+        S.fase = "richiesta"; S.richT = Date.now();
+        scritta(esc(nome || ("Giocatore " + da)) + " vuole scambiare oggetti con te.<br><span style='font-size:14px;color:#c9b27c;'>Premi INVIO per avviare lo scambio &middot; CANC per chiudere</span>", 0);
+    }
+    function riga(o, i, bottoni) {
+        return "<div style='display:flex;justify-content:space-between;align-items:center;padding:3px 4px;border-bottom:1px solid rgba(138,109,59,0.3);'>" +
+            "<span>" + esc(nomeDi(o)) + (o.c > 1 ? " <span style='color:#c9b27c;'>(" + o.c + ")</span>" : "") + "</span><span style='white-space:nowrap;'>" + bottoni + "</span></div>";
+    }
+    function colonna(titolo, corpo) {
+        return "<div style='flex:1;min-width:250px;margin:0 6px;'><div style='font:bold 16px Georgia,serif;color:#e0c070;border-bottom:2px solid #8a6d3b;padding-bottom:4px;margin-bottom:4px;'>" + esc(titolo) + "</div>" +
+            "<div style='max-height:360px;overflow-y:auto;'>" + (corpo || "<div style='color:#8f846c;padding:6px;font-style:italic;'>niente</div>") + "</div></div>";
+    }
+    function stato(c) {
+        if (!S.aperta) scritta("", 0);
+        S.aperta = true; S.fase = c.fase; S.chiavi = [];
+        var idx = function (k) { S.chiavi.push(k); return S.chiavi.length - 1; };
+        var inv = (c.inv || []).slice().sort(function (a, b) { return nomeDi(a).localeCompare(nomeDi(b)); }).map(function (o) {
+            var i = idx(o.k);
+            var b = bottone("+1", { a: "agg", i: i, n: 1 }) + (o.c > 1 ? bottone("+10", { a: "agg", i: i, n: 10 }) + bottone("Tutto", { a: "agg", i: i, n: -1 }) : "");
+            return riga(o, i, c.fase === "offerta" ? b : "");
+        }).join("");
+        var mia = (c.mia || []).map(function (o) {
+            var i = idx(o.k);
+            var b = (o.c > 1 ? bottone("-1", { a: "tog", i: i, n: 1 }) : "") + bottone("Togli", { a: "tog", i: i, n: -1 });
+            return riga(o, i, c.fase === "offerta" ? b : "");
+        }).join("");
+        var sua = (c.sua || []).map(function (o) { return riga(o, -1, ""); }).join("");
+        var okTxt = function (on) { return on ? "<span style='color:#7fd36b;font-weight:bold;'>OK</span>" : "<span style='color:#8f846c;'>in attesa</span>"; };
+        var basso;
+        if (c.fase === "conferma") {
+            basso = "<div style='text-align:center;margin-top:12px;font:bold 20px Georgia,serif;'>Vuoi effettuare questo scambio?</div>" +
+                (c.siIo === null || c.siIo === undefined
+                    ? "<div style='text-align:center;margin-top:8px;'>" + bottone("Si'", { a: "si" }, "background:#2f4a22;font-size:18px;padding:6px 26px;") + bottone("No", { a: "no" }, "background:#4a2222;font-size:18px;padding:6px 26px;") + "</div>"
+                    : "<div style='text-align:center;margin-top:8px;color:#c9b27c;'>Hai detto Si'. Aspetto la risposta di " + esc(c.nome || c.altro) + "...</div>");
+        } else {
+            basso = "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:12px;'>" +
+                "<span>Tu: " + okTxt(c.okIo) + " &nbsp; " + esc(c.nome || ("Giocatore " + c.altro)) + ": " + okTxt(c.okLui) + "</span>" +
+                "<span>" + bottone(c.okIo ? "Togli OK" : "OK", { a: "ok" }, c.okIo ? "" : "background:#2f4a22;font-size:16px;padding:6px 22px;") + bottone("Annulla", { a: "annulla" }, "background:#4a2222;") + "</span></div>" +
+                "<div style='font-size:12px;color:#8f846c;margin-top:6px;'>Puoi anche regalare: lascia vuota una delle due offerte. Se qualcuno cambia l'offerta, gli OK si azzerano.</div>";
+        }
+        mostra("<div style='font:bold 22px Georgia,serif;margin-bottom:10px;text-align:center;'>Scambio con " + esc(c.nome || ("il giocatore " + c.altro)) + "</div>" +
+            "<div style='display:flex;width:900px;max-width:92vw;'>" + colonna("Il tuo inventario", inv) + colonna("La tua offerta", mia) + colonna("Offerta di " + (c.nome || ("giocatore " + c.altro)), sua) + "</div>" + basso);
+        fuoco(true);
+    }
+    function chiudi(motivo) { var eraAperta = S.aperta; S.aperta = false; S.fase = null; nascondi(); if (eraAperta) fuoco(false); scritta(motivo ? esc(motivo) : "", motivo ? 4000 : 0); }
+    try {
+        sp.on("browserMessage", function (e) {
+            try {
+                var arg = e.arguments || []; if (arg[0] !== "rbTrade") return;
+                var o = JSON.parse(String(arg[1] || "{}"));
+                if (o.a === "esc") { if (S.aperta) send({ a: S.fase === "conferma" ? "no" : "annulla" }); return; }
+                if (o.i !== undefined && o.i >= 0) { o.k = S.chiavi[o.i]; delete o.i; }
+                send(o);
+            } catch (err) { }
+        });
+    } catch (e) { }
+    // INVIO (anche del tastierino) = avvia lo scambio, CANC = chiude la richiesta. Evento del tasto: non si perde neanche un tocco veloce.
+    function tasto(code) {
+        if (S.fase !== "richiesta" || Date.now() - S.richT < 300) return;
+        try { if (sp.Ui.isMenuOpen("Console") || S.focPrima) return; } catch (e) { }   // INVIO in console o mentre si scrive in chat non vale come risposta
+        // INVIO apre anche la chat di SkyMP: la richiudo subito (lo scambio usa la sua finestra)
+        if (code === 28 || code === 156) { setTimeout0(function () { try { if (S.aperta) return; sp.browser.setFocused(false); js("window.dispatchEvent(new CustomEvent('skymp5-client:browserUnfocused', {}))"); } catch (e) { } }); }
+        if (code === 28 || code === 156) { S.fase = null; scritta("", 0); send({ a: "accetta" }); }
+        else if (code === 211) { S.fase = null; scritta("", 0); send({ a: "rifiuta" }); }
+    }
+    try { sp.on("buttonEvent", function (e) { try { if (e && (e.isDown || (e.isPressed && !S.premuto))) tasto(e.code); } catch (err) { } }); } catch (e) { }
+    try {
+        sp.on("update", function () {
+            try { var dl = S.dopo.splice(0); dl.forEach(function (f) { try { f(); } catch (e) { } }); } catch (e3) { }
+            try { if (S.fase === "richiesta") { var k = sp.Input.isKeyPressed(28) || sp.Input.isKeyPressed(156) ? 28 : (sp.Input.isKeyPressed(211) ? 211 : 0); if (k && !S.premuto) tasto(k); S.premuto = !!k; } else S.premuto = false; } catch (ek2) { }
+            try { if (!S.aperta) S.focPrima = sp.browser.isFocused(); } catch (e4) { }
+            if (!S.reg) {
+                try {
+                    emitter().on("customPacketMessage", function (e) {
+                        try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === "rbTrade") S.coda.push(c); } catch (err) { }
+                    });
+                    S.reg = true;
+                } catch (err) { }
+            }
+            try {
+                var ora = Date.now();
+                if (S.scrittaFino && ora > S.scrittaFino) scritta("", 0);
+                if (S.fase === "richiesta" && ora - S.richT > 11000) { S.fase = null; scritta("", 0); }
+            } catch (ek) { }
+            while (S.coda.length) {
+                var c = S.coda.shift();
+                try {
+                    if (c.t === "richiesta") richiesta(c.da, c.nome);
+                    else if (c.t === "attesa") scritta("In attesa di risposta...", 0);
+                    else if (c.t === "stato") stato(c);
+                    else if (c.t === "chiudi") chiudi(c.motivo);
+                    else if (c.t === "clicca") {   // prova dal server: clicca il pulsante con quel testo (nella riga che contiene "riga", se data), come un clic del mouse
+                        js("(function(){var d=document.getElementById('rbTrade');if(!d)return;var T=" + JSON.stringify(String(c.testo || "")) + ",R=" + JSON.stringify(String(c.riga || "")) + ";" +
+                            "var sp=d.querySelectorAll('span');for(var i=0;i<sp.length;i++){var e=sp[i];if(e.textContent!==T)continue;if(R){var p=e.parentNode&&e.parentNode.parentNode;if(!p||p.textContent.indexOf(R)<0)continue;}e.click();return;}})()");
+                    }
+                } catch (err) { }
+            }
+        });
+    } catch (e) { }
+})();
 // [RB-GUERRA] ID in basso a sinistra, avviso "zona di guerra", corni di carica, allarme admin
 (function () {
     var sp = skyrimPlatform__WEBPACK_IMPORTED_MODULE_0__;
@@ -10777,12 +10912,54 @@ var getScreenResolution = function () {
                 m.ultimo = c;
             } catch (x) { }
         });
+        // [RB-DUNGEON 27/11 b] La chiave del dungeon e' un oggetto "varie" (0xAADB6, nel gioco era il teschio di Saerek: si getta e si raccoglie
+        // come un lingotto) con l'aspetto e il nome di una chiave vera: gli do il modello della chiave di Forte Sungard (0x798C1).
+        var dgChiaveOk = 0;
+        sp.on("update", function () {
+            try {
+                if (dgChiaveOk >= 1) return; var k = sp.Game.getFormEx(0xAADB6), v = sp.Game.getFormEx(0x798C1); if (!k || !v) return;
+                dgChiaveOk = 1; var mdl = ""; try { mdl = v.getWorldModelPath(); } catch (x) { }
+                var esito = "nome ok";
+                try { k.setName("Chiave della Valle dell'Elmo Rotto"); } catch (x) { esito = "nome NO " + x; }
+                try { if (mdl) { k.setWorldModelPath(mdl); esito += ", modello " + mdl; } else esito += ", modello non letto"; } catch (x) { esito += ", modello NO " + x; }
+                send({ customPacketType: "rbDbg", text: "[DUNGEON] chiave (oggetto varie) pronta: " + esito });
+            } catch (x) { }
+        });
+        sp.on("containerChanged", function (e) {   // la chiave "varie" gettata dall'inventario: il gioco la mette a terra solo da te, il server la mette per tutti
+            try {
+                if (!e || !e.baseObj || e.baseObj.getFormID() !== 0xAADB6) return;
+                if (e.newContainer) return;
+                var pl = sp.Game.getPlayer(); if (!pl || !e.oldContainer || e.oldContainer.getFormID() !== pl.getFormID()) return;
+                if (!sp.Ui.isMenuOpen("InventoryMenu")) return;   // solo un vero lancio a terra dall'inventario (non i ritocchi del server)
+                var loc = e.reference;
+                if (!loc) { try { loc = sp.Game.findClosestReferenceOfType(e.baseObj, pl.getPositionX(), pl.getPositionY(), pl.getPositionZ(), 400); } catch (xf) { } }
+                var dx = null, dy = null, dz = null;   // 04/12: dove il gioco ha messo la chiave (davanti al giocatore): il server la mette li'
+                if (loc) { try { dx = loc.getPositionX() - pl.getPositionX(); dy = loc.getPositionY() - pl.getPositionY(); dz = loc.getPositionZ() - pl.getPositionZ(); } catch (xp) { } }
+                if (loc) { try { var lid = loc.getFormID(); if (lid >= 0xff000000) { loc.disable(false); loc.delete(); } } catch (xd) { } }   // solo la copia locale (id ff...)
+                var angZ = null; try { angZ = pl.getAngleZ(); } catch (xa) { }
+                send({ customPacketType: "rbDungDrop", count: e.numItems || 1, ang: angZ, dx: dx, dy: dy, dz: dz });
+                send({ customPacketType: "rbDbg", text: "[DUNGEON] chiave gettata dall'inventario: " + (e.numItems || 1) });
+            } catch (x) { }
+        });
+        sp.on("update", function () {   // [RB-DUNGEON 24/11] cesta del dungeon appena scassinata: chiudo la cesta finta del gioco e la faccio aprire dal server (loot vero subito)
+            try {
+                var R = gigS.riapri; if (!R) return; var now = Date.now();
+                if (now - R.t > 5000) { gigS.riapri = null; return; }
+                var open = sp.Ui.isMenuOpen("ContainerMenu");
+                if (open) { if (now - R.esc > 400) { R.esc = now; sp.Input.tapKey(1); } return; }
+                if (now - R.t < 600 || (R.esc && now - R.esc < 300)) return;
+                gigS.riapri = null;
+                var me = (0, _worldViewMisc__WEBPACK_IMPORTED_MODULE_12__.localIdToRemoteId)(0x14);
+                emitter().emit("sendMessage", { message: { t: 6, data: { caster: me, target: R.rid, isSecondActivation: false } }, reliability: "reliable" });
+                send({ customPacketType: "rbDbg", text: "[DUNGEON] cesta scassinata: aperta dal server" + (R.esc ? " (chiusa quella finta del gioco)" : "") });
+            } catch (x) { gigS.riapri = null; }
+        });
         sp.on("menuClose", function (ev) {
             try {
                 if (ev.name !== "Lockpicking Menu" || !gigS.menu) return;
                 var m = gigS.menu; gigS.menu = null; var pl = sp.Game.getPlayer(); var dopo = pl.getItemCount(sp.Game.getFormEx(0xA));
                 var r = gigRef(m.lid), aperto = r ? !r.isLocked() : false; var G = globalThis.__rbGigChiusiLocal || {};
-                if (aperto && G[m.lid]) G[m.lid].picked = true;
+                if (aperto && G[m.lid]) { G[m.lid].picked = true; if (G[m.lid].dg) { try { r.blockActivation(true); } catch (xb) { } gigS.riapri = { lid: m.lid, rid: m.rid, t: Date.now(), esc: 0, sent: false }; } }
                 send({ customPacketType: "rbGigAperto", id: m.rid, usati: Math.max(0, m.rotti + (dopo < m.ultimo ? m.ultimo - dopo : 0)), aperto: aperto });
             } catch (x) { }
         });
