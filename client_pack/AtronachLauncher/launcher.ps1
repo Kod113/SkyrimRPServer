@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.3.4'
+$Versione = '0.3.5'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -807,6 +807,35 @@ function Test-SteamReady {
   return [bool](Get-Process -Name steamwebhelper -ErrorAction SilentlyContinue)
 }
 
+# Plugin SKSE estranei: SkyMP carica solo i suoi (MpClientPlugin, SkyrimPlatform). Le mod SKSE di un'altra
+# installazione (Vortex, MO2 deployato o messe a mano) spesso non sono per la 1.6.1170 e SKSE ferma il gioco con
+# "A DLL plugin has failed to load correctly... incompatible with current version of the game".
+# Prima di GIOCA le spostiamo in %APPDATA%\AtronachRP\plugin-skse-tolti\<data-ora> (si possono rimettere a mano).
+function Move-PluginSkseEstranei {
+  $plugins = Join-Path $script:Skyrim 'Data\SKSE\Plugins'
+  if (-not (Test-Path $plugins)) { return }
+  $tieni = @('MpClientPlugin', 'SkyrimPlatform')
+  if ($Cfg.skse.plugin_consentiti) { $tieni += @($Cfg.skse.plugin_consentiti) }
+  $dll = @(Get-ChildItem $plugins -Filter *.dll -File -ErrorAction SilentlyContinue | Where-Object { $tieni -notcontains $_.BaseName })
+  if (-not $dll) { return }
+  $dest = Join-Path $AppDir ('plugin-skse-tolti\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $tolti = @()
+  foreach ($d in $dll) {
+    # la DLL, i file con lo stesso nome (.pdb .ini .json .log) e la cartella con lo stesso nome
+    Get-ChildItem $plugins | Where-Object { $_.BaseName -eq $d.BaseName -or $_.Name -eq $d.BaseName } | ForEach-Object {
+      try { Move-Item $_.FullName (Join-Path $dest $_.Name) -Force -ErrorAction Stop } catch { Write-Log "Plugin SKSE non spostato: $($_.Exception.Message)" }
+    }
+    $tolti += $d.Name
+  }
+  # JContainers tiene i suoi dati in JCData
+  if (Test-Path (Join-Path $plugins 'JCData')) { Move-Item (Join-Path $plugins 'JCData') (Join-Path $dest 'JCData') -Force -ErrorAction SilentlyContinue }
+  Write-Log "Plugin SKSE estranei spostati in $($dest): $($tolti -join ', ')"
+  Show-Info ("Nella cartella di Skyrim c'erano mod SKSE che non servono a SkyMP e possono fermare il gioco:`n`n" +
+    ($tolti -join "`n") + "`n`nLe ho spostate in $dest. Per il gioco normale (senza SkyMP) puoi rimetterle a mano, " +
+    "o rifare il Deploy da Vortex.") 'Mod SKSE tolte'
+}
+
 # SkyMP è caricato se nel processo di Skyrim c'è la DLL di SKSE (skse64_1_6_1170.dll)
 function Test-SkseLoaded {
   $p = Get-Process -Name SkyrimSE -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -823,6 +852,7 @@ function Start-Game {
     # Se Skyrim parte prima che Steam sia pronto, Steam lo riavvia senza SKSE (quindi senza SkyMP).
     if (-not (Wait-SteamReady)) { return }
     try { Set-ClientPulito } catch { Write-Log "Set-ClientPulito: $($_.Exception.Message)" }
+    try { Move-PluginSkseEstranei } catch { Write-Log "Move-PluginSkseEstranei: $($_.Exception.Message)" }
 
     Set-Status 'Avvio il gioco…'
     Write-Log 'Avvio skse64_loader'

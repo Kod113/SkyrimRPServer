@@ -13,6 +13,7 @@
 | `avvia_skymp.bat` dice che **non trova `skse64_loader.exe`** | Skyrim è in un'altra cartella | Correggi la riga `$Skyrim` (vedi in fondo all'[INSTALL_GUIDE.md](INSTALL_GUIDE.md)) |
 | **"Steam non ha completato l'accesso entro 2 minuti"** | Steam non ha fatto il login | Fai l'accesso a Steam e riprova |
 | Avviso **"You are using a newer version of Skyrim than this version of SKSE64 supports"** (Runtime 1.6.1170, SKSE64 2.2.5 o più vecchio) | Nella cartella di Skyrim c'è un `skse64_loader.exe` vecchio, spesso lasciato da **Vortex** o da un'installazione di SKSE fatta a mano | Apri il launcher Atronach RP (dalla v0.3.4) e premi **SISTEMA TUTTO**: riconosce il loader vecchio e installa SKSE 2.2.6. Se poi usi Vortex su questo Skyrim e fai "Deploy", può rimettere il vecchio: ripremi SISTEMA TUTTO |
+| Finestra **"SKSE Plugin Loader… A DLL plugin has failed to load correctly"** con DLL *"disabled, incompatible with current version of the game"* | Nella cartella di Skyrim ci sono mod SKSE di un'altra installazione (Vortex, mod messe a mano) fatte per un'altra versione del gioco | Rispondi **Sì** per chiudere il gioco, poi premi di nuovo **GIOCA** nel launcher (dalla v0.3.5): sposta da solo le mod SKSE che non servono a SkyMP in `%APPDATA%\AtronachRP\plugin-skse-tolti` |
 | Avviso **"Failed to find offset for Address Library ID…"** su un file `.dll` | Un plugin non è compatibile con la 1.6.1170 | Scrivi allo staff il nome del file: di solito basta toglierlo dalla cartella `Data\SKSE\Plugins` |
 
 ## Non riesci a collegarti
