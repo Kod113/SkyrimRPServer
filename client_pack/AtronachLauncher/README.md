@@ -1,4 +1,4 @@
-# Launcher Atronach RP (prototipo, v0.3.5)
+# Launcher Atronach RP (prototipo, v0.3.6)
 
 Specifica completa: `specs/platform/launcher.md`.
 
@@ -20,6 +20,7 @@ Serve solo **Skyrim Special Edition installato da Steam**.
 3. Premi **SISTEMA TUTTO**. Il launcher, dall'alto in basso:
    - blocca gli aggiornamenti automatici di Skyrim (chiude Steam un attimo, chiedendo prima);
    - se Skyrim è alla 1.7.x, lo riporta alla **1.6.1170** con la console di Steam: il giocatore fa solo **Ctrl+V e Invio** 3 volte, il launcher gli dice quando;
+   - se Skyrim su Steam non è in **inglese**, si ferma e chiede di cambiare lingua (Proprietà → Lingua → English): i file del downgrade sono solo inglesi e mescolati con un'altra lingua il gioco si chiude appena parte. Dopo il downgrade mette `sLanguage=ENGLISH` e le voci inglesi in `Skyrim.ini` (copia in `%APPDATA%\AtronachRP\Skyrim.ini.prima-del-launcher`);
    - toglie la spunta "Esegui come amministratore" da Steam, Skyrim e SKSE;
    - scarica e installa **SKSE 2.2.6** e il **client SkyMP** dello stesso server che usiamo (`jqntn-2026-10-05`);
    - imposta il server e dà al giocatore un **numero di giocatore** (da comunicare allo staff);

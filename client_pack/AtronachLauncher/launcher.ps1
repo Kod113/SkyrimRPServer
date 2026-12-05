@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.3.5'
+$Versione = '0.3.6'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -356,6 +356,30 @@ function Wait-Depot($depot, $dir, $log, $from, $step, $steps) {
   return [pscustomobject]@{ Ok = $false; Path = $dir; Error = $(if ($script:Chiusura) { 'launcher chiuso' } else { 'tempo scaduto (4 ore)' }) }
 }
 
+# Lingua del gioco scelta in Steam (UserConfig "language" in appmanifest_489830.acf), es. "italian". $null se non si legge.
+# I depot del downgrade sono quelli inglesi: con un'altra lingua restano file di due versioni mescolati
+# (voci e testi della lingua più nuovi, il resto alla 1.6.1170) e il gioco si chiude appena carica i file.
+function Get-SteamLanguage {
+  $acf = Get-AcfPath $script:Skyrim
+  if (-not (Test-Path $acf)) { return $null }
+  $m = [regex]::Match((Get-Content $acf -Raw), '"language"\s+"([^"]*)"')
+  if ($m.Success -and $m.Groups[1].Value) { return $m.Groups[1].Value.ToLower() }
+  return $null
+}
+
+# Dopo il downgrade il gioco è in inglese: Skyrim.ini deve cercare testi e voci inglesi.
+function Set-SkyrimIniInglese {
+  $ini = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\Skyrim.ini'
+  if (-not (Test-Path $ini)) { return }
+  $t = Get-Content $ini -Raw
+  $n = $t -replace '(?m)^sLanguage=.*$', 'sLanguage=ENGLISH' -replace 'Skyrim - Voices_\w+0\.bsa', 'Skyrim - Voices_en0.bsa'
+  if ($n -ne $t) {
+    Copy-Item $ini (Join-Path $AppDir 'Skyrim.ini.prima-del-launcher') -Force
+    [System.IO.File]::WriteAllText($ini, $n)
+    Write-Log 'Skyrim.ini: lingua inglese (testi e voci)'
+  }
+}
+
 function Invoke-Downgrade {
   if (-not (Test-SkyrimClosed)) { return }
   $steam = Get-SteamPath
@@ -365,6 +389,16 @@ function Invoke-Downgrade {
 
   # prima di tutto Steam non deve rifare l'aggiornamento
   if (-not (Test-AutoUpdateOff)) { if (-not (Set-AutoUpdateOff)) { return } }
+
+  $lingua = Get-SteamLanguage
+  if ($lingua -and $lingua -ne 'english') {
+    Write-Log "Lingua di Skyrim in Steam: $lingua (serve english per il downgrade)"
+    Show-Info ("Skyrim è in lingua '$lingua' su Steam, ma il downgrade alla $($Cfg.versione_skyrim) ha solo i file inglesi: " +
+      "mescolati con quelli della tua lingua, il gioco si chiude appena parte.`n`n" +
+      "Su Steam: tasto destro su Skyrim Special Edition > Proprietà > Lingua > English. Aspetta che Steam finisca di scaricare, " +
+      "poi premi di nuovo SISTEMA TUTTO.") 'Prima serve la lingua inglese'
+    return
+  }
 
   $free = Get-FreeGB $steam
   if ($free -ne $null -and $free -lt $Cfg.downgrade.spazio_libero_gb) {
@@ -415,6 +449,7 @@ function Invoke-Downgrade {
   $v = Get-SkyrimVersion
   if ($v -like "$($Cfg.versione_skyrim)*") {
     Write-Log "Downgrade riuscito: $v"
+    try { Set-SkyrimIniInglese } catch { Write-Log "Set-SkyrimIniInglese: $($_.Exception.Message)" }
     Set-Status 'Libero lo spazio dei file scaricati…' 'Downgrade di Skyrim'
     Remove-Item $content -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($d in $depots) { $State.PSObject.Properties.Remove("depot_$($d.depot)") }
