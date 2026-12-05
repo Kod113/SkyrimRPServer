@@ -1,0 +1,23 @@
+DIARIO DEI TEST - Reborn RP (Giacomo)
+=====================================
+Una voce per ogni sessione di gioco. Scrivi cosa hai provato e cosa non andava.
+Se puoi, aggiungi DOVE (citta', zona, vicino a cosa) e fai uno screenshot (tasto Stamp o F12 su Steam).
+
+Esempio:
+-------------------------------------------------------------
+Data: 06/12/2026   Durata: 1 ora
+Cosa ho provato: giro nella foresta a sud di Riften, pesca al lago, evoca_lupo_2
+Cosa NON va:
+- un coniglio e' nato sotto il terreno vicino al lago Honrich
+- il lupo evocato non lasciava loot
+Cosa va bene:
+- la pesca funziona, i pesci si raccolgono
+-------------------------------------------------------------
+
+
+Data:          Durata:
+Cosa ho provato:
+Cosa NON va:
+-
+Cosa va bene:
+-

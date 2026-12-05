@@ -1,0 +1,54 @@
+REBORN RP - SERVER DI PROVA SUL TUO PC
+======================================
+
+Con questa cartella accendi sul tuo PC un server SkyMP con la nostra gamemode
+(fauna, raccolta, pesca, forti degli orchi, giganti, mappa pulita...) e ci giochi da solo come tester.
+Non servono GitHub ne' Discord. Non serve "Esegui come amministratore": sempre doppio clic normale.
+
+Ti serve: Skyrim Special Edition comprato su Steam (con i DLC: Dawnguard, Hearthfire, Dragonborn)
+e circa 20 GB liberi se il gioco va riportato alla versione giusta.
+
+Prima di tutto: estrai lo zip in una cartella comoda (es. Documenti) e NON spostarla piu'.
+
+
+--- UNA VOLTA SOLA --------------------------------------------------------
+
+PASSO 1 - doppio clic su "1 - Prepara Skyrim.bat"
+  Si apre il launcher. Premi SISTEMA TUTTO e segui quello che ti dice
+  (riporta Skyrim alla versione 1.6.1170, installa SKSE e SkyMP).
+  Quando tutte le righe sono verdi, CHIUDI il launcher.
+  NON premere GIOCA nel launcher: per giocare si usa il passo 3.
+
+PASSO 2 - doppio clic su "2 - Installa la gamemode.bat"
+  Scarica il server e ci mette dentro la nostra gamemode (qualche minuto).
+  Alla fine ti scrive il tuo numero di giocatore: sul tuo server sei admin.
+
+
+--- OGNI VOLTA CHE GIOCHI -------------------------------------------------
+
+PASSO 3 - doppio clic su "3 - GIOCA.bat"
+  Accende il server e apre Skyrim. Se Windows chiede il permesso del firewall
+  per Node.js, premi CONSENTI.
+  Il server resta in una finestra ridotta a icona nella barra in basso: lasciala aperta.
+
+QUANDO HAI FINITO - doppio clic su "Spegni tutto.bat"
+
+
+--- COME FARE IL TESTER ---------------------------------------------------
+
+- Scrivi cosa provi e cosa non va in "Diario dei test.txt" (c'e' gia' un esempio).
+- Per mandare tutto a David: doppio clic su "Report per David.bat".
+  Crea uno zip sul Desktop con il diario e i registri del server: mandalo a David.
+- Comandi utili (console di Skyrim, tasto \ ): evoca_cervo_3, evoca_lupo_2, evoca_orco ...
+  La lista completa te la da' David.
+
+
+--- QUANDO ARRIVA UNA GAMEMODE NUOVA --------------------------------------
+
+David ti manda uno zip nuovo: estrailo SOPRA questa cartella (sovrascrivi tutto),
+poi rifai solo il PASSO 2. Il tuo mondo non si perde.
+
+
+--- SE QUALCOSA NON VA ----------------------------------------------------
+
+Fai una foto alla finestra con l'errore e premi "Report per David.bat": manda tutti e due a David.
