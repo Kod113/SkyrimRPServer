@@ -1,4 +1,4 @@
-# Launcher Atronach RP (prototipo, v0.3.3)
+# Launcher Atronach RP (prototipo, v0.3.6)
 
 Specifica completa: `specs/platform/launcher.md`.
 
@@ -20,6 +20,7 @@ Serve solo **Skyrim Special Edition installato da Steam**.
 3. Premi **SISTEMA TUTTO**. Il launcher, dall'alto in basso:
    - blocca gli aggiornamenti automatici di Skyrim (chiude Steam un attimo, chiedendo prima);
    - se Skyrim è alla 1.7.x, lo riporta alla **1.6.1170** con la console di Steam: il giocatore fa solo **Ctrl+V e Invio** 3 volte, il launcher gli dice quando;
+   - se Skyrim su Steam non è in **inglese**, si ferma e chiede di cambiare lingua (Proprietà → Lingua → English): i file del downgrade sono solo inglesi e mescolati con un'altra lingua il gioco si chiude appena parte. Dopo il downgrade mette `sLanguage=ENGLISH` e le voci inglesi in `Skyrim.ini` (copia in `%APPDATA%\AtronachRP\Skyrim.ini.prima-del-launcher`);
    - toglie la spunta "Esegui come amministratore" da Steam, Skyrim e SKSE;
    - scarica e installa **SKSE 2.2.6** e il **client SkyMP** dello stesso server che usiamo (`jqntn-2026-10-05`);
    - imposta il server e dà al giocatore un **numero di giocatore** (da comunicare allo staff);
@@ -45,6 +46,8 @@ Lo zip lo crea da sola l'Action `pacchetto_launcher.yml` a ogni modifica di ques
 - Cartella di Skyrim: file del downgrade, SKSE, client SkyMP in `Data\`, il file `atronach-skymp-client.txt` (versione del client installata).
 - Impostazioni di Steam per Skyrim (`appmanifest_489830.acf`, solo "aggiorna quando lo avvio") e `%LOCALAPPDATA%\Skyrim Special Edition\ContentCatalog.txt`, che dopo il downgrade viene spostato in `%APPDATA%\AtronachRP\`.
 - I file scaricati per il downgrade (`Steam\steamapps\content\app_489830\`) vengono cancellati alla fine.
+
+A ogni **GIOCA** il launcher sposta anche le **mod SKSE estranee** (tutte le DLL di `Data\SKSE\Plugins` tranne `MpClientPlugin` e `SkyrimPlatform`, più eventuali `skse.plugin_consentiti` in `config.json`) in `%APPDATA%\AtronachRP\plugin-skse-tolti\<data-ora>`: le mod di Vortex o messe a mano spesso non sono per la 1.6.1170 e SKSE ferma il gioco.
 
 A ogni **GIOCA** il launcher controlla che nelle impostazioni del client ci sia `"server-info-ignore": true`: senza, il nostro client chiede a skymp.net le informazioni sul server, la richiesta va in errore (`__filename is not defined`) e il gioco resta al menu principale.
 
