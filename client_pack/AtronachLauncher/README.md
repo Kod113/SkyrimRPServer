@@ -1,4 +1,4 @@
-# Launcher Atronach RP (prototipo, v0.3.6)
+# Launcher Atronach RP (prototipo, v0.3.7)
 
 Specifica completa: `specs/platform/launcher.md`.
 
@@ -25,6 +25,7 @@ Serve solo **Skyrim Special Edition installato da Steam**.
    - scarica e installa **SKSE 2.2.6** e il **client SkyMP** dello stesso server che usiamo (`jqntn-2026-10-05`);
    - imposta il server e dà al giocatore un **numero di giocatore** (da comunicare allo staff);
    - se `server_ip` è `127.0.0.1` e in `config.json` c'è `mondo_locale` attivo, prepara **il mondo del giocatore**: Node.js portatile (controllato con SHA-256) e il server SkyMP della stessa release, in `%APPDATA%\AtronachRP\mondo`. Il server si accende quando si preme GIOCA, in una finestra ridotta a icona; se un server è già acceso sulla porta 7777 (per esempio `server_locale.bat`) usa quello.
+   - se in `config.json` c'è `gamemode`, a ogni GIOCA mette **il gamemode del team** (oggi quello di Davide, `team/davide/skymp-server`): scarica i file dal repo al commit scritto in `gamemode.commit` (cache in `%APPDATA%\AtronachRP\gamemode\<commit>`), copia `gamemode.js` e i file di dati nel mondo del giocatore (lo stato del mondo, come `forts-state.json`, solo se manca), aggiunge le impostazioni del server che servono al gamemode (`gamemode.impostazioni_server`, es. console per tutti), mette il **client del gamemode** al posto di quello base (copia del base in `%APPDATA%\AtronachRP\skymp5-client.originale.js`) e, nel mondo del giocatore, lo fa admin (`admins.json`). Per aggiornare il gamemode basta cambiare `gamemode.commit`.
 4. Quando hanno tutti la spunta verde il pulsante diventa **GIOCA**. Ogni riga ha anche il suo pulsante, per sistemare un passo alla volta.
 
 In basso a sinistra: **Guida**, **Discord** (solo se in `config.json` c'è il link), **Report per lo staff** e **Icona sul Desktop**.

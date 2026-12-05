@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.3.6'
+$Versione = '0.3.7'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -638,6 +638,10 @@ function Write-MondoSettings {
     npcEnabled  = $false
     npcSettings = @{}
   }
+  # Impostazioni in più chieste dal gamemode del team (config.json -> gamemode.impostazioni_server)
+  if ($Cfg.gamemode -and $Cfg.gamemode.impostazioni_server) {
+    foreach ($p in $Cfg.gamemode.impostazioni_server.PSObject.Properties) { $s[$p.Name] = $p.Value }
+  }
   # Senza BOM: Node non legge il JSON con il BOM
   [System.IO.File]::WriteAllText((Join-Path (Get-ServerDir) 'server-settings.json'), ($s | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
 }
@@ -679,8 +683,67 @@ function Test-PortaInUso($port) {
   try { return [bool](Get-NetUDPEndpoint -LocalPort $port -ErrorAction Stop) } catch { return $false }
 }
 
+# ------------------------------------------------------------------ il gamemode del team (config.json -> gamemode)
+# I file del gamemode si scaricano dal repo del team a un commit preciso (config.json -> gamemode.commit):
+# così tutti hanno la stessa versione e per aggiornarla basta cambiare il commit. Restano in %APPDATA%\AtronachRP\gamemode\<commit>.
+function Get-GamemodeFile($nome) {
+  $cache = Join-Path $AppDir "gamemode\$($Cfg.gamemode.commit)"
+  New-Item -ItemType Directory -Force -Path $cache | Out-Null
+  $p = Join-Path $cache $nome
+  if (-not (Test-Path $p)) {
+    $url = ([string]$Cfg.gamemode.url).Replace('{commit}', [string]$Cfg.gamemode.commit) + $nome
+    Get-File $url "$p.download" "$nome ($($Cfg.gamemode.nome))"
+    Move-Item "$p.download" $p -Force
+  }
+  return $p
+}
+
+# Copia solo se il file è diverso (true = copiato)
+function Copy-SeDiverso($from, $to) {
+  if ((Test-Path $to) -and ((Get-FileHash $to).Hash -eq (Get-FileHash $from).Hash)) { return $false }
+  Copy-Item $from $to -Force
+  return $true
+}
+
+# Il client SkyMP del gamemode (con le aggiunte del team: loot, mappa, evoca, forti…) al posto di quello base.
+# Quello base resta in %APPDATA%\AtronachRP\skymp5-client.originale.js.
+function Install-GamemodeClient {
+  if (-not $Cfg.gamemode -or -not $Cfg.gamemode.client_js) { return }
+  $src = Get-GamemodeFile $Cfg.gamemode.client_js
+  $dest = Join-Path $script:Skyrim 'Data\Platform\Plugins\skymp5-client.js'
+  $bk = Join-Path $AppDir 'skymp5-client.originale.js'
+  if ((Test-Path $dest) -and -not (Test-Path $bk)) { Copy-Item $dest $bk }
+  if (Copy-SeDiverso $src $dest) { Write-Log "Client del gamemode installato (commit $(([string]$Cfg.gamemode.commit).Substring(0, 7)))" }
+}
+
+# Il gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file "iniziali" (stato del mondo)
+# si copiano solo se mancano, per non cancellare i progressi. Nel tuo mondo sei admin tu (admins.json).
+function Install-GamemodeServer {
+  if (-not $Cfg.gamemode) { return }
+  $dir = Get-ServerDir
+  $n = 0
+  foreach ($f in @($Cfg.gamemode.file_server)) { if (Copy-SeDiverso (Get-GamemodeFile $f) (Join-Path $dir $f)) { $n++ } }
+  foreach ($f in @($Cfg.gamemode.file_server_iniziali)) {
+    $d = Join-Path $dir $f
+    if (-not (Test-Path $d)) { Copy-Item (Get-GamemodeFile $f) $d; $n++ }
+  }
+  if ($n) { Write-Log "Gamemode $($Cfg.gamemode.nome): $n file aggiornati nel tuo mondo" }
+  if ($Cfg.gamemode.admin_locale -and $State.profileId) {
+    $ap = Join-Path $dir 'admins.json'
+    $ids = @()
+    if (Test-Path $ap) { try { $ids = @(Get-Content $ap -Raw | ConvertFrom-Json) } catch { $ids = @() } }
+    if ([int]$State.profileId -notin $ids) {
+      $ids += [int]$State.profileId
+      [System.IO.File]::WriteAllText($ap, (ConvertTo-Json -InputObject @($ids) -Compress), (New-Object System.Text.UTF8Encoding($false)))
+      Write-Log "Nel tuo mondo sei admin (numero $($State.profileId))"
+    }
+  }
+}
+
 function Start-Mondo {
   $port = [int]$Cfg.server_port
+  # Il gamemode si aggiorna anche col server già acceso: SkyMP ricarica gamemode.js da solo.
+  if (Test-MondoOk) { try { Install-GamemodeServer } catch { Write-Log "Gamemode nel mondo non aggiornato: $($_.Exception.Message)" } }
   if (Test-PortaInUso $port) { Write-Log "Porta $port già in uso: uso il server già acceso"; return $true }
   if (-not (Test-MondoOk)) { Show-Info 'Il tuo mondo non è ancora pronto: premi SISTEMA TUTTO.' 'Manca il tuo mondo'; return $false }
   if (-not $State.mondoAvvisato) {
@@ -888,6 +951,7 @@ function Start-Game {
     if (-not (Wait-SteamReady)) { return }
     try { Set-ClientPulito } catch { Write-Log "Set-ClientPulito: $($_.Exception.Message)" }
     try { Move-PluginSkseEstranei } catch { Write-Log "Move-PluginSkseEstranei: $($_.Exception.Message)" }
+    try { Install-GamemodeClient } catch { Write-Log "Client del gamemode non installato: $($_.Exception.Message)" }
 
     Set-Status 'Avvio il gioco…'
     Write-Log 'Avvio skse64_loader'
