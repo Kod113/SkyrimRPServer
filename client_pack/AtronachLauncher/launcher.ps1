@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.3.3'
+$Versione = '0.3.4'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -428,7 +428,20 @@ function Invoke-Downgrade {
 
 # ------------------------------------------------------------------ installazione di SKSE e del client SkyMP
 
-function Test-SkseOk { return ((Test-Path (Join-Path $script:Skyrim 'skse64_loader.exe')) -and (Test-Path (Join-Path $script:Skyrim $Cfg.skse.dll))) }
+# Versione del loader di SKSE (es. "2.2.6"), letta dalle proprietà del file (FileVersion 0,2,2,6). $null se manca.
+function Get-SkseLoaderVersion {
+  $l = Join-Path $script:Skyrim 'skse64_loader.exe'
+  if (-not (Test-Path $l)) { return $null }
+  try { $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($l); return "$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)" } catch { return $null }
+}
+
+# SKSE è a posto se c'è la DLL per la nostra versione di Skyrim E il loader è della stessa versione di SKSE.
+# Non basta la DLL: un SKSE vecchio messo da Vortex o a mano può lasciare il loader 2.2.5 accanto alla DLL
+# della 1.6.1170, e il gioco si ferma con "You are using a newer version of Skyrim than this version of SKSE64 supports".
+function Test-SkseOk {
+  if (-not (Test-Path (Join-Path $script:Skyrim $Cfg.skse.dll))) { return $false }
+  return ((Get-SkseLoaderVersion) -eq [string]$Cfg.skse.versione)
+}
 
 function Test-ClientOk {
   if (-not (Test-Path (Get-SettingsPath))) { return $false }
@@ -445,7 +458,15 @@ function Install-SkseFrom($archive, $tmp) {
   $loader = Get-ChildItem $x -Recurse -Filter 'skse64_loader.exe' | Select-Object -First 1
   if (-not $loader) { throw 'Nel pacchetto di SKSE non trovo skse64_loader.exe' }
   $root = $loader.DirectoryName
-  Get-ChildItem $root -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { Copy-Item $_.FullName $script:Skyrim -Force }
+  # Prima di copiare tolgo il file vecchio: se è un collegamento di Vortex (hard link), copiarci sopra
+  # cambierebbe anche la copia di Vortex. Il vecchio loader resta da parte come .vecchio.
+  Get-ChildItem $root -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object {
+    $dest = Join-Path $script:Skyrim $_.Name
+    if (Test-Path $dest) {
+      if ($_.Name -eq 'skse64_loader.exe') { Move-Item $dest "$dest.vecchio" -Force } else { Remove-Item $dest -Force }
+    }
+    Copy-Item $_.FullName $dest -Force
+  }
   if (Test-Path (Join-Path $root 'Data')) { Copy-Tree (Join-Path $root 'Data') (Join-Path $script:Skyrim 'Data') }
   if (-not (Test-SkseOk)) { throw "Dopo l'installazione manca ancora $($Cfg.skse.dll): il file di SKSE non è la versione $($Cfg.skse.versione)" }
   Write-Log "SKSE $($Cfg.skse.versione) installato da $(Split-Path $archive -Leaf)"
@@ -737,7 +758,11 @@ $Checks = @(
       $client = Test-ClientOk
       if ($skse -and $client) { New-Result $true "SkyMP $($Cfg.skymp_client.versione), SKSE $($Cfg.skse.versione)" }
       elseif (-not $skse -and -not $client) { New-Result $false 'Mancano SkyMP e SKSE: li installo io.' }
-      elseif (-not $skse) { New-Result $false "Manca SKSE $($Cfg.skse.versione): lo installo io." }
+      elseif (-not $skse) {
+        $lv = Get-SkseLoaderVersion
+        if ($lv -and $lv -ne [string]$Cfg.skse.versione) { New-Result $false "Hai SKSE $lv (forse messo da Vortex): installo il $($Cfg.skse.versione)." }
+        else { New-Result $false "Manca SKSE $($Cfg.skse.versione): lo installo io." }
+      }
       else { New-Result $false 'SkyMP manca o non è la versione del nostro server: lo installo io.' }
     }
     Button = 'Installa'

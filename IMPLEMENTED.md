@@ -17,6 +17,10 @@
 
 ---
 
+## 2026-12-05
+
+- `[setup]` Launcher Atronach RP v0.3.4: il controllo di SKSE guarda anche la **versione di `skse64_loader.exe`**, non solo la DLL della 1.6.1170. Sul PC di Alessio Vortex aveva lasciato il loader 2.2.5 accanto alla DLL giusta: il launcher dava SKSE per installato e il gioco si fermava con "You are using a newer version of Skyrim than this version of SKSE64 supports". Ora il launcher lo segnala e installa il 2.2.6; prima di copiare toglie i file vecchi (il loader resta come `skse64_loader.exe.vecchio`), così non scrive dentro i collegamenti di Vortex. Aggiunta la riga in `docs_for_players/TROUBLESHOOTING.md`. Da provare su Windows. — alessio
+
 ## 2026-11-27
 
 - `[setup]` Pacchetto per i giocatori in `pacchetto_giocatori/AtronachRP.zip` (con `LEGGIMI.txt`): installa tutto ed entra nel **proprio mondo**. Il launcher, con `mondo_locale` in `config.json` e server `127.0.0.1`, scarica Node.js 22 portatile (controllo SHA-256) e il server SkyMP `jqntn-2026-10-05` in `%APPDATA%\AtronachRP\mondo` e lo accende con GIOCA. Mondo SkyMP vuoto (senza la gamemode del server vero). Da provare su Windows. — david
