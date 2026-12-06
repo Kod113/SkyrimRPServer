@@ -74,5 +74,13 @@
       }
     },
     "admin_locale": true
+  },
+  "aggiornamento_launcher": {
+    "repo": "Kod113/SkyrimRPServer",
+    "ramo": "main",
+    "cartella": "client_pack/AtronachLauncher",
+    "escludi": [
+      "README.md"
+    ]
   }
 }

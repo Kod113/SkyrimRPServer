@@ -58,6 +58,14 @@ La v0.3 unisce le due versioni fatte in parallelo: la **grafica** della finestra
 - **Il mondo del giocatore** (`mondo_locale` in `config.json`): con il server su `127.0.0.1` il launcher prepara un server SkyMP sul PC del giocatore (Node.js 22 portatile, server `jqntn-2026-10-05`, impostazioni con i `.esm` della sua cartella di Skyrim, offline mode) e lo accende con GIOCA. Il passo "Collegato al server" diventa "Collegato al tuo mondo". Zip pronto in `pacchetto_giocatori/`.
 - **La gamemode del team nel mondo del giocatore** (v0.3.7 di Alessio, aggiornamento automatico dalla v0.3.8): il launcher scarica la gamemode di `team/davide/skymp-server` da GitHub e a ogni apertura controlla se su `main` ce n'è una nuova; se sì scarica solo i file cambiati. Dettagli in `client_pack/AtronachLauncher/README.md`.
 
+## v0.4.0 (6 dicembre 2026): si installa e si aggiorna da solo
+
+- **Installazione:** la copia dello zip (con `versione.json`) si copia in `%LOCALAPPDATA%\AtronachRP\launcher`, mette l'icona sul Desktop e nel menu Start e si riapre da lì.
+- **Aggiornamento del launcher:** a ogni apertura confronta `versione.json` con l'ultimo commit di `client_pack/AtronachLauncher` su `main` e scarica solo i file cambiati. Così si cambia l'indirizzo del server (o qualsiasi altra cosa del launcher) per tutti senza ridistribuire lo zip.
+- **Aggiornamento della gamemode** (v0.3.8): stesso meccanismo per `team/davide/skymp-server`.
+- **Distribuzione:** la Action `Pacchetto launcher` mette lo zip nella release `launcher` e lo manda come allegato nel canale Discord `#inizia-qui`, dove c'è anche la guida per i nuovi giocatori.
+- `Avvia Atronach RP.bat` avvisa se è stato aperto da dentro lo zip senza estrarlo.
+
 ## Cosa cambia nella v0.2 (27 novembre 2026): PC nuovo senza niente
 
 Obiettivo: chi ha solo comprato Skyrim su Steam arriva a GIOCA senza aiuto dello staff.

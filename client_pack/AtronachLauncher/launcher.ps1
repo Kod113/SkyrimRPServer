@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.3.8'
+$Versione = '0.4.0'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -69,6 +69,50 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if ($isAdmin -and -not $Anteprima) {
   [void][System.Windows.MessageBox]::Show("Hai aperto il launcher come amministratore.`n`nChiudi questa finestra e riaprilo con un normale doppio clic (senza 'Esegui come amministratore').", $Cfg.nome, 'OK', 'Warning')
   exit
+}
+
+# ------------------------------------------------------------------ installazione nella cartella fissa
+# La copia per i giocatori (quella dello zip, riconoscibile da versione.json) si installa da sola in
+# %LOCALAPPDATA%\AtronachRP\launcher, mette l'icona sul Desktop e nel menu Start e si riapre da lì.
+# Così il giocatore può aprire lo zip ovunque (anche in Download) e poi dimenticarselo.
+# La copia del repo (senza versione.json) non si installa e non si aggiorna: è quella del team.
+
+$InstallDir = Join-Path $env:LOCALAPPDATA 'AtronachRP\launcher'
+$CopiaGiocatori = Test-Path (Join-Path $Here 'versione.json')
+
+# Icona sul Desktop e nel menu Start che aprono il launcher della cartella $dir
+function Set-Collegamenti($dir) {
+  $nome = ($Cfg.nome -replace '[\\/:*?"<>|]', '').Trim()
+  $sh = New-Object -ComObject WScript.Shell
+  foreach ($cartella in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
+    if (-not $cartella) { continue }
+    $lnk = Join-Path $cartella "$nome.lnk"
+    $s = $sh.CreateShortcut($lnk)
+    $s.TargetPath = (Join-Path $dir 'Avvia Atronach RP.bat')
+    $s.WorkingDirectory = $dir
+    $s.IconLocation = "$(Join-Path $dir 'risorse\icona.ico'),0"
+    $s.WindowStyle = 7
+    $s.Description = "Apre il launcher di $($Cfg.nome)"
+    $s.Save()
+    Write-Log "Icona creata: $lnk"
+  }
+}
+
+if ($CopiaGiocatori -and -not $Anteprima -and ($Here.TrimEnd('\') -ne $InstallDir.TrimEnd('\'))) {
+  try {
+    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+    & robocopy.exe $Here $InstallDir /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy ha dato il codice $LASTEXITCODE" }
+    Set-Collegamenti $InstallDir
+    $State | Add-Member -NotePropertyName installatoAvvisato -NotePropertyValue $false -Force
+    Save-State
+    Write-Log "Launcher installato in $InstallDir (da $Here)"
+    Start-Process -FilePath (Join-Path $InstallDir 'Avvia Atronach RP.bat') -WorkingDirectory $InstallDir -WindowStyle Hidden
+    exit
+  } catch {
+    # Se non riesce a installarsi, il launcher funziona lo stesso da dove è stato aperto.
+    Write-Log "Installazione in $InstallDir non riuscita, continuo da $($Here): $($_.Exception.Message)"
+  }
 }
 
 # ------------------------------------------------------------------ finestra: caricamento
@@ -683,6 +727,92 @@ function Test-PortaInUso($port) {
   try { return [bool](Get-NetUDPEndpoint -LocalPort $port -ErrorAction Stop) } catch { return $false }
 }
 
+# ------------------------------------------------------------------ il launcher si aggiorna da solo
+# A ogni apertura la copia dei giocatori chiede a GitHub l'ultimo commit di client_pack/AtronachLauncher
+# sul ramo di config.json (aggiornamento_launcher.ramo, di solito "main"). Se ci sono file cambiati
+# li scarica, li controlla con l'hash di git, li mette al posto dei vecchi e riapre il launcher.
+# Così basta cambiare un file su main (per esempio l'indirizzo del server in config.json)
+# e tutti i giocatori lo ricevono alla prossima apertura, senza riscaricare lo zip.
+# versione.json (accanto a questo file) dice quale commit e quali file ha il giocatore: lo scrive
+# la Action "Pacchetto launcher" nello zip, poi lo aggiorna il launcher stesso.
+
+# Elenco dei file di una cartella del repo a un commit, con le sottocartelle: rel = percorso dentro la cartella.
+function Get-FileGitHub($repo, $cartella, $ref, $rel = '') {
+  $out = @()
+  foreach ($f in (Invoke-GitHub $repo "contents/$($cartella)?ref=$ref")) {
+    $r = if ($rel) { "$rel/$($f.name)" } else { [string]$f.name }
+    if ($f.type -eq 'dir') { $out += Get-FileGitHub $repo "$cartella/$($f.name)" $ref $r }
+    elseif ($f.type -eq 'file') { $out += [pscustomobject]@{ Rel = $r; Sha = [string]$f.sha; Url = [string]$f.download_url } }
+  }
+  return $out
+}
+
+# $true = il launcher è stato aggiornato e si sta riaprendo (la finestra va chiusa)
+function Update-Launcher {
+  $a = $Cfg.aggiornamento_launcher
+  if (-not $CopiaGiocatori -or -not $a) { return $false }
+  $vp = Join-Path $Here 'versione.json'
+  $ora = $null
+  try { $ora = Get-Content $vp -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+  Set-Status 'Controllo se c''è un launcher nuovo…' 'Aggiornamento'
+  $c = @(Invoke-GitHub $a.repo "commits?sha=$($a.ramo)&path=$($a.cartella)&per_page=1")
+  if (-not $c -or -not $c[0].sha) { throw "Su GitHub non trovo il launcher ($($a.cartella), ramo $($a.ramo))" }
+  $commit = [string]$c[0].sha
+  if ($ora -and $ora.commit -eq $commit) { Write-Log "Launcher già aggiornato ($($commit.Substring(0, 7)))"; return $false }
+
+  $file = @(Get-FileGitHub $a.repo $a.cartella $commit | Where-Object { $_.Rel -notin @($a.escludi) })
+  if (-not ($file | Where-Object { $_.Rel -eq 'launcher.ps1' })) { throw 'Nella cartella del launcher su GitHub non c''è launcher.ps1' }
+  $nuovi = @($file | Where-Object { -not ($ora -and $ora.file -and ($ora.file.($_.Rel) -eq $_.Sha) -and (Test-Path (Join-Path $Here $_.Rel))) })
+  $info = [ordered]@{ commit = $commit; file = [ordered]@{} }
+  foreach ($f in $file) { $info.file[$f.Rel] = $f.Sha }
+  $scriviInfo = { [System.IO.File]::WriteAllText($vp, ($info | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false))) }
+  if (-not $nuovi) { & $scriviInfo; Write-Log "Launcher: commit $($commit.Substring(0, 7)) senza file cambiati"; return $false }
+
+  # Scarico tutto in una cartella a parte: i file vecchi si toccano solo se sono arrivati tutti interi.
+  $tmp = Join-Path $AppDir 'launcher-nuovo'
+  if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+  foreach ($f in $nuovi) {
+    $d = Join-Path $tmp $f.Rel
+    New-Item -ItemType Directory -Force -Path (Split-Path $d) | Out-Null
+    Get-File $f.Url $d "$($f.Rel) (launcher)"
+    if ((Get-GitHash $d) -ne $f.Sha) { throw "Il file $($f.Rel) del launcher non è arrivato intero" }
+    # I .bat con le righe "Unix" possono comportarsi male: li riscrivo con le righe di Windows
+    if ($d -like '*.bat') { [System.IO.File]::WriteAllText($d, (([System.IO.File]::ReadAllText($d)) -replace "`r?`n", "`r`n")) }
+  }
+  Set-Status 'Installo il launcher nuovo…' 'Aggiornamento'
+  foreach ($f in $nuovi) {
+    $d = Join-Path $Here $f.Rel
+    New-Item -ItemType Directory -Force -Path (Split-Path $d) | Out-Null
+    Copy-Item (Join-Path $tmp $f.Rel) $d -Force
+  }
+  & $scriviInfo
+  Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Log "Launcher aggiornato al commit $($commit.Substring(0, 7)): $(($nuovi | ForEach-Object { $_.Rel }) -join ', ')"
+  Set-Status 'Launcher aggiornato: lo riapro…' 'Aggiornamento'
+  Wait-Seconds 1
+  Start-Process -FilePath (Join-Path $Here 'Avvia Atronach RP.bat') -WorkingDirectory $Here -WindowStyle Hidden
+  return $true
+}
+
+# All'apertura: prima il launcher, poi i controlli e la gamemode. Senza internet si va avanti con quello che c'è.
+function Invoke-Apertura {
+  if ($CopiaGiocatori -and $Cfg.aggiornamento_launcher) {
+    $riapro = $false
+    Set-Lavoro $true 'Aggiornamento'
+    try { $riapro = Update-Launcher }
+    catch { Write-Log "Aggiornamento del launcher non riuscito, uso questo: $($_.Exception.Message)" }
+    finally { if (-not $riapro) { Set-Lavoro $false } }
+    if ($riapro) { $script:Chiusura = $true; $Window.Close(); return }
+  }
+  if ($CopiaGiocatori -and $State.PSObject.Properties['installatoAvvisato'] -and -not $State.installatoAvvisato) {
+    $State.installatoAvvisato = $true; Save-State
+    Show-Info ("Atronach RP è installato sul tuo PC.`n`nSul Desktop e nel menu Start c'è l'icona `"$($Cfg.nome)`": da adesso apri il gioco sempre da lì.`n`n" +
+      "Lo zip e la cartella che hai scaricato non servono più: puoi cancellarli.`n`nIl launcher si aggiorna da solo ogni volta che lo apri.") 'Installato'
+  }
+  Update-Checks
+  Invoke-AggiornaGamemode
+}
+
 # ------------------------------------------------------------------ la gamemode del team (config.json -> gamemode)
 # La gamemode (oggi quella di Davide, team/davide/skymp-server) si scarica dal repo del team su GitHub.
 # A ogni avvio il launcher chiede a GitHub qual è l'ultimo commit che ha cambiato quella cartella sul ramo
@@ -713,10 +843,10 @@ function Get-GitHash($path) {
 }
 
 # Domanda all'API di GitHub (senza account: fino a 60 domande l'ora per PC, ne usiamo 1 o 2 a ogni avvio).
-function Invoke-GitHub($percorso) {
+function Invoke-GitHub($repo, $percorso) {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   $h = @{ 'User-Agent' = 'AtronachRP-Launcher'; 'Accept' = 'application/vnd.github+json' }
-  return Invoke-RestMethod -Uri "https://api.github.com/repos/$($Cfg.gamemode.repo)/$percorso" -Headers $h -TimeoutSec 15 -UseBasicParsing
+  return Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/$percorso" -Headers $h -TimeoutSec 15 -UseBasicParsing
 }
 
 # Quali file della cartella servono: quelli con le estensioni di gamemode.estensioni, tranne gamemode.escludi.
@@ -732,14 +862,14 @@ function Update-Gamemode {
   $g = $Cfg.gamemode
   $ora = Get-GamemodeVersione
   Set-Status "Controllo se c'è una gamemode nuova…" 'Gamemode'
-  $c = @(Invoke-GitHub "commits?sha=$($g.ramo)&path=$($g.cartella)&per_page=1")
+  $c = @(Invoke-GitHub $g.repo "commits?sha=$($g.ramo)&path=$($g.cartella)&per_page=1")
   if (-not $c -or -not $c[0].sha) { throw "Su GitHub non trovo la gamemode ($($g.cartella), ramo $($g.ramo))" }
   $commit = [string]$c[0].sha
   if ($ora -and $ora.commit -eq $commit) { Write-Log "Gamemode già aggiornata ($($commit.Substring(0, 7)))"; return $false }
   $quando = ''
   try { $quando = ([datetime]$c[0].commit.committer.date).ToString('dd/MM/yyyy') } catch { }
 
-  $elenco = Invoke-GitHub "contents/$($g.cartella)?ref=$commit"
+  $elenco = Invoke-GitHub $g.repo "contents/$($g.cartella)?ref=$commit"
   $file = @(foreach ($f in $elenco) { if ($f.type -eq 'file' -and (Test-FileGamemode $f.name)) { $f } })
   if (-not ($file | Where-Object { $_.name -eq 'gamemode.js' })) { throw 'Nella cartella della gamemode su GitHub non c''è gamemode.js' }
 
@@ -1133,18 +1263,8 @@ function New-Report {
 
 # Mette sul Desktop un'icona che apre il launcher (punta a "Avvia Atronach RP.bat" in questa cartella).
 function New-IconaDesktop {
-  $nome = ($Cfg.nome -replace '[\\/:*?"<>|]', '').Trim()
-  $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$nome.lnk"
-  $sh = New-Object -ComObject WScript.Shell
-  $s = $sh.CreateShortcut($lnk)
-  $s.TargetPath = (Join-Path $Here 'Avvia Atronach RP.bat')
-  $s.WorkingDirectory = $Here
-  $s.IconLocation = "$(Join-Path $Risorse 'icona.ico'),0"
-  $s.WindowStyle = 7
-  $s.Description = "Apre il launcher di $($Cfg.nome)"
-  $s.Save()
-  Write-Log "Icona creata: $lnk"
-  Show-Info "Sul Desktop ora c'è l'icona `"$nome`": da adesso puoi aprire il launcher da lì.`n`nSe sposti questa cartella, l'icona va rifatta." 'Icona creata'
+  Set-Collegamenti $Here
+  Show-Info "Sul Desktop e nel menu Start ora c'è l'icona `"$($Cfg.nome)`": da adesso puoi aprire il launcher da lì." 'Icona creata'
 }
 
 # ------------------------------------------------------------------ finestra: aggiornamento
@@ -1445,6 +1565,6 @@ if ($Anteprima) {
 
 # ------------------------------------------------------------------ avvio
 
-$Window.Add_ContentRendered({ Invoke-Azione { Update-Checks; Invoke-AggiornaGamemode } $null })
+$Window.Add_ContentRendered({ Invoke-Azione { Invoke-Apertura } $null })
 Write-Log "Launcher $Versione aperto"
 [void]$Window.ShowDialog()

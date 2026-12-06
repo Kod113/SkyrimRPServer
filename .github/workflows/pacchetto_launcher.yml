@@ -1,8 +1,9 @@
 # Pacchetto del launcher per i giocatori.
-# Quando su main cambia client_pack/AtronachLauncher/ (o il LEGGIMI), crea AtronachRP.zip e lo mette nella release "launcher".
-# È il link che diamo ai giocatori (anche sul Discord, canale #inizia-qui).
-# Il link per scaricarlo resta sempre lo stesso:
-#   https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip
+# Quando su main cambia client_pack/AtronachLauncher/ (o il LEGGIMI):
+#   1. crea AtronachRP.zip, con versione.json (commit e file: serve al launcher per aggiornarsi da solo);
+#   2. lo mette nella release "launcher", con un link che resta sempre lo stesso:
+#      https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip
+#   3. lo manda come allegato nel canale Discord dei giocatori (#inizia-qui, secret DISCORD_WEBHOOK_GIOCATORI).
 name: Pacchetto launcher
 
 on:
@@ -21,20 +22,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Crea lo zip
         run: |
-          mkdir -p "pacchetto/Atronach RP"
-          cp "client_pack/AtronachLauncher/Avvia Atronach RP.bat" \
-             client_pack/AtronachLauncher/launcher.ps1 \
-             client_pack/AtronachLauncher/finestra.xaml \
-             client_pack/AtronachLauncher/config.json \
-             "client_pack/AtronachLauncher/Imposta server.bat" \
-             client_pack/AtronachLauncher/imposta_server.ps1 \
-             pacchetto_giocatori/LEGGIMI.txt \
-             "pacchetto/Atronach RP/"
-          cp -r client_pack/AtronachLauncher/risorse "pacchetto/Atronach RP/"
+          P="pacchetto/Atronach RP"
+          mkdir -p "$P"
+          cp -r client_pack/AtronachLauncher/. "$P/"
+          rm -f "$P/README.md"
+          cp pacchetto_giocatori/LEGGIMI.txt "$P/"
+          python3 comms/versione_launcher.py > "$P/versione.json"
           # Fine riga di Windows (CRLF) per i file di testo: i .bat con le righe "Unix" possono comportarsi male
-          find "pacchetto/Atronach RP" -maxdepth 1 -type f \( -name '*.bat' -o -name '*.txt' -o -name '*.ps1' -o -name '*.json' -o -name '*.xaml' \) \
+          find "$P" -maxdepth 1 -type f \( -name '*.bat' -o -name '*.txt' -o -name '*.ps1' -o -name '*.json' -o -name '*.xaml' \) \
             -exec perl -pi -e 's/\r?\n/\r\n/' {} +
           cd pacchetto && zip -r ../AtronachRP.zip "Atronach RP"
       - name: Pubblica nella release "launcher"
@@ -43,6 +42,12 @@ jobs:
         run: |
           if ! gh release view launcher > /dev/null 2>&1; then
             gh release create launcher --title "Launcher Atronach RP" \
-              --notes "Scarica AtronachRP.zip, estrailo e fai doppio clic su 'Avvia Atronach RP.bat'. Lo zip viene rifatto a ogni modifica del launcher."
+              --notes "Scarica AtronachRP.zip, estrailo e fai doppio clic su 'Avvia Atronach RP.bat'. Il launcher si installa e si aggiorna da solo."
           fi
           gh release upload launcher AtronachRP.zip --clobber
+      - name: Manda lo zip su Discord
+        run: python comms/invia_discord.py launcher AtronachRP.zip
+        env:
+          PRIMA: ${{ github.event.before }}
+          DOPO: ${{ github.sha }}
+          DISCORD_WEBHOOK_GIOCATORI: ${{ secrets.DISCORD_WEBHOOK_GIOCATORI }}

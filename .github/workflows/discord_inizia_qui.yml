@@ -1,4 +1,5 @@
-# Pubblica nel canale #inizia-qui la guida per i nuovi giocatori (comms/discord/inizia_qui.md).
+# Pubblica nel canale #inizia-qui la guida per i nuovi giocatori (comms/discord/inizia_qui.md)
+# e, sotto, lo zip del launcher più recente (dalla release "launcher").
 # Solo a mano (GitHub → Actions → questa Action → Run workflow), così non si creano doppioni:
 # per aggiornarla si cancellano i vecchi messaggi nel canale e si rilancia.
 name: Discord - inizia qui (nuovi giocatori)
@@ -19,4 +20,4 @@ jobs:
           python-version: "3.12"
       - run: python comms/invia_discord.py inizia_qui
         env:
-          DISCORD_WEBHOOK_INIZIA_QUI: ${{ secrets.DISCORD_WEBHOOK_INIZIA_QUI }}
+          DISCORD_WEBHOOK_GIOCATORI: ${{ secrets.DISCORD_WEBHOOK_GIOCATORI }}
