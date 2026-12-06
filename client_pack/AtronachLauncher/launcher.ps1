@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.3.7'
+$Versione = '0.3.8'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -683,19 +683,112 @@ function Test-PortaInUso($port) {
   try { return [bool](Get-NetUDPEndpoint -LocalPort $port -ErrorAction Stop) } catch { return $false }
 }
 
-# ------------------------------------------------------------------ il gamemode del team (config.json -> gamemode)
-# I file del gamemode si scaricano dal repo del team a un commit preciso (config.json -> gamemode.commit):
-# così tutti hanno la stessa versione e per aggiornarla basta cambiare il commit. Restano in %APPDATA%\AtronachRP\gamemode\<commit>.
-function Get-GamemodeFile($nome) {
-  $cache = Join-Path $AppDir "gamemode\$($Cfg.gamemode.commit)"
-  New-Item -ItemType Directory -Force -Path $cache | Out-Null
-  $p = Join-Path $cache $nome
-  if (-not (Test-Path $p)) {
-    $url = ([string]$Cfg.gamemode.url).Replace('{commit}', [string]$Cfg.gamemode.commit) + $nome
-    Get-File $url "$p.download" "$nome ($($Cfg.gamemode.nome))"
-    Move-Item "$p.download" $p -Force
+# ------------------------------------------------------------------ la gamemode del team (config.json -> gamemode)
+# La gamemode (oggi quella di Davide, team/davide/skymp-server) si scarica dal repo del team su GitHub.
+# A ogni avvio il launcher chiede a GitHub qual è l'ultimo commit che ha cambiato quella cartella sul ramo
+# scritto in config.json (gamemode.ramo, di solito "main"). Se è diverso da quello che il giocatore ha già,
+# scarica solo i file cambiati. Così una gamemode nuova arriva ai giocatori appena entra in main,
+# senza rifare lo zip del launcher. Per tenere tutti su una versione precisa basta scrivere un commit in "ramo".
+# I file restano in %APPDATA%\AtronachRP\gamemode\attuale, con versione.json (commit, data e hash di ogni file).
+
+$GamemodeDir = Join-Path $AppDir 'gamemode\attuale'
+$GamemodeInfo = Join-Path $GamemodeDir 'versione.json'
+
+function Get-GamemodeVersione {
+  if (-not (Test-Path $GamemodeInfo)) { return $null }
+  try { return (Get-Content $GamemodeInfo -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+}
+
+function Test-GamemodeOk { return [bool]((-not $Cfg.gamemode) -or (Get-GamemodeVersione)) }
+
+# L'hash che git dà a ogni file (SHA-1 di "blob <byte>" + carattere nullo + contenuto). GitHub lo scrive
+# accanto a ogni file: serve a capire quali file sono cambiati e a controllare che il download sia arrivato intero.
+function Get-GitHash($path) {
+  $b = [System.IO.File]::ReadAllBytes($path)
+  $h = [System.Text.Encoding]::ASCII.GetBytes("blob $($b.Length)`0")
+  $sha = [System.Security.Cryptography.SHA1]::Create()
+  [void]$sha.TransformBlock($h, 0, $h.Length, $null, 0)
+  [void]$sha.TransformFinalBlock($b, 0, $b.Length)
+  return (-join ($sha.Hash | ForEach-Object { $_.ToString('x2') }))
+}
+
+# Domanda all'API di GitHub (senza account: fino a 60 domande l'ora per PC, ne usiamo 1 o 2 a ogni avvio).
+function Invoke-GitHub($percorso) {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $h = @{ 'User-Agent' = 'AtronachRP-Launcher'; 'Accept' = 'application/vnd.github+json' }
+  return Invoke-RestMethod -Uri "https://api.github.com/repos/$($Cfg.gamemode.repo)/$percorso" -Headers $h -TimeoutSec 15 -UseBasicParsing
+}
+
+# Quali file della cartella servono: quelli con le estensioni di gamemode.estensioni, tranne gamemode.escludi.
+function Test-FileGamemode($nome) {
+  if ($nome -in @($Cfg.gamemode.escludi)) { return $false }
+  return ([System.IO.Path]::GetExtension($nome) -in @($Cfg.gamemode.estensioni))
+}
+
+# Controlla su GitHub se c'è una gamemode nuova e, se c'è, la scarica. $true = ha scaricato una versione nuova.
+# La versione nuova prende il posto della vecchia solo quando tutti i file sono arrivati e controllati.
+function Update-Gamemode {
+  if (-not $Cfg.gamemode) { return $false }
+  $g = $Cfg.gamemode
+  $ora = Get-GamemodeVersione
+  Set-Status "Controllo se c'è una gamemode nuova…" 'Gamemode'
+  $c = @(Invoke-GitHub "commits?sha=$($g.ramo)&path=$($g.cartella)&per_page=1")
+  if (-not $c -or -not $c[0].sha) { throw "Su GitHub non trovo la gamemode ($($g.cartella), ramo $($g.ramo))" }
+  $commit = [string]$c[0].sha
+  if ($ora -and $ora.commit -eq $commit) { Write-Log "Gamemode già aggiornata ($($commit.Substring(0, 7)))"; return $false }
+  $quando = ''
+  try { $quando = ([datetime]$c[0].commit.committer.date).ToString('dd/MM/yyyy') } catch { }
+
+  $elenco = Invoke-GitHub "contents/$($g.cartella)?ref=$commit"
+  $file = @(foreach ($f in $elenco) { if ($f.type -eq 'file' -and (Test-FileGamemode $f.name)) { $f } })
+  if (-not ($file | Where-Object { $_.name -eq 'gamemode.js' })) { throw 'Nella cartella della gamemode su GitHub non c''è gamemode.js' }
+
+  $nuova = Join-Path $AppDir 'gamemode\nuova'
+  if (Test-Path $nuova) { Remove-Item $nuova -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $nuova | Out-Null
+  $hash = [ordered]@{}
+  $scaricati = 0
+  foreach ($f in $file) {
+    $dest = Join-Path $nuova $f.name
+    $prima = Join-Path $GamemodeDir $f.name
+    # Il file è uguale a quello che il giocatore ha già: lo copio invece di riscaricarlo
+    if ($ora -and $ora.file -and ($ora.file.($f.name) -eq $f.sha) -and (Test-Path $prima)) { Copy-Item $prima $dest }
+    else { Get-File $f.download_url $dest "$($f.name) (gamemode)"; $scaricati++ }
+    if ((Get-GitHash $dest) -ne $f.sha) { throw "Il file $($f.name) della gamemode non è arrivato intero. Controlla la connessione e riprova." }
+    $hash[$f.name] = [string]$f.sha
   }
-  return $p
+  $info = [ordered]@{ commit = $commit; data = $quando; ramo = [string]$g.ramo; file = $hash }
+  [System.IO.File]::WriteAllText((Join-Path $nuova 'versione.json'), ($info | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+
+  # Scambio: la nuova diventa quella attuale. Le cartelle vecchie (anche gamemode\<commit> della v0.3.7) si tolgono.
+  $vecchia = Join-Path $AppDir 'gamemode\vecchia'
+  if (Test-Path $vecchia) { Remove-Item $vecchia -Recurse -Force }
+  if (Test-Path $GamemodeDir) { Move-Item $GamemodeDir $vecchia }
+  Move-Item $nuova $GamemodeDir
+  Get-ChildItem (Join-Path $AppDir 'gamemode') -Directory | Where-Object { $_.Name -ne 'attuale' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Log "Gamemode $($g.nome) aggiornata: commit $($commit.Substring(0, 7)) del $quando ($scaricati file scaricati su $($file.Count))"
+  return $true
+}
+
+# All'avvio del launcher: scarica la gamemode se manca e controlla se ne è uscita una nuova.
+# Senza internet (o se GitHub non risponde) si gioca con quella che c'è già. Se non ce n'è nessuna,
+# il passo "Collegato…" resta da fare e SISTEMA TUTTO riprova a scaricarla. Alla fine ricontrolla tutti i passi.
+# Lo usano l'apertura del launcher e il pulsante Ricontrolla.
+function Invoke-AggiornaGamemode {
+  $nuova = $false
+  if ($Cfg.gamemode) {
+    Set-Lavoro $true 'Gamemode'
+    try { $nuova = Update-Gamemode }
+    catch { Write-Log "Controllo della gamemode non riuscito, tengo quella che c'è: $($_.Exception.Message)" }
+    finally { Set-Lavoro $false }
+  }
+  if ($script:Chiusura) { return }
+  Update-Checks
+  if ($nuova -and $script:TuttoPronto) {
+    $v = Get-GamemodeVersione
+    $UI.StatoTitolo.Text = 'Gamemode aggiornata'
+    $UI.StatoTesto.Text = "Hai la gamemode nuova$(if ($v.data) { " (del $($v.data))" }). Premi GIOCA per entrare."
+  }
 }
 
 # Copia solo se il file è diverso (true = copiato)
@@ -705,27 +798,34 @@ function Copy-SeDiverso($from, $to) {
   return $true
 }
 
-# Il client SkyMP del gamemode (con le aggiunte del team: loot, mappa, evoca, forti…) al posto di quello base.
+# Il client SkyMP della gamemode (con le aggiunte del team: loot, mappa, evoca, forti…) al posto di quello base.
 # Quello base resta in %APPDATA%\AtronachRP\skymp5-client.originale.js.
 function Install-GamemodeClient {
   if (-not $Cfg.gamemode -or -not $Cfg.gamemode.client_js) { return }
-  $src = Get-GamemodeFile $Cfg.gamemode.client_js
+  $v = Get-GamemodeVersione
+  $src = Join-Path $GamemodeDir $Cfg.gamemode.client_js
+  if (-not $v -or -not (Test-Path $src)) { Write-Log 'Client della gamemode non ancora scaricato'; return }
   $dest = Join-Path $script:Skyrim 'Data\Platform\Plugins\skymp5-client.js'
   $bk = Join-Path $AppDir 'skymp5-client.originale.js'
   if ((Test-Path $dest) -and -not (Test-Path $bk)) { Copy-Item $dest $bk }
-  if (Copy-SeDiverso $src $dest) { Write-Log "Client del gamemode installato (commit $(([string]$Cfg.gamemode.commit).Substring(0, 7)))" }
+  if (Copy-SeDiverso $src $dest) { Write-Log "Client della gamemode installato (commit $(([string]$v.commit).Substring(0, 7)))" }
 }
 
-# Il gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file "iniziali" (stato del mondo)
-# si copiano solo se mancano, per non cancellare i progressi. Nel tuo mondo sei admin tu (admins.json).
+# La gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file dello "stato del mondo"
+# (gamemode.stato_del_mondo) si copiano solo se mancano, per non cancellare i progressi. Nel tuo mondo sei admin tu (admins.json).
 function Install-GamemodeServer {
   if (-not $Cfg.gamemode) { return }
+  $v = Get-GamemodeVersione
+  if (-not $v) { Write-Log 'Gamemode non ancora scaricata: il mondo parte senza'; return }
   $dir = Get-ServerDir
   $n = 0
-  foreach ($f in @($Cfg.gamemode.file_server)) { if (Copy-SeDiverso (Get-GamemodeFile $f) (Join-Path $dir $f)) { $n++ } }
-  foreach ($f in @($Cfg.gamemode.file_server_iniziali)) {
+  foreach ($p in $v.file.PSObject.Properties) {
+    $f = $p.Name
+    if ($f -eq $Cfg.gamemode.client_js) { continue }   # il client va nella cartella di Skyrim, non nel server
+    $src = Join-Path $GamemodeDir $f
     $d = Join-Path $dir $f
-    if (-not (Test-Path $d)) { Copy-Item (Get-GamemodeFile $f) $d; $n++ }
+    if ($f -in @($Cfg.gamemode.stato_del_mondo)) { if (-not (Test-Path $d)) { Copy-Item $src $d; $n++ } }
+    elseif (Copy-SeDiverso $src $d) { $n++ }
   }
   if ($n) { Write-Log "Gamemode $($Cfg.gamemode.nome): $n file aggiornati nel tuo mondo" }
   if ($Cfg.gamemode.admin_locale -and $State.profileId) {
@@ -742,7 +842,7 @@ function Install-GamemodeServer {
 
 function Start-Mondo {
   $port = [int]$Cfg.server_port
-  # Il gamemode si aggiorna anche col server già acceso: SkyMP ricarica gamemode.js da solo.
+  # La gamemode si aggiorna anche col server già acceso: SkyMP ricarica gamemode.js da solo.
   if (Test-MondoOk) { try { Install-GamemodeServer } catch { Write-Log "Gamemode nel mondo non aggiornato: $($_.Exception.Message)" } }
   if (Test-PortaInUso $port) { Write-Log "Porta $port già in uso: uso il server già acceso"; return $true }
   if (-not (Test-MondoOk)) { Show-Info 'Il tuo mondo non è ancora pronto: premi SISTEMA TUTTO.' 'Manca il tuo mondo'; return $false }
@@ -875,16 +975,21 @@ $Checks = @(
       $okId = (-not $Cfg.usa_profile_id) -or ($State.profileId -and $s.gameData -and ([int]$s.gameData.profileId -eq [int]$State.profileId) -and -not $s.master)
       $mondo = Test-MondoLocale
       $okMondo = (-not $mondo) -or (Test-MondoOk)
+      $okGm = Test-GamemodeOk
       $chi = if ($State.profileId) { " - giocatore n. $($State.profileId)" } else { '' }
-      if ($okIp -and $okId -and $okMondo) {
-        if ($mondo) { New-Result $true "Server sul tuo PC, si accende con GIOCA$chi" } else { New-Result $true "$($Cfg.server_ip):$($Cfg.server_port)$chi" }
+      $gv = Get-GamemodeVersione
+      $gm = if ($gv -and $gv.data) { " - gamemode del $($gv.data)" } else { '' }
+      if ($okIp -and $okId -and $okMondo -and $okGm) {
+        if ($mondo) { New-Result $true "Server sul tuo PC, si accende con GIOCA$gm$chi" } else { New-Result $true "$($Cfg.server_ip):$($Cfg.server_port)$gm$chi" }
       }
       elseif (-not $okMondo) { New-Result $false 'Manca il tuo mondo (un server SkyMP sul tuo PC): lo preparo io.' }
+      elseif (-not $okGm) { New-Result $false "Manca la gamemode $($Cfg.gamemode.nome): la scarico io." }
       else { New-Result $false 'Il gioco non è ancora impostato sul nostro server.' }
     }
     Button = 'Imposta'
     Fix = {
       if ((Test-MondoLocale) -and -not (Test-MondoOk)) { Install-Mondo }
+      if (-not (Test-GamemodeOk)) { [void](Update-Gamemode) }
       Set-ClientServer
     }
   }
@@ -1274,7 +1379,7 @@ $UI.BtnRiduci.Add_Click({ $Window.WindowState = 'Minimized' })
 $UI.BtnChiudi.Add_Click({ $Window.Close() })
 $UI.VeloSi.Add_Click({ Close-Dialogo $true })
 $UI.VeloNo.Add_Click({ Close-Dialogo $false })
-$UI.BtnRicontrolla.Add_Click({ Invoke-Azione { Update-Checks } $null })
+$UI.BtnRicontrolla.Add_Click({ Invoke-Azione { Invoke-AggiornaGamemode } $null })
 $UI.BtnGioca.Add_Click({
   if ($script:TuttoPronto) { Invoke-Azione { Start-Game } "Il gioco non è partito. Premi 'Report per lo staff' e mandalo sul Discord." }
   else { Invoke-Azione { Repair-All } "Qualcosa non ha funzionato. Premi 'Report per lo staff' e mandalo sul Discord." }
@@ -1340,6 +1445,6 @@ if ($Anteprima) {
 
 # ------------------------------------------------------------------ avvio
 
-$Window.Add_ContentRendered({ Invoke-Azione { Update-Checks } $null })
+$Window.Add_ContentRendered({ Invoke-Azione { Update-Checks; Invoke-AggiornaGamemode } $null })
 Write-Log "Launcher $Versione aperto"
 [void]$Window.ShowDialog()

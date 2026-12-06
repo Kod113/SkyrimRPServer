@@ -56,6 +56,7 @@ La v0.3 unisce le due versioni fatte in parallelo: la **grafica** della finestra
 - Il report per lo staff contiene anche la fine del log della console di Steam.
 - L'Action del pacchetto copia nello zip anche `finestra.xaml` e `risorse\`.
 - **Il mondo del giocatore** (`mondo_locale` in `config.json`): con il server su `127.0.0.1` il launcher prepara un server SkyMP sul PC del giocatore (Node.js 22 portatile, server `jqntn-2026-10-05`, impostazioni con i `.esm` della sua cartella di Skyrim, offline mode) e lo accende con GIOCA. Il passo "Collegato al server" diventa "Collegato al tuo mondo". Zip pronto in `pacchetto_giocatori/`.
+- **La gamemode del team nel mondo del giocatore** (v0.3.7 di Alessio, aggiornamento automatico dalla v0.3.8): il launcher scarica la gamemode di `team/davide/skymp-server` da GitHub e a ogni apertura controlla se su `main` ce n'è una nuova; se sì scarica solo i file cambiati. Dettagli in `client_pack/AtronachLauncher/README.md`.
 
 ## Cosa cambia nella v0.2 (27 novembre 2026): PC nuovo senza niente
 

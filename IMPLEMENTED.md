@@ -17,6 +17,10 @@
 
 ---
 
+## 2026-12-06
+
+- `[setup]` Launcher Atronach RP v0.3.8: **la gamemode si scarica e si aggiorna da sola.** A ogni apertura (e con Ricontrolla) il launcher chiede all'API di GitHub l'ultimo commit della cartella della gamemode (`team/davide/skymp-server`) su `main` e, se è nuovo, scarica solo i file cambiati, li controlla con l'hash di git e poi sostituisce la versione vecchia in `%APPDATA%\AtronachRP\gamemode\attuale`. Al posto del commit fisso e dell'elenco dei file della v0.3.7 di Alessio, in `config.json` ci sono `repo`, `ramo`, `cartella`, `estensioni`, `escludi` e `stato_del_mondo`. Se la gamemode manca, il passo "Collegato al tuo mondo" resta rosso e SISTEMA TUTTO la scarica; senza internet si gioca con quella che c'è. Zip in `pacchetto_giocatori/` rifatto. Da provare su Windows. — david
+
 ## 2026-12-05
 
 - `[setup]` Launcher Atronach RP v0.3.7: installa **il gamemode del team** (quello di Davide in `team/davide/skymp-server`, commit `450d925`) nel mondo del giocatore e il suo client `skymp5-client.js` nella cartella di Skyrim, a ogni GIOCA. I file si scaricano dal repo a un commit fissato in `config.json` (`gamemode.commit`); lo stato del mondo si copia solo se manca; al server si aggiungono `enableConsoleCommandsForAll` e `damageMultFormulaSettings` come nel server di Davide; nel proprio mondo il giocatore è admin (`admins.json` con il suo numero). Da provare su Windows (PC di Alessio). — alessio

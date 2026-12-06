@@ -8,7 +8,7 @@ Il launcher installa SKSE e SkyMP, riporta Skyrim alla 1.6.1170 se serve e prepa
 un server SkyMP sul suo PC (Node.js portatile + server della release `jqntn-2026-10-05`, in `%APPDATA%\AtronachRP\mondo`),
 che si accende quando preme GIOCA. Niente installazioni in Windows e niente amministratore.
 
-Il mondo per ora è SkyMP "vuoto" (gamemode vuota della release, NPC spenti): la gamemode del server vero non è inclusa.
+Nel mondo c'è **la gamemode del team** (quella di Davide, `team/davide/skymp-server` su `main`): il launcher la scarica la prima volta e a ogni apertura controlla se ce n'è una nuova (dalla v0.3.8). Per dare ai giocatori una gamemode nuova non serve rifare lo zip.
 
 ## Come si rifà lo zip
 
