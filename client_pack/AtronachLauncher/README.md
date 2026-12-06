@@ -1,4 +1,4 @@
-# Launcher Atronach RP (prototipo, v0.3.7)
+# Launcher Atronach RP (prototipo, v0.4.0)
 
 Specifica completa: `specs/platform/launcher.md`.
 
@@ -15,7 +15,7 @@ Specifica completa: `specs/platform/launcher.md`.
 
 Serve solo **Skyrim Special Edition installato da Steam**.
 
-1. Scarica lo zip (`pacchetto_giocatori/AtronachRP.zip` nel repo, oppure **https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip**), estrailo (tasto destro → *Estrai tutto*).
+1. Scarica lo zip (**https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip**, oppure l'allegato nel canale Discord `#inizia-qui`), estrailo (tasto destro → *Estrai tutto*).
 2. Doppio clic su **`Avvia Atronach RP.bat`**. Se Windows dice *"Windows ha protetto il PC"*: **Ulteriori informazioni → Esegui comunque**.
 3. Premi **SISTEMA TUTTO**. Il launcher, dall'alto in basso:
    - blocca gli aggiornamenti automatici di Skyrim (chiude Steam un attimo, chiedendo prima);
@@ -25,10 +25,17 @@ Serve solo **Skyrim Special Edition installato da Steam**.
    - scarica e installa **SKSE 2.2.6** e il **client SkyMP** dello stesso server che usiamo (`jqntn-2026-10-05`);
    - imposta il server e dà al giocatore un **numero di giocatore** (da comunicare allo staff);
    - se `server_ip` è `127.0.0.1` e in `config.json` c'è `mondo_locale` attivo, prepara **il mondo del giocatore**: Node.js portatile (controllato con SHA-256) e il server SkyMP della stessa release, in `%APPDATA%\AtronachRP\mondo`. Il server si accende quando si preme GIOCA, in una finestra ridotta a icona; se un server è già acceso sulla porta 7777 (per esempio `server_locale.bat`) usa quello.
-   - se in `config.json` c'è `gamemode`, a ogni GIOCA mette **il gamemode del team** (oggi quello di Davide, `team/davide/skymp-server`): scarica i file dal repo al commit scritto in `gamemode.commit` (cache in `%APPDATA%\AtronachRP\gamemode\<commit>`), copia `gamemode.js` e i file di dati nel mondo del giocatore (lo stato del mondo, come `forts-state.json`, solo se manca), aggiunge le impostazioni del server che servono al gamemode (`gamemode.impostazioni_server`, es. console per tutti), mette il **client del gamemode** al posto di quello base (copia del base in `%APPDATA%\AtronachRP\skymp5-client.originale.js`) e, nel mondo del giocatore, lo fa admin (`admins.json`). Per aggiornare il gamemode basta cambiare `gamemode.commit`.
+   - se in `config.json` c'è `gamemode`, mette **la gamemode del team** (oggi quella di Davide, `team/davide/skymp-server`): copia `gamemode.js` e i file di dati nel mondo del giocatore (i file dello stato del mondo, `gamemode.stato_del_mondo`, solo se mancano), aggiunge le impostazioni del server che servono alla gamemode (`gamemode.impostazioni_server`, es. console per tutti), mette il **client della gamemode** al posto di quello base (copia del base in `%APPDATA%\AtronachRP\skymp5-client.originale.js`) e, nel mondo del giocatore, lo fa admin (`admins.json`).
+
+**Gamemode sempre aggiornata (v0.3.8).** A ogni apertura del launcher (e con **Ricontrolla**) il launcher chiede all'API di GitHub l'ultimo commit che ha cambiato `gamemode.cartella` sul ramo `gamemode.ramo` (`main`). Se è diverso da quello che il giocatore ha, scarica solo i file cambiati (i `.js` e `.json` della cartella, tranne `gamemode.escludi`), controlla ognuno con l'hash di git e solo alla fine sostituisce la versione vecchia (`%APPDATA%\AtronachRP\gamemode\attuale`, con `versione.json`). Al primo avvio la scarica tutta (circa 2,5 MB). Senza internet si gioca con quella che c'è. Quindi: **quello che entra in `main` nella cartella della gamemode arriva ai giocatori al loro avvio successivo**, senza rifare lo zip. Per tenere tutti su una versione precisa, in `gamemode.ramo` si scrive un commit al posto di `main`.
 4. Quando hanno tutti la spunta verde il pulsante diventa **GIOCA**. Ogni riga ha anche il suo pulsante, per sistemare un passo alla volta.
 
-In basso a sinistra: **Guida**, **Discord** (solo se in `config.json` c'è il link), **Report per lo staff** e **Icona sul Desktop**.
+In basso a sinistra: **Guida**, **Discord** (solo se in `config.json` c'è il link), **Report per lo staff** e **Icona sul Desktop** (la rifà se il giocatore l'ha cancellata).
+
+**Si installa e si aggiorna da solo (v0.4.0).** Vale solo per la copia dei giocatori, cioè quella dello zip, che ha `versione.json` (la scrive la Action `Pacchetto launcher` con `comms/versione_launcher.py`). La copia del repo non ha `versione.json`, quindi non si installa e non si aggiorna: il team la usa per le prove senza sorprese.
+- **Installazione:** al primo doppio clic il launcher si copia in `%LOCALAPPDATA%\AtronachRP\launcher`, mette l'icona sul Desktop e nel menu Start e si riapre da lì. Il giocatore può cancellare lo zip.
+- **Aggiornamento:** a ogni apertura chiede all'API di GitHub l'ultimo commit di `aggiornamento_launcher.cartella` (`client_pack/AtronachLauncher`) sul ramo `aggiornamento_launcher.ramo` (`main`). Se i file sono cambiati li scarica, li controlla con l'hash di git, li sostituisce e si riapre. Senza internet si apre la versione che c'è.
+- **Quindi tutto quello che entra in `main` in questa cartella arriva a tutti i giocatori alla loro apertura successiva** (per esempio l'indirizzo del server in `config.json`). Le modifiche entrano in `main` solo con una PR approvata dal responsabile dev.
 
 Lo zip lo crea da sola l'Action `pacchetto_launcher.yml` a ogni modifica di questa cartella su `main`: il link resta sempre lo stesso.
 

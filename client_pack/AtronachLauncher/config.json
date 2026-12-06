@@ -46,24 +46,27 @@
     "node_sha256": "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3"
   },
   "gamemode": {
-    "nome": "Reborn RP (Davide)",
-    "commit": "450d92587431b1bc0de4aaefc61a0ea173196053",
-    "url": "https://raw.githubusercontent.com/Kod113/SkyrimRPServer/{commit}/team/davide/skymp-server/",
-    "file_server": [
-      "gamemode.js",
-      "magic-swap.json",
-      "weapon-ids.json",
-      "mappa-config.json",
-      "terra-punti-v8.json",
-      "pesci-punti-v3.json",
-      "giganti-punti.json",
-      "giganti-decor.json",
-      "raccolta-consentita.json"
+    "nome": "Reborn RP",
+    "repo": "Kod113/SkyrimRPServer",
+    "ramo": "main",
+    "cartella": "team/davide/skymp-server",
+    "estensioni": [
+      ".js",
+      ".json"
     ],
-    "file_server_iniziali": [
-      "forts-state.json"
+    "escludi": [
+      "server-settings.json",
+      "client-mappa-estratto.js"
     ],
     "client_js": "skymp5-client.js",
+    "stato_del_mondo": [
+      "forts-state.json",
+      "dungeon-stato.json",
+      "giganti-forzieri.json",
+      "giganti-decor-ids.json",
+      "evoked-ids.json",
+      "admins.json"
+    ],
     "impostazioni_server": {
       "enableConsoleCommandsForAll": true,
       "damageMultFormulaSettings": {
@@ -71,5 +74,13 @@
       }
     },
     "admin_locale": true
+  },
+  "aggiornamento_launcher": {
+    "repo": "Kod113/SkyrimRPServer",
+    "ramo": "main",
+    "cartella": "client_pack/AtronachLauncher",
+    "escludi": [
+      "README.md"
+    ]
   }
 }

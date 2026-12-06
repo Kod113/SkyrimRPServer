@@ -14,11 +14,13 @@ Fa quasi tutto il **launcher Atronach RP**. Tu devi solo seguire quello che ti c
 
 ## 1. Scarica il launcher
 
-1. Scarica **[AtronachRP.zip](https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip)**.
+1. Scarica **[AtronachRP.zip](https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip)** (lo trovi anche come allegato nel canale `#inizia-qui` del Discord).
 2. Tasto destro sul file → **Estrai tutto** → **Estrai**.
 3. Nella cartella che si apre, fai **doppio clic** su **`Avvia Atronach RP.bat`**. Usa un doppio clic normale, **non** "Esegui come amministratore".
 
 Se Windows mostra **"Windows ha protetto il PC"**: clicca **Ulteriori informazioni** e poi **Esegui comunque**. Succede perché il launcher non ha una firma digitale a pagamento.
+
+Il launcher **si installa da solo**: mette l'icona **Atronach RP** sul Desktop e nel menu Start. Da quel momento lo zip e la cartella scaricata non servono più.
 
 ## 2. Premi SISTEMA TUTTO
 
@@ -37,7 +39,9 @@ Quando tutti i punti sono verdi, il pulsante diventa **GIOCA**.
 
 ## 3. Gioca
 
-Da adesso in poi avvia sempre il gioco dal launcher: doppio clic su `Avvia Atronach RP.bat` e poi **GIOCA**.
+Da adesso in poi avvia sempre il gioco dall'icona **Atronach RP** sul Desktop e poi premi **GIOCA**.
+
+Non devi mai riscaricare niente: il launcher e il mondo si aggiornano da soli ogni volta che apri il launcher.
 
 **Non avviare Skyrim dal pulsante "Gioca" di Steam:** partirebbe senza SkyMP.
 

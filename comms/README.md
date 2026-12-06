@@ -1,8 +1,10 @@
-# comms/ — Messaggi del team (WhatsApp + Discord)
+# comms/ — Messaggi del team e dei giocatori (WhatsApp + Discord)
 
-Automatizza due cose:
+Automatizza quattro cose:
 1. **Il messaggio della settimana** (task + prossima riunione), pubblicato quando si decidono le task.
 2. **Il promemoria della riunione**, il giorno prima.
+3. **Lo zip del launcher** per i giocatori, allegato nel canale `#inizia-qui` a ogni versione nuova.
+4. **La guida "Inizia qui"** per i nuovi giocatori (`discord/inizia_qui.md`).
 
 ## File
 
@@ -11,6 +13,8 @@ Automatizza due cose:
 | `messaggio_settimana.md` | Testo esatto del messaggio della settimana (max 2000 caratteri) |
 | `prossima_riunione.json` | Data (`AAAA-MM-GG`), ora (`HH:MM`), luogo e note della prossima riunione |
 | `invia_discord.py` | Script che pubblica su Discord (usato dalle GitHub Actions) |
+| `discord/inizia_qui.md` | Guida per i nuovi giocatori: un messaggio Discord per ogni blocco tra le righe `---8<---` |
+| `versione_launcher.py` | Scrive `versione.json` dello zip del launcher (commit e hash dei file: serve all'aggiornamento automatico) |
 
 ## Come funziona
 
@@ -44,3 +48,22 @@ Automatizza due cose:
 2. Si aggiornano `TASKS.md`, `messaggio_settimana.md` e `prossima_riunione.json`.
 3. Commit + push → Discord riceve il messaggio. Per WhatsApp si usa il link `wa.me`.
 4. Alle 12:00 del giorno prima della riunione arriva il promemoria su Discord.
+
+## Sezione Discord per i giocatori
+
+Obiettivo: chi arriva sul Discord trova tutto lì e installa il gioco senza aiuto, anche se non sa usare il computer.
+
+**Canali** (categoria `🧭 INIZIA QUI`):
+
+| Canale | Chi scrive | Cosa contiene |
+|---|---|---|
+| `#inizia-qui` | solo il webhook (giocatori in sola lettura) | La guida in 4 passi e, in fondo, lo zip del launcher più recente |
+| `#supporto` | tutti | Domande e problemi, con il file di **Report per lo staff** allegato |
+
+**Zip del launcher (automatico).** A ogni modifica del launcher su `main`, la Action `Pacchetto launcher` crea lo zip, lo mette nella release `launcher` e lo manda come allegato in `#inizia-qui`, con la versione e le novità (i messaggi dei commit). Chi ha già il launcher non deve fare niente: si aggiorna da solo.
+
+**Guida "Inizia qui" (a mano, una volta).** GitHub → Actions → `Discord - inizia qui (nuovi giocatori)` → *Run workflow*: pubblica i 5 messaggi della guida e sotto lo zip più recente. Per aggiornarla: si modifica `discord/inizia_qui.md` (e `docs_for_players/INSTALL_GUIDE.md`), si cancellano i vecchi messaggi nel canale e si rilancia.
+
+**Webhook:** uno solo, del canale `#inizia-qui`, salvato su GitHub come secret `DISCORD_WEBHOOK_GIOCATORI` (stessa procedura del setup qui sopra). Finché manca, le Action vanno avanti senza scrivere su Discord.
+
+**Link fisso dello zip:** `https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip`.

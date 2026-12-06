@@ -1,20 +1,17 @@
 # Pacchetto per i giocatori
 
-`AtronachRP.zip` è lo zip da dare a un giocatore che ha solo **Skyrim Special Edition comprato su Steam**.
-Dentro c'è la cartella `Atronach RP` con il launcher e il file `LEGGIMI.txt` (istruzioni per il giocatore).
+Lo zip per i giocatori (`AtronachRP.zip`) **non sta più nel repo**: lo crea da solo la Action `Pacchetto launcher`
+(`.github/workflows/pacchetto_launcher.yml`) a ogni modifica del launcher su `main`, e lo pubblica in due posti:
 
-Cosa fa il giocatore: estrae lo zip, fa doppio clic su `Avvia Atronach RP.bat`, preme **SISTEMA TUTTO** e poi **GIOCA**.
-Il launcher installa SKSE e SkyMP, riporta Skyrim alla 1.6.1170 se serve e prepara **il suo mondo**:
-un server SkyMP sul suo PC (Node.js portatile + server della release `jqntn-2026-10-05`, in `%APPDATA%\AtronachRP\mondo`),
-che si accende quando preme GIOCA. Niente installazioni in Windows e niente amministratore.
+- **GitHub:** https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip (link fisso, sempre l'ultima versione);
+- **Discord:** come allegato nel canale `#inizia-qui` (secret `DISCORD_WEBHOOK_GIOCATORI`, vedi `comms/README.md`).
 
-Il mondo per ora è SkyMP "vuoto" (gamemode vuota della release, NPC spenti): la gamemode del server vero non è inclusa.
+Dentro c'è la cartella `Atronach RP` con il launcher (`client_pack/AtronachLauncher/`, senza il README), `versione.json`
+(serve al launcher per aggiornarsi da solo) e `LEGGIMI.txt` di questa cartella (istruzioni per il giocatore).
 
-## Come si rifà lo zip
+Cosa fa il giocatore: estrae lo zip, fa doppio clic su `Avvia Atronach RP`. Il launcher si installa in
+`%LOCALAPPDATA%\AtronachRP\launcher`, mette l'icona sul Desktop e nel menu Start, poi si aggiorna da solo a ogni apertura.
+Il giocatore preme **SISTEMA TUTTO** e poi **GIOCA**.
 
-Lo zip contiene i file di `client_pack/AtronachLauncher/` (`Avvia Atronach RP.bat`, `launcher.ps1`, `finestra.xaml`,
-`config.json`, `Imposta server.bat`, `imposta_server.ps1`, `risorse/`) più `LEGGIMI.txt` di questa cartella.
-Quando cambia il launcher, va rifatto (oppure si usa quello della release `launcher`, creato dall'Action `pacchetto_launcher.yml`).
-
-Per un pacchetto che si collega a un server online invece che al mondo sul PC: in `config.json` metti l'indirizzo
-in `server_ip` (con un indirizzo diverso da `127.0.0.1` il mondo sul PC non viene usato).
+Per cambiare qualcosa per tutti i giocatori (per esempio l'indirizzo del server in `config.json`) basta che la modifica
+entri in `main`: i launcher la scaricano alla prossima apertura.

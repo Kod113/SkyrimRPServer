@@ -1,0 +1,53 @@
+# Pacchetto del launcher per i giocatori.
+# Quando su main cambia client_pack/AtronachLauncher/ (o il LEGGIMI):
+#   1. crea AtronachRP.zip, con versione.json (commit e file: serve al launcher per aggiornarsi da solo);
+#   2. lo mette nella release "launcher", con un link che resta sempre lo stesso:
+#      https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip
+#   3. lo manda come allegato nel canale Discord dei giocatori (#inizia-qui, secret DISCORD_WEBHOOK_GIOCATORI).
+name: Pacchetto launcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "client_pack/AtronachLauncher/**"
+      - "pacchetto_giocatori/LEGGIMI.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pacchetto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Crea lo zip
+        run: |
+          P="pacchetto/Atronach RP"
+          mkdir -p "$P"
+          cp -r client_pack/AtronachLauncher/. "$P/"
+          rm -f "$P/README.md"
+          cp pacchetto_giocatori/LEGGIMI.txt "$P/"
+          python3 comms/versione_launcher.py > "$P/versione.json"
+          # Fine riga di Windows (CRLF) per i file di testo: i .bat con le righe "Unix" possono comportarsi male
+          find "$P" -maxdepth 1 -type f \( -name '*.bat' -o -name '*.txt' -o -name '*.ps1' -o -name '*.json' -o -name '*.xaml' \) \
+            -exec perl -pi -e 's/\r?\n/\r\n/' {} +
+          cd pacchetto && zip -r ../AtronachRP.zip "Atronach RP"
+      - name: Pubblica nella release "launcher"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view launcher > /dev/null 2>&1; then
+            gh release create launcher --title "Launcher Atronach RP" \
+              --notes "Scarica AtronachRP.zip, estrailo e fai doppio clic su 'Avvia Atronach RP.bat'. Il launcher si installa e si aggiorna da solo."
+          fi
+          gh release upload launcher AtronachRP.zip --clobber
+      - name: Manda lo zip su Discord
+        run: python comms/invia_discord.py launcher AtronachRP.zip
+        env:
+          PRIMA: ${{ github.event.before }}
+          DOPO: ${{ github.sha }}
+          DISCORD_WEBHOOK_GIOCATORI: ${{ secrets.DISCORD_WEBHOOK_GIOCATORI }}

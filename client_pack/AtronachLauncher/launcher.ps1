@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.3.7'
+$Versione = '0.4.0'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -69,6 +69,50 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if ($isAdmin -and -not $Anteprima) {
   [void][System.Windows.MessageBox]::Show("Hai aperto il launcher come amministratore.`n`nChiudi questa finestra e riaprilo con un normale doppio clic (senza 'Esegui come amministratore').", $Cfg.nome, 'OK', 'Warning')
   exit
+}
+
+# ------------------------------------------------------------------ installazione nella cartella fissa
+# La copia per i giocatori (quella dello zip, riconoscibile da versione.json) si installa da sola in
+# %LOCALAPPDATA%\AtronachRP\launcher, mette l'icona sul Desktop e nel menu Start e si riapre da lì.
+# Così il giocatore può aprire lo zip ovunque (anche in Download) e poi dimenticarselo.
+# La copia del repo (senza versione.json) non si installa e non si aggiorna: è quella del team.
+
+$InstallDir = Join-Path $env:LOCALAPPDATA 'AtronachRP\launcher'
+$CopiaGiocatori = Test-Path (Join-Path $Here 'versione.json')
+
+# Icona sul Desktop e nel menu Start che aprono il launcher della cartella $dir
+function Set-Collegamenti($dir) {
+  $nome = ($Cfg.nome -replace '[\\/:*?"<>|]', '').Trim()
+  $sh = New-Object -ComObject WScript.Shell
+  foreach ($cartella in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
+    if (-not $cartella) { continue }
+    $lnk = Join-Path $cartella "$nome.lnk"
+    $s = $sh.CreateShortcut($lnk)
+    $s.TargetPath = (Join-Path $dir 'Avvia Atronach RP.bat')
+    $s.WorkingDirectory = $dir
+    $s.IconLocation = "$(Join-Path $dir 'risorse\icona.ico'),0"
+    $s.WindowStyle = 7
+    $s.Description = "Apre il launcher di $($Cfg.nome)"
+    $s.Save()
+    Write-Log "Icona creata: $lnk"
+  }
+}
+
+if ($CopiaGiocatori -and -not $Anteprima -and ($Here.TrimEnd('\') -ne $InstallDir.TrimEnd('\'))) {
+  try {
+    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+    & robocopy.exe $Here $InstallDir /E /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy ha dato il codice $LASTEXITCODE" }
+    Set-Collegamenti $InstallDir
+    $State | Add-Member -NotePropertyName installatoAvvisato -NotePropertyValue $false -Force
+    Save-State
+    Write-Log "Launcher installato in $InstallDir (da $Here)"
+    Start-Process -FilePath (Join-Path $InstallDir 'Avvia Atronach RP.bat') -WorkingDirectory $InstallDir -WindowStyle Hidden
+    exit
+  } catch {
+    # Se non riesce a installarsi, il launcher funziona lo stesso da dove è stato aperto.
+    Write-Log "Installazione in $InstallDir non riuscita, continuo da $($Here): $($_.Exception.Message)"
+  }
 }
 
 # ------------------------------------------------------------------ finestra: caricamento
@@ -683,19 +727,198 @@ function Test-PortaInUso($port) {
   try { return [bool](Get-NetUDPEndpoint -LocalPort $port -ErrorAction Stop) } catch { return $false }
 }
 
-# ------------------------------------------------------------------ il gamemode del team (config.json -> gamemode)
-# I file del gamemode si scaricano dal repo del team a un commit preciso (config.json -> gamemode.commit):
-# così tutti hanno la stessa versione e per aggiornarla basta cambiare il commit. Restano in %APPDATA%\AtronachRP\gamemode\<commit>.
-function Get-GamemodeFile($nome) {
-  $cache = Join-Path $AppDir "gamemode\$($Cfg.gamemode.commit)"
-  New-Item -ItemType Directory -Force -Path $cache | Out-Null
-  $p = Join-Path $cache $nome
-  if (-not (Test-Path $p)) {
-    $url = ([string]$Cfg.gamemode.url).Replace('{commit}', [string]$Cfg.gamemode.commit) + $nome
-    Get-File $url "$p.download" "$nome ($($Cfg.gamemode.nome))"
-    Move-Item "$p.download" $p -Force
+# ------------------------------------------------------------------ il launcher si aggiorna da solo
+# A ogni apertura la copia dei giocatori chiede a GitHub l'ultimo commit di client_pack/AtronachLauncher
+# sul ramo di config.json (aggiornamento_launcher.ramo, di solito "main"). Se ci sono file cambiati
+# li scarica, li controlla con l'hash di git, li mette al posto dei vecchi e riapre il launcher.
+# Così basta cambiare un file su main (per esempio l'indirizzo del server in config.json)
+# e tutti i giocatori lo ricevono alla prossima apertura, senza riscaricare lo zip.
+# versione.json (accanto a questo file) dice quale commit e quali file ha il giocatore: lo scrive
+# la Action "Pacchetto launcher" nello zip, poi lo aggiorna il launcher stesso.
+
+# Elenco dei file di una cartella del repo a un commit, con le sottocartelle: rel = percorso dentro la cartella.
+function Get-FileGitHub($repo, $cartella, $ref, $rel = '') {
+  $out = @()
+  foreach ($f in (Invoke-GitHub $repo "contents/$($cartella)?ref=$ref")) {
+    $r = if ($rel) { "$rel/$($f.name)" } else { [string]$f.name }
+    if ($f.type -eq 'dir') { $out += Get-FileGitHub $repo "$cartella/$($f.name)" $ref $r }
+    elseif ($f.type -eq 'file') { $out += [pscustomobject]@{ Rel = $r; Sha = [string]$f.sha; Url = [string]$f.download_url } }
   }
-  return $p
+  return $out
+}
+
+# $true = il launcher è stato aggiornato e si sta riaprendo (la finestra va chiusa)
+function Update-Launcher {
+  $a = $Cfg.aggiornamento_launcher
+  if (-not $CopiaGiocatori -or -not $a) { return $false }
+  $vp = Join-Path $Here 'versione.json'
+  $ora = $null
+  try { $ora = Get-Content $vp -Raw -Encoding UTF8 | ConvertFrom-Json } catch { }
+  Set-Status 'Controllo se c''è un launcher nuovo…' 'Aggiornamento'
+  $c = @(Invoke-GitHub $a.repo "commits?sha=$($a.ramo)&path=$($a.cartella)&per_page=1")
+  if (-not $c -or -not $c[0].sha) { throw "Su GitHub non trovo il launcher ($($a.cartella), ramo $($a.ramo))" }
+  $commit = [string]$c[0].sha
+  if ($ora -and $ora.commit -eq $commit) { Write-Log "Launcher già aggiornato ($($commit.Substring(0, 7)))"; return $false }
+
+  $file = @(Get-FileGitHub $a.repo $a.cartella $commit | Where-Object { $_.Rel -notin @($a.escludi) })
+  if (-not ($file | Where-Object { $_.Rel -eq 'launcher.ps1' })) { throw 'Nella cartella del launcher su GitHub non c''è launcher.ps1' }
+  $nuovi = @($file | Where-Object { -not ($ora -and $ora.file -and ($ora.file.($_.Rel) -eq $_.Sha) -and (Test-Path (Join-Path $Here $_.Rel))) })
+  $info = [ordered]@{ commit = $commit; file = [ordered]@{} }
+  foreach ($f in $file) { $info.file[$f.Rel] = $f.Sha }
+  $scriviInfo = { [System.IO.File]::WriteAllText($vp, ($info | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false))) }
+  if (-not $nuovi) { & $scriviInfo; Write-Log "Launcher: commit $($commit.Substring(0, 7)) senza file cambiati"; return $false }
+
+  # Scarico tutto in una cartella a parte: i file vecchi si toccano solo se sono arrivati tutti interi.
+  $tmp = Join-Path $AppDir 'launcher-nuovo'
+  if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+  foreach ($f in $nuovi) {
+    $d = Join-Path $tmp $f.Rel
+    New-Item -ItemType Directory -Force -Path (Split-Path $d) | Out-Null
+    Get-File $f.Url $d "$($f.Rel) (launcher)"
+    if ((Get-GitHash $d) -ne $f.Sha) { throw "Il file $($f.Rel) del launcher non è arrivato intero" }
+    # I .bat con le righe "Unix" possono comportarsi male: li riscrivo con le righe di Windows
+    if ($d -like '*.bat') { [System.IO.File]::WriteAllText($d, (([System.IO.File]::ReadAllText($d)) -replace "`r?`n", "`r`n")) }
+  }
+  Set-Status 'Installo il launcher nuovo…' 'Aggiornamento'
+  foreach ($f in $nuovi) {
+    $d = Join-Path $Here $f.Rel
+    New-Item -ItemType Directory -Force -Path (Split-Path $d) | Out-Null
+    Copy-Item (Join-Path $tmp $f.Rel) $d -Force
+  }
+  & $scriviInfo
+  Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Log "Launcher aggiornato al commit $($commit.Substring(0, 7)): $(($nuovi | ForEach-Object { $_.Rel }) -join ', ')"
+  Set-Status 'Launcher aggiornato: lo riapro…' 'Aggiornamento'
+  Wait-Seconds 1
+  Start-Process -FilePath (Join-Path $Here 'Avvia Atronach RP.bat') -WorkingDirectory $Here -WindowStyle Hidden
+  return $true
+}
+
+# All'apertura: prima il launcher, poi i controlli e la gamemode. Senza internet si va avanti con quello che c'è.
+function Invoke-Apertura {
+  if ($CopiaGiocatori -and $Cfg.aggiornamento_launcher) {
+    $riapro = $false
+    Set-Lavoro $true 'Aggiornamento'
+    try { $riapro = Update-Launcher }
+    catch { Write-Log "Aggiornamento del launcher non riuscito, uso questo: $($_.Exception.Message)" }
+    finally { if (-not $riapro) { Set-Lavoro $false } }
+    if ($riapro) { $script:Chiusura = $true; $Window.Close(); return }
+  }
+  if ($CopiaGiocatori -and $State.PSObject.Properties['installatoAvvisato'] -and -not $State.installatoAvvisato) {
+    $State.installatoAvvisato = $true; Save-State
+    Show-Info ("Atronach RP è installato sul tuo PC.`n`nSul Desktop e nel menu Start c'è l'icona `"$($Cfg.nome)`": da adesso apri il gioco sempre da lì.`n`n" +
+      "Lo zip e la cartella che hai scaricato non servono più: puoi cancellarli.`n`nIl launcher si aggiorna da solo ogni volta che lo apri.") 'Installato'
+  }
+  Update-Checks
+  Invoke-AggiornaGamemode
+}
+
+# ------------------------------------------------------------------ la gamemode del team (config.json -> gamemode)
+# La gamemode (oggi quella di Davide, team/davide/skymp-server) si scarica dal repo del team su GitHub.
+# A ogni avvio il launcher chiede a GitHub qual è l'ultimo commit che ha cambiato quella cartella sul ramo
+# scritto in config.json (gamemode.ramo, di solito "main"). Se è diverso da quello che il giocatore ha già,
+# scarica solo i file cambiati. Così una gamemode nuova arriva ai giocatori appena entra in main,
+# senza rifare lo zip del launcher. Per tenere tutti su una versione precisa basta scrivere un commit in "ramo".
+# I file restano in %APPDATA%\AtronachRP\gamemode\attuale, con versione.json (commit, data e hash di ogni file).
+
+$GamemodeDir = Join-Path $AppDir 'gamemode\attuale'
+$GamemodeInfo = Join-Path $GamemodeDir 'versione.json'
+
+function Get-GamemodeVersione {
+  if (-not (Test-Path $GamemodeInfo)) { return $null }
+  try { return (Get-Content $GamemodeInfo -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return $null }
+}
+
+function Test-GamemodeOk { return [bool]((-not $Cfg.gamemode) -or (Get-GamemodeVersione)) }
+
+# L'hash che git dà a ogni file (SHA-1 di "blob <byte>" + carattere nullo + contenuto). GitHub lo scrive
+# accanto a ogni file: serve a capire quali file sono cambiati e a controllare che il download sia arrivato intero.
+function Get-GitHash($path) {
+  $b = [System.IO.File]::ReadAllBytes($path)
+  $h = [System.Text.Encoding]::ASCII.GetBytes("blob $($b.Length)`0")
+  $sha = [System.Security.Cryptography.SHA1]::Create()
+  [void]$sha.TransformBlock($h, 0, $h.Length, $null, 0)
+  [void]$sha.TransformFinalBlock($b, 0, $b.Length)
+  return (-join ($sha.Hash | ForEach-Object { $_.ToString('x2') }))
+}
+
+# Domanda all'API di GitHub (senza account: fino a 60 domande l'ora per PC, ne usiamo 1 o 2 a ogni avvio).
+function Invoke-GitHub($repo, $percorso) {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $h = @{ 'User-Agent' = 'AtronachRP-Launcher'; 'Accept' = 'application/vnd.github+json' }
+  return Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/$percorso" -Headers $h -TimeoutSec 15 -UseBasicParsing
+}
+
+# Quali file della cartella servono: quelli con le estensioni di gamemode.estensioni, tranne gamemode.escludi.
+function Test-FileGamemode($nome) {
+  if ($nome -in @($Cfg.gamemode.escludi)) { return $false }
+  return ([System.IO.Path]::GetExtension($nome) -in @($Cfg.gamemode.estensioni))
+}
+
+# Controlla su GitHub se c'è una gamemode nuova e, se c'è, la scarica. $true = ha scaricato una versione nuova.
+# La versione nuova prende il posto della vecchia solo quando tutti i file sono arrivati e controllati.
+function Update-Gamemode {
+  if (-not $Cfg.gamemode) { return $false }
+  $g = $Cfg.gamemode
+  $ora = Get-GamemodeVersione
+  Set-Status "Controllo se c'è una gamemode nuova…" 'Gamemode'
+  $c = @(Invoke-GitHub $g.repo "commits?sha=$($g.ramo)&path=$($g.cartella)&per_page=1")
+  if (-not $c -or -not $c[0].sha) { throw "Su GitHub non trovo la gamemode ($($g.cartella), ramo $($g.ramo))" }
+  $commit = [string]$c[0].sha
+  if ($ora -and $ora.commit -eq $commit) { Write-Log "Gamemode già aggiornata ($($commit.Substring(0, 7)))"; return $false }
+  $quando = ''
+  try { $quando = ([datetime]$c[0].commit.committer.date).ToString('dd/MM/yyyy') } catch { }
+
+  $elenco = Invoke-GitHub $g.repo "contents/$($g.cartella)?ref=$commit"
+  $file = @(foreach ($f in $elenco) { if ($f.type -eq 'file' -and (Test-FileGamemode $f.name)) { $f } })
+  if (-not ($file | Where-Object { $_.name -eq 'gamemode.js' })) { throw 'Nella cartella della gamemode su GitHub non c''è gamemode.js' }
+
+  $nuova = Join-Path $AppDir 'gamemode\nuova'
+  if (Test-Path $nuova) { Remove-Item $nuova -Recurse -Force }
+  New-Item -ItemType Directory -Force -Path $nuova | Out-Null
+  $hash = [ordered]@{}
+  $scaricati = 0
+  foreach ($f in $file) {
+    $dest = Join-Path $nuova $f.name
+    $prima = Join-Path $GamemodeDir $f.name
+    # Il file è uguale a quello che il giocatore ha già: lo copio invece di riscaricarlo
+    if ($ora -and $ora.file -and ($ora.file.($f.name) -eq $f.sha) -and (Test-Path $prima)) { Copy-Item $prima $dest }
+    else { Get-File $f.download_url $dest "$($f.name) (gamemode)"; $scaricati++ }
+    if ((Get-GitHash $dest) -ne $f.sha) { throw "Il file $($f.name) della gamemode non è arrivato intero. Controlla la connessione e riprova." }
+    $hash[$f.name] = [string]$f.sha
+  }
+  $info = [ordered]@{ commit = $commit; data = $quando; ramo = [string]$g.ramo; file = $hash }
+  [System.IO.File]::WriteAllText((Join-Path $nuova 'versione.json'), ($info | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+
+  # Scambio: la nuova diventa quella attuale. Le cartelle vecchie (anche gamemode\<commit> della v0.3.7) si tolgono.
+  $vecchia = Join-Path $AppDir 'gamemode\vecchia'
+  if (Test-Path $vecchia) { Remove-Item $vecchia -Recurse -Force }
+  if (Test-Path $GamemodeDir) { Move-Item $GamemodeDir $vecchia }
+  Move-Item $nuova $GamemodeDir
+  Get-ChildItem (Join-Path $AppDir 'gamemode') -Directory | Where-Object { $_.Name -ne 'attuale' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Log "Gamemode $($g.nome) aggiornata: commit $($commit.Substring(0, 7)) del $quando ($scaricati file scaricati su $($file.Count))"
+  return $true
+}
+
+# All'avvio del launcher: scarica la gamemode se manca e controlla se ne è uscita una nuova.
+# Senza internet (o se GitHub non risponde) si gioca con quella che c'è già. Se non ce n'è nessuna,
+# il passo "Collegato…" resta da fare e SISTEMA TUTTO riprova a scaricarla. Alla fine ricontrolla tutti i passi.
+# Lo usano l'apertura del launcher e il pulsante Ricontrolla.
+function Invoke-AggiornaGamemode {
+  $nuova = $false
+  if ($Cfg.gamemode) {
+    Set-Lavoro $true 'Gamemode'
+    try { $nuova = Update-Gamemode }
+    catch { Write-Log "Controllo della gamemode non riuscito, tengo quella che c'è: $($_.Exception.Message)" }
+    finally { Set-Lavoro $false }
+  }
+  if ($script:Chiusura) { return }
+  Update-Checks
+  if ($nuova -and $script:TuttoPronto) {
+    $v = Get-GamemodeVersione
+    $UI.StatoTitolo.Text = 'Gamemode aggiornata'
+    $UI.StatoTesto.Text = "Hai la gamemode nuova$(if ($v.data) { " (del $($v.data))" }). Premi GIOCA per entrare."
+  }
 }
 
 # Copia solo se il file è diverso (true = copiato)
@@ -705,27 +928,34 @@ function Copy-SeDiverso($from, $to) {
   return $true
 }
 
-# Il client SkyMP del gamemode (con le aggiunte del team: loot, mappa, evoca, forti…) al posto di quello base.
+# Il client SkyMP della gamemode (con le aggiunte del team: loot, mappa, evoca, forti…) al posto di quello base.
 # Quello base resta in %APPDATA%\AtronachRP\skymp5-client.originale.js.
 function Install-GamemodeClient {
   if (-not $Cfg.gamemode -or -not $Cfg.gamemode.client_js) { return }
-  $src = Get-GamemodeFile $Cfg.gamemode.client_js
+  $v = Get-GamemodeVersione
+  $src = Join-Path $GamemodeDir $Cfg.gamemode.client_js
+  if (-not $v -or -not (Test-Path $src)) { Write-Log 'Client della gamemode non ancora scaricato'; return }
   $dest = Join-Path $script:Skyrim 'Data\Platform\Plugins\skymp5-client.js'
   $bk = Join-Path $AppDir 'skymp5-client.originale.js'
   if ((Test-Path $dest) -and -not (Test-Path $bk)) { Copy-Item $dest $bk }
-  if (Copy-SeDiverso $src $dest) { Write-Log "Client del gamemode installato (commit $(([string]$Cfg.gamemode.commit).Substring(0, 7)))" }
+  if (Copy-SeDiverso $src $dest) { Write-Log "Client della gamemode installato (commit $(([string]$v.commit).Substring(0, 7)))" }
 }
 
-# Il gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file "iniziali" (stato del mondo)
-# si copiano solo se mancano, per non cancellare i progressi. Nel tuo mondo sei admin tu (admins.json).
+# La gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file dello "stato del mondo"
+# (gamemode.stato_del_mondo) si copiano solo se mancano, per non cancellare i progressi. Nel tuo mondo sei admin tu (admins.json).
 function Install-GamemodeServer {
   if (-not $Cfg.gamemode) { return }
+  $v = Get-GamemodeVersione
+  if (-not $v) { Write-Log 'Gamemode non ancora scaricata: il mondo parte senza'; return }
   $dir = Get-ServerDir
   $n = 0
-  foreach ($f in @($Cfg.gamemode.file_server)) { if (Copy-SeDiverso (Get-GamemodeFile $f) (Join-Path $dir $f)) { $n++ } }
-  foreach ($f in @($Cfg.gamemode.file_server_iniziali)) {
+  foreach ($p in $v.file.PSObject.Properties) {
+    $f = $p.Name
+    if ($f -eq $Cfg.gamemode.client_js) { continue }   # il client va nella cartella di Skyrim, non nel server
+    $src = Join-Path $GamemodeDir $f
     $d = Join-Path $dir $f
-    if (-not (Test-Path $d)) { Copy-Item (Get-GamemodeFile $f) $d; $n++ }
+    if ($f -in @($Cfg.gamemode.stato_del_mondo)) { if (-not (Test-Path $d)) { Copy-Item $src $d; $n++ } }
+    elseif (Copy-SeDiverso $src $d) { $n++ }
   }
   if ($n) { Write-Log "Gamemode $($Cfg.gamemode.nome): $n file aggiornati nel tuo mondo" }
   if ($Cfg.gamemode.admin_locale -and $State.profileId) {
@@ -742,7 +972,7 @@ function Install-GamemodeServer {
 
 function Start-Mondo {
   $port = [int]$Cfg.server_port
-  # Il gamemode si aggiorna anche col server già acceso: SkyMP ricarica gamemode.js da solo.
+  # La gamemode si aggiorna anche col server già acceso: SkyMP ricarica gamemode.js da solo.
   if (Test-MondoOk) { try { Install-GamemodeServer } catch { Write-Log "Gamemode nel mondo non aggiornato: $($_.Exception.Message)" } }
   if (Test-PortaInUso $port) { Write-Log "Porta $port già in uso: uso il server già acceso"; return $true }
   if (-not (Test-MondoOk)) { Show-Info 'Il tuo mondo non è ancora pronto: premi SISTEMA TUTTO.' 'Manca il tuo mondo'; return $false }
@@ -875,16 +1105,21 @@ $Checks = @(
       $okId = (-not $Cfg.usa_profile_id) -or ($State.profileId -and $s.gameData -and ([int]$s.gameData.profileId -eq [int]$State.profileId) -and -not $s.master)
       $mondo = Test-MondoLocale
       $okMondo = (-not $mondo) -or (Test-MondoOk)
+      $okGm = Test-GamemodeOk
       $chi = if ($State.profileId) { " - giocatore n. $($State.profileId)" } else { '' }
-      if ($okIp -and $okId -and $okMondo) {
-        if ($mondo) { New-Result $true "Server sul tuo PC, si accende con GIOCA$chi" } else { New-Result $true "$($Cfg.server_ip):$($Cfg.server_port)$chi" }
+      $gv = Get-GamemodeVersione
+      $gm = if ($gv -and $gv.data) { " - gamemode del $($gv.data)" } else { '' }
+      if ($okIp -and $okId -and $okMondo -and $okGm) {
+        if ($mondo) { New-Result $true "Server sul tuo PC, si accende con GIOCA$gm$chi" } else { New-Result $true "$($Cfg.server_ip):$($Cfg.server_port)$gm$chi" }
       }
       elseif (-not $okMondo) { New-Result $false 'Manca il tuo mondo (un server SkyMP sul tuo PC): lo preparo io.' }
+      elseif (-not $okGm) { New-Result $false "Manca la gamemode $($Cfg.gamemode.nome): la scarico io." }
       else { New-Result $false 'Il gioco non è ancora impostato sul nostro server.' }
     }
     Button = 'Imposta'
     Fix = {
       if ((Test-MondoLocale) -and -not (Test-MondoOk)) { Install-Mondo }
+      if (-not (Test-GamemodeOk)) { [void](Update-Gamemode) }
       Set-ClientServer
     }
   }
@@ -1028,18 +1263,8 @@ function New-Report {
 
 # Mette sul Desktop un'icona che apre il launcher (punta a "Avvia Atronach RP.bat" in questa cartella).
 function New-IconaDesktop {
-  $nome = ($Cfg.nome -replace '[\\/:*?"<>|]', '').Trim()
-  $lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) "$nome.lnk"
-  $sh = New-Object -ComObject WScript.Shell
-  $s = $sh.CreateShortcut($lnk)
-  $s.TargetPath = (Join-Path $Here 'Avvia Atronach RP.bat')
-  $s.WorkingDirectory = $Here
-  $s.IconLocation = "$(Join-Path $Risorse 'icona.ico'),0"
-  $s.WindowStyle = 7
-  $s.Description = "Apre il launcher di $($Cfg.nome)"
-  $s.Save()
-  Write-Log "Icona creata: $lnk"
-  Show-Info "Sul Desktop ora c'è l'icona `"$nome`": da adesso puoi aprire il launcher da lì.`n`nSe sposti questa cartella, l'icona va rifatta." 'Icona creata'
+  Set-Collegamenti $Here
+  Show-Info "Sul Desktop e nel menu Start ora c'è l'icona `"$($Cfg.nome)`": da adesso puoi aprire il launcher da lì." 'Icona creata'
 }
 
 # ------------------------------------------------------------------ finestra: aggiornamento
@@ -1274,7 +1499,7 @@ $UI.BtnRiduci.Add_Click({ $Window.WindowState = 'Minimized' })
 $UI.BtnChiudi.Add_Click({ $Window.Close() })
 $UI.VeloSi.Add_Click({ Close-Dialogo $true })
 $UI.VeloNo.Add_Click({ Close-Dialogo $false })
-$UI.BtnRicontrolla.Add_Click({ Invoke-Azione { Update-Checks } $null })
+$UI.BtnRicontrolla.Add_Click({ Invoke-Azione { Invoke-AggiornaGamemode } $null })
 $UI.BtnGioca.Add_Click({
   if ($script:TuttoPronto) { Invoke-Azione { Start-Game } "Il gioco non è partito. Premi 'Report per lo staff' e mandalo sul Discord." }
   else { Invoke-Azione { Repair-All } "Qualcosa non ha funzionato. Premi 'Report per lo staff' e mandalo sul Discord." }
@@ -1340,6 +1565,6 @@ if ($Anteprima) {
 
 # ------------------------------------------------------------------ avvio
 
-$Window.Add_ContentRendered({ Invoke-Azione { Update-Checks } $null })
+$Window.Add_ContentRendered({ Invoke-Azione { Invoke-Apertura } $null })
 Write-Log "Launcher $Versione aperto"
 [void]$Window.ShowDialog()
