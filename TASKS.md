@@ -8,6 +8,12 @@
 
 ---
 
+## Dalla riunione di sabato 5 dicembre 2026
+
+Riassunto e trascrizione: `riunioni/2026-12-05/`. Priorità: **testare quello che c'è** prima di aggiungere cose; obiettivo di massima one shot da marzo. In riunione non sono state assegnate task nuove: lo stato di T-009, T-010, T-011 e T-013 è aggiornato qui sotto. Proposte da trasformare in task nel riassunto (sezioni "Idee emerse" e "Questioni aperte"). Prossima riunione: data da fissare.
+
+---
+
 ## Dalla riunione di sabato 21 novembre 2026
 
 Riassunto e trascrizione: `riunioni/2026-11-21/`. Priorità: **rendere tutti operativi** (materiale per lavorare e provare in gioco). Prossima riunione entro due settimane.
@@ -15,11 +21,11 @@ Riassunto e trascrizione: `riunioni/2026-11-21/`. Priorità: **rendere tutti ope
 | # | Chi | Task | Priorità | Consegna | Stato |
 |---|---|---|---|---|---|
 | T-008 | David | **Zone degli ingredienti:** dove nasce ogni ingrediente, con una lore (es. funghi in caverne buie e umide vicino all'acqua). Lontano da forti degli orchi, accampamenti dei giganti e miniere (in sospeso per l'economia di Davide). Rare e leggendarie: luoghi da scoprire giocando. | 🔴 Alta | Proposta in `team/david/`, poi sul Discord | 🔄 Fatta (27/11): `team/david/spawn_ingredienti.md`, 234 punti in `db/ingredient_spawns.json`, mappe in `team/david/mappe-ingredienti/`, modulo per il server in `team/david/ingredienti-spawn/`. Da installare e provare sul server di Davide |
-| T-009 | David | **Launcher più automatico.** | 🟡 Media | Launcher aggiornato su un branch `david/…` | 🔄 v0.2 su `david/launcher-automatico` (27/11): downgrade, SkyMP e SKSE automatici, zip per i giocatori. Da provare su Windows |
-| T-010 | David + Giacomo | **Giacomo operativo:** SkyMP installato e nostra gamemode avviata sul PC di Giacomo, così può giocare e fare da tester (anche in chiamata con condivisione schermo). | 🔴 Alta | Giacomo entra nel suo server; i test vanno in un diario in `team/giacomo/` | ⏳ Aperta |
-| T-011 | Davide | **Dungeon:** lore, spawn di creature e ricompense per ogni dungeon, più la modalità conquista del luogo da parte di un party. | 🔴 Alta | Documentazione in `team/davide/` | ⏳ Aperta |
+| T-009 | David | **Launcher più automatico.** | 🟡 Media | Launcher aggiornato su un branch `david/…` | 🔄 v0.2 su `david/launcher-automatico` (27/11): downgrade, SkyMP e SKSE automatici, zip per i giocatori. Da provare su Windows. Provato il 5/12 sui PC di Alessio e Giacomo: entrambi entrano in gioco; da sistemare gamemode non inclusa, gioco impostato in italiano, SKSE e plugin DLL (dettagli in `riunioni/2026-12-05/riassunto.md`) |
+| T-010 | David + Giacomo | **Giacomo operativo:** SkyMP installato e nostra gamemode avviata sul PC di Giacomo, così può giocare e fare da tester (anche in chiamata con condivisione schermo). | 🔴 Alta | Giacomo entra nel suo server; i test vanno in un diario in `team/giacomo/` | 🔄 Quasi fatta (5/12): Giacomo è entrato in gioco con la nostra gamemode, installata a mano. Manca il diario dei test |
+| T-011 | Davide | **Dungeon:** lore, spawn di creature e ricompense per ogni dungeon, più la modalità conquista del luogo da parte di un party. | 🔴 Alta | Documentazione in `team/davide/` | 🔄 In corso (5/12): 9 dungeon su 17 mappati e funzionanti, conquista con chiavi sistemata |
 | T-012 | Giacomo | **Crafting di oggetti non da guerra:** dall'elenco degli oggetti del gioco, scegliere quelli utili da craftare, per categoria (gioielleria, grimaldelli, cibo e bevande della locanda…). Solo oggetti utili. David gli passa l'elenco di partenza. | 🟡 Media | Lista sul Discord per i pareri, poi in `team/giacomo/` | ⏳ Aperta |
-| T-013 | Alessio | **Partire con Claude e GitHub:** GitHub Desktop, repo scaricato e progetto aperto con Claude (con David o Davide). Poi le idee su locanda e job. | 🔴 Alta | Cartella `team/alessio/` aggiornata da lui | ⏳ Aperta |
+| T-013 | Alessio | **Partire con Claude e GitHub:** GitHub Desktop, repo scaricato e progetto aperto con Claude (con David o Davide). Poi le idee su locanda e job. | 🔴 Alta | Cartella `team/alessio/` aggiornata da lui | 🔄 In parte (5/12): Claude collegato a GitHub, invito da collaboratore inviato, gioco avviato con la gamemode. Manca `team/alessio/` aggiornata da lui |
 
 ---
 
