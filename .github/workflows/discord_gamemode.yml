@@ -1,0 +1,30 @@
+# Avvisa i giocatori su Discord quando su main cambia la gamemode (team/davide/skymp-server):
+# scrive cosa cambia (i messaggi dei commit) e ricorda che il launcher la scarica da solo.
+# Canale: secret DISCORD_WEBHOOK_GAMEMODE; se non c'è, quello del team (DISCORD_WEBHOOK_URL).
+name: Discord - gamemode aggiornata
+
+on:
+  push:
+    branches: [main]
+    paths: ["team/davide/skymp-server/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  avvisa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python comms/invia_discord.py gamemode
+        env:
+          PRIMA: ${{ github.event.before }}
+          DOPO: ${{ github.sha }}
+          DISCORD_WEBHOOK_GAMEMODE: ${{ secrets.DISCORD_WEBHOOK_GAMEMODE }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

@@ -1,8 +1,10 @@
-# comms/ — Messaggi del team (WhatsApp + Discord)
+# comms/ — Messaggi del team e dei giocatori (WhatsApp + Discord)
 
-Automatizza due cose:
+Automatizza quattro cose:
 1. **Il messaggio della settimana** (task + prossima riunione), pubblicato quando si decidono le task.
 2. **Il promemoria della riunione**, il giorno prima.
+3. **L'avviso "gamemode aggiornata"** per i giocatori, quando cambia la gamemode su `main`.
+4. **La guida "Inizia qui"** per i nuovi giocatori (`discord/inizia_qui.md`).
 
 ## File
 
@@ -11,6 +13,7 @@ Automatizza due cose:
 | `messaggio_settimana.md` | Testo esatto del messaggio della settimana (max 2000 caratteri) |
 | `prossima_riunione.json` | Data (`AAAA-MM-GG`), ora (`HH:MM`), luogo e note della prossima riunione |
 | `invia_discord.py` | Script che pubblica su Discord (usato dalle GitHub Actions) |
+| `discord/inizia_qui.md` | Guida per i nuovi giocatori: un messaggio Discord per ogni blocco tra le righe `---8<---` |
 
 ## Come funziona
 
@@ -44,3 +47,23 @@ Automatizza due cose:
 2. Si aggiornano `TASKS.md`, `messaggio_settimana.md` e `prossima_riunione.json`.
 3. Commit + push → Discord riceve il messaggio. Per WhatsApp si usa il link `wa.me`.
 4. Alle 12:00 del giorno prima della riunione arriva il promemoria su Discord.
+
+## Sezione Discord per i giocatori
+
+Obiettivo: chi arriva sul Discord trova tutto lì e installa il gioco senza aiuto, anche se non sa usare il computer.
+
+**Canali proposti** (categoria `🧭 INIZIA QUI`):
+
+| Canale | Chi scrive | Cosa contiene |
+|---|---|---|
+| `#inizia-qui` | solo il webhook (giocatori in sola lettura) | La guida in 4 passi, con il link fisso allo zip del launcher |
+| `#aggiornamenti` | solo il webhook | Gli avvisi automatici "gamemode aggiornata" (cosa cambia) |
+| `#supporto` | tutti | Domande e problemi, con il file di **Report per lo staff** allegato |
+
+**Avviso "gamemode aggiornata" (automatico).** Quando su `main` cambia `team/davide/skymp-server/`, la Action `Discord - gamemode aggiornata` pubblica l'elenco delle modifiche (i messaggi dei commit) e ricorda che il launcher la scarica da solo. Usa il secret `DISCORD_WEBHOOK_GAMEMODE` (canale `#aggiornamenti`); finché non c'è, scrive nel canale del team (`DISCORD_WEBHOOK_URL`). I messaggi dei commit di Davide diventano il "cosa cambia": conviene scriverli in modo che li capisca un giocatore.
+
+**Guida "Inizia qui" (a mano).** GitHub → Actions → `Discord - inizia qui (nuovi giocatori)` → *Run workflow*. Usa il secret `DISCORD_WEBHOOK_INIZIA_QUI`. Per aggiornarla: si modifica `discord/inizia_qui.md` (e `docs_for_players/INSTALL_GUIDE.md`), si cancellano i vecchi messaggi nel canale e si rilancia.
+
+**Link dello zip:** `https://github.com/Kod113/SkyrimRPServer/releases/download/launcher/AtronachRP.zip`, rifatto dalla Action `Pacchetto launcher` a ogni modifica del launcher su `main`.
+
+**Setup (una volta sola, lo fa chi gestisce il Discord):** per `#inizia-qui` e `#aggiornamenti` crea un webhook (Impostazioni del canale → Integrazioni → Webhook → *Nuovo webhook* → *Copia URL webhook*) e salvalo su GitHub come secret `DISCORD_WEBHOOK_INIZIA_QUI` e `DISCORD_WEBHOOK_GAMEMODE`, come nel setup qui sopra.

@@ -19,6 +19,7 @@
 
 ## 2026-12-06
 
+- `[setup]` Discord per i giocatori: la Action `Discord - gamemode aggiornata` avvisa quando su `main` cambia la gamemode di Davide (elenco delle modifiche + "il launcher la scarica da solo"); la Action manuale `Discord - inizia qui` pubblica la guida per i nuovi giocatori (`comms/discord/inizia_qui.md`, 5 messaggi). Nuovi secret facoltativi `DISCORD_WEBHOOK_GAMEMODE` e `DISCORD_WEBHOOK_INIZIA_QUI`; canali proposti in `comms/README.md`. La Action `Pacchetto launcher` era nella radice del repo e non partiva mai (la release `launcher` non esisteva): spostata in `.github/workflows/`, ora mette nello zip anche `LEGGIMI.txt` e le fini riga di Windows. — david
 - `[setup]` Launcher Atronach RP v0.3.8: **la gamemode si scarica e si aggiorna da sola.** A ogni apertura (e con Ricontrolla) il launcher chiede all'API di GitHub l'ultimo commit della cartella della gamemode (`team/davide/skymp-server`) su `main` e, se è nuovo, scarica solo i file cambiati, li controlla con l'hash di git e poi sostituisce la versione vecchia in `%APPDATA%\AtronachRP\gamemode\attuale`. Al posto del commit fisso e dell'elenco dei file della v0.3.7 di Alessio, in `config.json` ci sono `repo`, `ramo`, `cartella`, `estensioni`, `escludi` e `stato_del_mondo`. Se la gamemode manca, il passo "Collegato al tuo mondo" resta rosso e SISTEMA TUTTO la scarica; senza internet si gioca con quella che c'è. Zip in `pacchetto_giocatori/` rifatto. Da provare su Windows. — david
 
 ## 2026-12-05
