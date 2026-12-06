@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.3.3'
+$Versione = '0.3.7'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -356,6 +356,30 @@ function Wait-Depot($depot, $dir, $log, $from, $step, $steps) {
   return [pscustomobject]@{ Ok = $false; Path = $dir; Error = $(if ($script:Chiusura) { 'launcher chiuso' } else { 'tempo scaduto (4 ore)' }) }
 }
 
+# Lingua del gioco scelta in Steam (UserConfig "language" in appmanifest_489830.acf), es. "italian". $null se non si legge.
+# I depot del downgrade sono quelli inglesi: con un'altra lingua restano file di due versioni mescolati
+# (voci e testi della lingua più nuovi, il resto alla 1.6.1170) e il gioco si chiude appena carica i file.
+function Get-SteamLanguage {
+  $acf = Get-AcfPath $script:Skyrim
+  if (-not (Test-Path $acf)) { return $null }
+  $m = [regex]::Match((Get-Content $acf -Raw), '"language"\s+"([^"]*)"')
+  if ($m.Success -and $m.Groups[1].Value) { return $m.Groups[1].Value.ToLower() }
+  return $null
+}
+
+# Dopo il downgrade il gioco è in inglese: Skyrim.ini deve cercare testi e voci inglesi.
+function Set-SkyrimIniInglese {
+  $ini = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\Skyrim.ini'
+  if (-not (Test-Path $ini)) { return }
+  $t = Get-Content $ini -Raw
+  $n = $t -replace '(?m)^sLanguage=.*$', 'sLanguage=ENGLISH' -replace 'Skyrim - Voices_\w+0\.bsa', 'Skyrim - Voices_en0.bsa'
+  if ($n -ne $t) {
+    Copy-Item $ini (Join-Path $AppDir 'Skyrim.ini.prima-del-launcher') -Force
+    [System.IO.File]::WriteAllText($ini, $n)
+    Write-Log 'Skyrim.ini: lingua inglese (testi e voci)'
+  }
+}
+
 function Invoke-Downgrade {
   if (-not (Test-SkyrimClosed)) { return }
   $steam = Get-SteamPath
@@ -365,6 +389,16 @@ function Invoke-Downgrade {
 
   # prima di tutto Steam non deve rifare l'aggiornamento
   if (-not (Test-AutoUpdateOff)) { if (-not (Set-AutoUpdateOff)) { return } }
+
+  $lingua = Get-SteamLanguage
+  if ($lingua -and $lingua -ne 'english') {
+    Write-Log "Lingua di Skyrim in Steam: $lingua (serve english per il downgrade)"
+    Show-Info ("Skyrim è in lingua '$lingua' su Steam, ma il downgrade alla $($Cfg.versione_skyrim) ha solo i file inglesi: " +
+      "mescolati con quelli della tua lingua, il gioco si chiude appena parte.`n`n" +
+      "Su Steam: tasto destro su Skyrim Special Edition > Proprietà > Lingua > English. Aspetta che Steam finisca di scaricare, " +
+      "poi premi di nuovo SISTEMA TUTTO.") 'Prima serve la lingua inglese'
+    return
+  }
 
   $free = Get-FreeGB $steam
   if ($free -ne $null -and $free -lt $Cfg.downgrade.spazio_libero_gb) {
@@ -415,6 +449,7 @@ function Invoke-Downgrade {
   $v = Get-SkyrimVersion
   if ($v -like "$($Cfg.versione_skyrim)*") {
     Write-Log "Downgrade riuscito: $v"
+    try { Set-SkyrimIniInglese } catch { Write-Log "Set-SkyrimIniInglese: $($_.Exception.Message)" }
     Set-Status 'Libero lo spazio dei file scaricati…' 'Downgrade di Skyrim'
     Remove-Item $content -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($d in $depots) { $State.PSObject.Properties.Remove("depot_$($d.depot)") }
@@ -428,7 +463,20 @@ function Invoke-Downgrade {
 
 # ------------------------------------------------------------------ installazione di SKSE e del client SkyMP
 
-function Test-SkseOk { return ((Test-Path (Join-Path $script:Skyrim 'skse64_loader.exe')) -and (Test-Path (Join-Path $script:Skyrim $Cfg.skse.dll))) }
+# Versione del loader di SKSE (es. "2.2.6"), letta dalle proprietà del file (FileVersion 0,2,2,6). $null se manca.
+function Get-SkseLoaderVersion {
+  $l = Join-Path $script:Skyrim 'skse64_loader.exe'
+  if (-not (Test-Path $l)) { return $null }
+  try { $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($l); return "$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)" } catch { return $null }
+}
+
+# SKSE è a posto se c'è la DLL per la nostra versione di Skyrim E il loader è della stessa versione di SKSE.
+# Non basta la DLL: un SKSE vecchio messo da Vortex o a mano può lasciare il loader 2.2.5 accanto alla DLL
+# della 1.6.1170, e il gioco si ferma con "You are using a newer version of Skyrim than this version of SKSE64 supports".
+function Test-SkseOk {
+  if (-not (Test-Path (Join-Path $script:Skyrim $Cfg.skse.dll))) { return $false }
+  return ((Get-SkseLoaderVersion) -eq [string]$Cfg.skse.versione)
+}
 
 function Test-ClientOk {
   if (-not (Test-Path (Get-SettingsPath))) { return $false }
@@ -445,7 +493,15 @@ function Install-SkseFrom($archive, $tmp) {
   $loader = Get-ChildItem $x -Recurse -Filter 'skse64_loader.exe' | Select-Object -First 1
   if (-not $loader) { throw 'Nel pacchetto di SKSE non trovo skse64_loader.exe' }
   $root = $loader.DirectoryName
-  Get-ChildItem $root -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object { Copy-Item $_.FullName $script:Skyrim -Force }
+  # Prima di copiare tolgo il file vecchio: se è un collegamento di Vortex (hard link), copiarci sopra
+  # cambierebbe anche la copia di Vortex. Il vecchio loader resta da parte come .vecchio.
+  Get-ChildItem $root -File | Where-Object { $_.Extension -in '.exe', '.dll' } | ForEach-Object {
+    $dest = Join-Path $script:Skyrim $_.Name
+    if (Test-Path $dest) {
+      if ($_.Name -eq 'skse64_loader.exe') { Move-Item $dest "$dest.vecchio" -Force } else { Remove-Item $dest -Force }
+    }
+    Copy-Item $_.FullName $dest -Force
+  }
   if (Test-Path (Join-Path $root 'Data')) { Copy-Tree (Join-Path $root 'Data') (Join-Path $script:Skyrim 'Data') }
   if (-not (Test-SkseOk)) { throw "Dopo l'installazione manca ancora $($Cfg.skse.dll): il file di SKSE non è la versione $($Cfg.skse.versione)" }
   Write-Log "SKSE $($Cfg.skse.versione) installato da $(Split-Path $archive -Leaf)"
@@ -582,6 +638,10 @@ function Write-MondoSettings {
     npcEnabled  = $false
     npcSettings = @{}
   }
+  # Impostazioni in più chieste dal gamemode del team (config.json -> gamemode.impostazioni_server)
+  if ($Cfg.gamemode -and $Cfg.gamemode.impostazioni_server) {
+    foreach ($p in $Cfg.gamemode.impostazioni_server.PSObject.Properties) { $s[$p.Name] = $p.Value }
+  }
   # Senza BOM: Node non legge il JSON con il BOM
   [System.IO.File]::WriteAllText((Join-Path (Get-ServerDir) 'server-settings.json'), ($s | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
 }
@@ -623,8 +683,67 @@ function Test-PortaInUso($port) {
   try { return [bool](Get-NetUDPEndpoint -LocalPort $port -ErrorAction Stop) } catch { return $false }
 }
 
+# ------------------------------------------------------------------ il gamemode del team (config.json -> gamemode)
+# I file del gamemode si scaricano dal repo del team a un commit preciso (config.json -> gamemode.commit):
+# così tutti hanno la stessa versione e per aggiornarla basta cambiare il commit. Restano in %APPDATA%\AtronachRP\gamemode\<commit>.
+function Get-GamemodeFile($nome) {
+  $cache = Join-Path $AppDir "gamemode\$($Cfg.gamemode.commit)"
+  New-Item -ItemType Directory -Force -Path $cache | Out-Null
+  $p = Join-Path $cache $nome
+  if (-not (Test-Path $p)) {
+    $url = ([string]$Cfg.gamemode.url).Replace('{commit}', [string]$Cfg.gamemode.commit) + $nome
+    Get-File $url "$p.download" "$nome ($($Cfg.gamemode.nome))"
+    Move-Item "$p.download" $p -Force
+  }
+  return $p
+}
+
+# Copia solo se il file è diverso (true = copiato)
+function Copy-SeDiverso($from, $to) {
+  if ((Test-Path $to) -and ((Get-FileHash $to).Hash -eq (Get-FileHash $from).Hash)) { return $false }
+  Copy-Item $from $to -Force
+  return $true
+}
+
+# Il client SkyMP del gamemode (con le aggiunte del team: loot, mappa, evoca, forti…) al posto di quello base.
+# Quello base resta in %APPDATA%\AtronachRP\skymp5-client.originale.js.
+function Install-GamemodeClient {
+  if (-not $Cfg.gamemode -or -not $Cfg.gamemode.client_js) { return }
+  $src = Get-GamemodeFile $Cfg.gamemode.client_js
+  $dest = Join-Path $script:Skyrim 'Data\Platform\Plugins\skymp5-client.js'
+  $bk = Join-Path $AppDir 'skymp5-client.originale.js'
+  if ((Test-Path $dest) -and -not (Test-Path $bk)) { Copy-Item $dest $bk }
+  if (Copy-SeDiverso $src $dest) { Write-Log "Client del gamemode installato (commit $(([string]$Cfg.gamemode.commit).Substring(0, 7)))" }
+}
+
+# Il gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file "iniziali" (stato del mondo)
+# si copiano solo se mancano, per non cancellare i progressi. Nel tuo mondo sei admin tu (admins.json).
+function Install-GamemodeServer {
+  if (-not $Cfg.gamemode) { return }
+  $dir = Get-ServerDir
+  $n = 0
+  foreach ($f in @($Cfg.gamemode.file_server)) { if (Copy-SeDiverso (Get-GamemodeFile $f) (Join-Path $dir $f)) { $n++ } }
+  foreach ($f in @($Cfg.gamemode.file_server_iniziali)) {
+    $d = Join-Path $dir $f
+    if (-not (Test-Path $d)) { Copy-Item (Get-GamemodeFile $f) $d; $n++ }
+  }
+  if ($n) { Write-Log "Gamemode $($Cfg.gamemode.nome): $n file aggiornati nel tuo mondo" }
+  if ($Cfg.gamemode.admin_locale -and $State.profileId) {
+    $ap = Join-Path $dir 'admins.json'
+    $ids = @()
+    if (Test-Path $ap) { try { $ids = @(Get-Content $ap -Raw | ConvertFrom-Json) } catch { $ids = @() } }
+    if ([int]$State.profileId -notin $ids) {
+      $ids += [int]$State.profileId
+      [System.IO.File]::WriteAllText($ap, (ConvertTo-Json -InputObject @($ids) -Compress), (New-Object System.Text.UTF8Encoding($false)))
+      Write-Log "Nel tuo mondo sei admin (numero $($State.profileId))"
+    }
+  }
+}
+
 function Start-Mondo {
   $port = [int]$Cfg.server_port
+  # Il gamemode si aggiorna anche col server già acceso: SkyMP ricarica gamemode.js da solo.
+  if (Test-MondoOk) { try { Install-GamemodeServer } catch { Write-Log "Gamemode nel mondo non aggiornato: $($_.Exception.Message)" } }
   if (Test-PortaInUso $port) { Write-Log "Porta $port già in uso: uso il server già acceso"; return $true }
   if (-not (Test-MondoOk)) { Show-Info 'Il tuo mondo non è ancora pronto: premi SISTEMA TUTTO.' 'Manca il tuo mondo'; return $false }
   if (-not $State.mondoAvvisato) {
@@ -737,7 +856,11 @@ $Checks = @(
       $client = Test-ClientOk
       if ($skse -and $client) { New-Result $true "SkyMP $($Cfg.skymp_client.versione), SKSE $($Cfg.skse.versione)" }
       elseif (-not $skse -and -not $client) { New-Result $false 'Mancano SkyMP e SKSE: li installo io.' }
-      elseif (-not $skse) { New-Result $false "Manca SKSE $($Cfg.skse.versione): lo installo io." }
+      elseif (-not $skse) {
+        $lv = Get-SkseLoaderVersion
+        if ($lv -and $lv -ne [string]$Cfg.skse.versione) { New-Result $false "Hai SKSE $lv (forse messo da Vortex): installo il $($Cfg.skse.versione)." }
+        else { New-Result $false "Manca SKSE $($Cfg.skse.versione): lo installo io." }
+      }
       else { New-Result $false 'SkyMP manca o non è la versione del nostro server: lo installo io.' }
     }
     Button = 'Installa'
@@ -782,6 +905,35 @@ function Test-SteamReady {
   return [bool](Get-Process -Name steamwebhelper -ErrorAction SilentlyContinue)
 }
 
+# Plugin SKSE estranei: SkyMP carica solo i suoi (MpClientPlugin, SkyrimPlatform). Le mod SKSE di un'altra
+# installazione (Vortex, MO2 deployato o messe a mano) spesso non sono per la 1.6.1170 e SKSE ferma il gioco con
+# "A DLL plugin has failed to load correctly... incompatible with current version of the game".
+# Prima di GIOCA le spostiamo in %APPDATA%\AtronachRP\plugin-skse-tolti\<data-ora> (si possono rimettere a mano).
+function Move-PluginSkseEstranei {
+  $plugins = Join-Path $script:Skyrim 'Data\SKSE\Plugins'
+  if (-not (Test-Path $plugins)) { return }
+  $tieni = @('MpClientPlugin', 'SkyrimPlatform')
+  if ($Cfg.skse.plugin_consentiti) { $tieni += @($Cfg.skse.plugin_consentiti) }
+  $dll = @(Get-ChildItem $plugins -Filter *.dll -File -ErrorAction SilentlyContinue | Where-Object { $tieni -notcontains $_.BaseName })
+  if (-not $dll) { return }
+  $dest = Join-Path $AppDir ('plugin-skse-tolti\' + (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'))
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $tolti = @()
+  foreach ($d in $dll) {
+    # la DLL, i file con lo stesso nome (.pdb .ini .json .log) e la cartella con lo stesso nome
+    Get-ChildItem $plugins | Where-Object { $_.BaseName -eq $d.BaseName -or $_.Name -eq $d.BaseName } | ForEach-Object {
+      try { Move-Item $_.FullName (Join-Path $dest $_.Name) -Force -ErrorAction Stop } catch { Write-Log "Plugin SKSE non spostato: $($_.Exception.Message)" }
+    }
+    $tolti += $d.Name
+  }
+  # JContainers tiene i suoi dati in JCData
+  if (Test-Path (Join-Path $plugins 'JCData')) { Move-Item (Join-Path $plugins 'JCData') (Join-Path $dest 'JCData') -Force -ErrorAction SilentlyContinue }
+  Write-Log "Plugin SKSE estranei spostati in $($dest): $($tolti -join ', ')"
+  Show-Info ("Nella cartella di Skyrim c'erano mod SKSE che non servono a SkyMP e possono fermare il gioco:`n`n" +
+    ($tolti -join "`n") + "`n`nLe ho spostate in $dest. Per il gioco normale (senza SkyMP) puoi rimetterle a mano, " +
+    "o rifare il Deploy da Vortex.") 'Mod SKSE tolte'
+}
+
 # SkyMP è caricato se nel processo di Skyrim c'è la DLL di SKSE (skse64_1_6_1170.dll)
 function Test-SkseLoaded {
   $p = Get-Process -Name SkyrimSE -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -798,6 +950,8 @@ function Start-Game {
     # Se Skyrim parte prima che Steam sia pronto, Steam lo riavvia senza SKSE (quindi senza SkyMP).
     if (-not (Wait-SteamReady)) { return }
     try { Set-ClientPulito } catch { Write-Log "Set-ClientPulito: $($_.Exception.Message)" }
+    try { Move-PluginSkseEstranei } catch { Write-Log "Move-PluginSkseEstranei: $($_.Exception.Message)" }
+    try { Install-GamemodeClient } catch { Write-Log "Client del gamemode non installato: $($_.Exception.Message)" }
 
     Set-Status 'Avvio il gioco…'
     Write-Log 'Avvio skse64_loader'
