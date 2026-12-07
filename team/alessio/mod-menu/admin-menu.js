@@ -179,16 +179,23 @@ function gestisci(actor, req) {
 
   if (op === "apri" || op === "aggiorna") { CREATURE = creature(); manda(actor); return; }
 
-  if (op === "vai" || op === "porta") {
+  if (op === "raggiungi") {   // anche da console: raggiungi_<numero di giocatore>
+    const p = Math.floor(Number(req.pid));
+    const t = online().find(function (x) { return pidOf(x) === p; });
+    if (!t) { manda(actor, "Il giocatore n. " + req.pid + " non è online."); return; }
+    req = { op: "vai", a: t };
+  }
+  if (op === "vai" || op === "porta" || req.op === "vai") {
+    const opv = req.op === "vai" ? "vai" : op;
     const t = bersaglio(actor, req.a);
     if (!t || t === actor) { manda(actor, "Giocatore non trovato."); return; }
-    const da = luogoOf(op === "vai" ? t : actor);
+    const da = luogoOf(opv === "vai" ? t : actor);
     if (!da) { manda(actor, "Non so dove si trova."); return; }
-    const chiMuovo = op === "vai" ? actor : t;
+    const chiMuovo = opv === "vai" ? actor : t;
     mp.set(chiMuovo, "locationalData", { cellOrWorldDesc: da.cellOrWorldDesc, pos: [da.pos[0] + 80, da.pos[1], da.pos[2] + 20], rot: da.rot || [0, 0, 0] });
-    log("[TP] " + chi + (op === "vai" ? " va da " : " porta da se' ") + nomeOf(t) + " (" + pidOf(t) + ")");
-    if (op === "porta") notify(t, "Un admin ti ha portato da lui.");
-    manda(actor, op === "vai" ? "Sei da " + nomeOf(t) + "." : nomeOf(t) + " è qui.");
+    log("[TP] " + chi + (opv === "vai" ? " va da " : " porta da se' ") + nomeOf(t) + " (" + pidOf(t) + ")");
+    if (opv === "porta") notify(t, "Un admin ti ha portato da lui.");
+    manda(actor, opv === "vai" ? "Sei da " + nomeOf(t) + "." : nomeOf(t) + " è qui.");
     return;
   }
 

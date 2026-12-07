@@ -16,10 +16,12 @@ Chi non è admin e preme F7 vede solo l'avviso "Il menu admin è riservato agli 
 
 | Scheda | Cosa si può fare |
 |---|---|
-| **Giocatori** | elenco dei giocatori online (nome, numero, vita, dove sono). Per ognuno: *Vai da lui*, *Porta qui*, *Cura*, *Dai oggetto*, *Espelli* (chiede conferma) |
+| **Giocatori** | elenco dei giocatori online (nome, numero, vita, dove sono). Per ognuno: *Vai da lui*, *Porta qui*, *Cura*, *Dai oggetto*, *Espelli* (chiede conferma). In fondo: *Raggiungi il giocatore n.* per teletrasportarti da un giocatore scrivendo il suo numero |
 | **Oggetti** | dare oggetti a sé o a un altro giocatore: catalogo per categoria con ricerca (nomi in italiano letti dal gioco) oppure *ID libero* in esadecimale (es. `f` = oro). Massimo 1000 per volta |
 | **Creature** | evoca le creature della gamemode di Davide vicino a te (massimo 10 per volta). Usa il suo `evoca`, quindi cadaveri, loot e pulizia sono quelli di sempre |
 | **Il mio personaggio** | *Godmode* (la vita torna sempre piena e i colpi fanno 999, come il `godmod` della gamemode), *Noclip* (passi attraverso muri e terreno), *Velocità* dal 50% al 500%, *Nome* e *Aspetto* (menu di creazione del personaggio) **solo per questa sessione** |
+
+**Comando da console:** `raggiungi_<numero>` (per esempio `raggiungi_219972`) ti teletrasporta dal giocatore con quel numero, senza aprire il menu. Solo per gli admin.
 
 Aspetto e nome tornano quelli di prima quando esci dal gioco (o se il server si riavvia). C'è anche il pulsante *Torna all'aspetto e al nome di prima*. Godmode, noclip e velocità si spengono quando esci.
 
@@ -46,6 +48,7 @@ Il gioco e il server si parlano con i `customPacket` (`rbAdm` dal gioco, `rbAdmU
   ```
   I giocatori devono avere il client con `admin-menu-client.js` inserito (lo fa il launcher).
 
-## Da provare in gioco
+## Prove
 
-Le prove sono state fatte con un finto server e un browser (tutte le azioni, i controlli admin, il menu e i clic). Da verificare in Skyrim: che F7 apra il menu, che il mouse funzioni nel menu, godmode/noclip/velocità, *Cambia aspetto* e il ritorno di nome e aspetto all'uscita.
+- Con un finto server e un browser: tutte le azioni, i controlli admin, il menu e i clic.
+- In gioco (Alessio, 7 dicembre, mondo locale): il menu si apre con F7 e funziona.

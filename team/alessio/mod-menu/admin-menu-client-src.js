@@ -70,28 +70,35 @@ function clientMain(ctx, D) {
     if (m.op === "aspetto") chiudi();
     manda(m);
   }
+  // comando da console: raggiungi_<numero di giocatore> (ti teletrasporta da lui)
+  sp.on("consoleMessage", function (e) {
+    if (!vivo()) return;
+    try {
+      var txt = String(e && e.message !== undefined ? e.message : e);
+      var m = /Script command "raggiungi_(\d+)"/i.exec(txt);
+      if (m) S.coda.push({ op: "raggiungi", pid: Number(m[1]) });
+    } catch (x) { }
+  });
   sp.on("browserMessage", function (e) {
     if (!vivo()) return;
     var a = (e && e.arguments) || [];
     if (a[0] !== "rbAdm") return;
     try { S.coda.push(JSON.parse(a[1])); } catch (x) { }
   });
-  var primo = true, t0 = Date.now();
   sp.on("update", function () {
-    if (primo && Date.now() - t0 > 3000) { primo = false; dbg("primo update, vivo=" + vivo() + " tok=" + tok + " storage=" + sp.storage.rbAdmTok); }
     if (!vivo()) return;
     try { aggiorna(); } catch (e) { if (errori++ < 5) dbg("errore: " + (e && e.stack || e)); }
   });
   var avvio = Date.now(), ciao = 0;
   function aggiorna() {
     var now = Date.now();
-    if (ciao < 2 && now - avvio > (ciao === 0 ? 5000 : 30000)) { ciao++; manda({ op: "ciao" }); dbg("menu pronto, tasto " + D.tasto); }
+    if (ciao < 1 && now - avvio > 5000) { ciao++; manda({ op: "ciao" }); }
     // tasto del menu (pressione singola)
     var giu = false;
     try { giu = sp.Input.isKeyPressed(D.tasto); } catch (e) { }
     if (giu && !S.giu) {
       if (S.aperto) chiudi();
-      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; manda({ op: "apri" }); dbg("tasto premuto, chiedo il menu"); }
+      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; manda({ op: "apri" }); }
     }
     S.giu = giu;
     // se il browser perde il fuoco (Esc) il menu si chiude
@@ -153,7 +160,8 @@ function browserLib(CAT, TASTO) {
         "<button data-op='cura' data-a='" + g.a + "'>Cura</button> <button data-op='daiA' data-a='" + g.a + "'>Dai oggetto</button>" +
         (g.io ? "" : " <button data-op='espelli' data-a='" + g.a + "' data-nome='" + esc(g.nome) + "'>Espelli</button>") + "</td></tr>";
     });
-    return h + "</table><div class='riga'><button data-op='aggiorna'>Aggiorna</button></div>";
+    return h + "</table><div class='riga'><button data-op='aggiorna'>Aggiorna</button><span style='flex:1'></span>Raggiungi il giocatore n. <input id='rbAdmPid' type='number' style='width:110px'><button data-op='raggiungi'>Vai</button></div>" +
+      "<div class='pic'>Anche da console: raggiungi_&lt;numero&gt; (es. raggiungi_" + (dati.giocatori[1] ? dati.giocatori[1].pid : 1) + ")</div>";
   }
   function oggetti() {
     var h = "<div class='riga'>A: <select id='rbAdmA'><option value='0'>me</option>";
@@ -217,6 +225,7 @@ function browserLib(CAT, TASTO) {
     var op = t.dataset.op, a = Number(t.dataset.a) || 0;
     if (op === "chiudi") { send({ op: "chiudi" }); return; }
     if (op === "aggiorna") { send({ op: "aggiorna" }); return; }
+    if (op === "raggiungi") { var pn = parseInt(val("rbAdmPid"), 10); if (!(pn >= 0)) { stato("Scrivi il numero del giocatore."); return; } send({ op: "raggiungi", pid: pn }); stato("Invio…"); return; }
     if (op === "vai" || op === "porta" || op === "cura") { send({ op: op, a: a }); stato("Invio…"); return; }
     if (op === "espelli") { if (t.dataset.conferma === "1") { send({ op: "espelli", a: a }); stato("Invio…"); } else { t.dataset.conferma = "1"; t.textContent = "Sicuro? Clicca ancora"; } return; }
     if (op === "daiA") { sel.a = a; tab = "oggetti"; disegna(); return; }
