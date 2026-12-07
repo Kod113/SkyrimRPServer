@@ -90,7 +90,9 @@ prova("oggetto aggiunto: appena compare diventa quello selezionato (senza tastie
 });
 prova("dal menu: anteprima sposta subito l'oggetto nel gioco, salva lo manda al server con la posizione di prima", function () {
   const n = R[0xff800002]; inviati.length = 0;
+  assert.strictEqual(n.moto, 0);
   msg({ op: "anteprima", pos: [400, 10, 5], rot: [0, 0, 300], scala: 1.5 });
+  assert.strictEqual(n.moto, 4, "la fisica viene fermata prima di spostarlo (non ricade e non si raddrizza)");
   assert.deepStrictEqual(n.pos, [400, 10, 5]); assert.deepStrictEqual(n.ang, [0, 0, 300]); assert.strictEqual(n.scala, 1.5);
   assert.ok(!inviati.some((x) => x.op === "trasforma"), "l'anteprima non salva");
   pacchetto("rbCkMondo", { lista: [{ i: 0xff000b00, p: [250, 0, 0], r: [0, 0, 270], s: 1, h: 0, n: 1 }] }); frame(3);

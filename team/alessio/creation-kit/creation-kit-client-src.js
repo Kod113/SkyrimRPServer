@@ -54,8 +54,15 @@ function clientMain(ctx, D) {
   function diffAng(a, b) { return Math.abs(((a - b) % 360 + 540) % 360 - 180); }
   // Sposta e gira davvero l'oggetto nel gioco. Gli oggetti statici (muri, case, rocce) con SetPosition/SetAngle non si
   // ridisegnano: si usa moveRefrToPosition di Skyrim Platform (lo stesso che usa SkyMP per i suoi oggetti), poi la scala.
+  // Gli oggetti con la fisica (barili, cesti, mobili leggeri, oggetti piccoli) dopo lo spostamento ricadono o si
+  // raddrizzano da soli: prima di muoverli li rendo "fermi" (motion type keyframed), come quelli gia' modificati.
+  function blocca(r) {
+    var loc = 0; try { loc = r.getFormID(); } catch (x) { }
+    if (loc && !S.bloccati[loc]) { S.bloccati[loc] = 1; try { r.setMotionType(4, true); } catch (x) { } }
+  }
   function metti(r, t) {
     try {
+      blocca(r);
       var c = trasf(r);
       var gira = diffAng(c.rot[0], t.rot[0]) > 0.3 || diffAng(c.rot[1], t.rot[1]) > 0.3 || diffAng(c.rot[2], t.rot[2]) > 0.3;
       var sposta = Math.abs(c.pos[0] - t.pos[0]) > 0.5 || Math.abs(c.pos[1] - t.pos[1]) > 0.5 || Math.abs(c.pos[2] - t.pos[2]) > 0.5;
@@ -97,8 +104,6 @@ function clientMain(ctx, D) {
     var carico = false; try { carico = r.is3DLoaded(); } catch (x) { }
     if (!carico) return;
     if (e.p && e.r) metti(r, { pos: e.p, rot: e.r, scala: e.s || 1 });
-    var loc = 0; try { loc = r.getFormID(); } catch (x) { }
-    if (loc && !S.bloccati[loc]) { S.bloccati[loc] = 1; try { r.setMotionType(4, true); } catch (x) { } }   // fermo: la fisica non lo sposta piu'
   }
   function giro() {
     if (S.sporco) { S.chiavi = Object.keys(S.M); S.ci = 0; S.sporco = false; }
@@ -410,23 +415,24 @@ function browserLib(INFO) {
     if (doc.getElementById("rbCkCss")) return;
     var s = doc.createElement("style"); s.id = "rbCkCss";
     s.textContent =
-      "#rbCk{position:fixed;right:12px;top:12px;bottom:12px;width:440px;display:flex;flex-direction:column;z-index:100001;font:15px Georgia,serif;color:#e9f1f2;background:rgba(10,18,22,0.93);border:2px solid #5fa8b0;border-radius:10px;box-shadow:0 0 24px #000;user-select:none}" +
+      "#rbCk{position:fixed;right:12px;top:12px;bottom:12px;width:470px;display:flex;flex-direction:column;z-index:100001;font:15px Georgia,serif;color:#e9f1f2;background:rgba(10,18,22,0.93);border:2px solid #5fa8b0;border-radius:10px;box-shadow:0 0 24px #000;user-select:none}" +
       "#rbCk h1{margin:0;padding:8px 10px;font-size:19px;border-bottom:1px solid #2c4a50;display:flex;align-items:center;gap:6px}" +
-      "#rbCk .tabs{display:flex;gap:3px;padding:6px 8px 0}#rbCk .tabs button{flex:1;font-size:13px;padding:6px 2px}" +
+      "#rbCk .tabs{display:flex;gap:3px;padding:6px 8px 0}#rbCk .tabs button{flex:1;font-size:14px;padding:9px 2px}" +
       "#rbCk .corpo{overflow-y:auto;padding:10px 12px;flex:1}#rbCk .stato{padding:6px 12px;border-top:1px solid #2c4a50;min-height:18px;color:#9fe0e6;font-size:13px}" +
-      "#rbCk button{font:13px Georgia,serif;color:#e9f1f2;background:#173238;border:1px solid #5fa8b0;border-radius:5px;padding:5px 9px;cursor:pointer}#rbCk button:hover{background:#21505a}#rbCk button.on{background:#2f7480}#rbCk button.rosso{border-color:#c0614f;background:#3d1d17}#rbCk button.rosso:hover{background:#5a2a20}#rbCk button:disabled{opacity:.4;cursor:default}" +
+      "#rbCk button{font:14px Georgia,serif;color:#e9f1f2;background:#173238;border:1px solid #5fa8b0;border-radius:5px;padding:8px 12px;cursor:pointer;min-height:34px}#rbCk button:hover{background:#21505a}#rbCk button.on{background:#2f7480}#rbCk button.rosso{border-color:#c0614f;background:#3d1d17}#rbCk button.rosso:hover{background:#5a2a20}#rbCk button:disabled{opacity:.4;cursor:default}" +
       "#rbCk input,#rbCk select{font:13px Georgia,serif;color:#e9f1f2;background:#061014;border:1px solid #3e7077;border-radius:4px;padding:4px;user-select:text}" +
       "#rbCk .pic{color:#93adb0;font-size:12px}#rbCk .riga{display:flex;gap:6px;align-items:center;margin:7px 0;flex-wrap:wrap}" +
       "#rbCk .box{border:1px solid #2c4a50;border-radius:6px;padding:8px 10px;margin-bottom:10px;background:rgba(255,255,255,0.02)}#rbCk .box h2{margin:0 0 6px;font-size:15px;color:#9fe0e6}" +
       "#rbCk .lista{max-height:52vh;overflow-y:auto;border:1px solid #2c4a50;margin-top:6px}" +
-      "#rbCk .ogg{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;cursor:pointer;border-bottom:1px solid #12262b}#rbCk .ogg:hover{background:#173238}#rbCk .ogg.sel{background:#21505a}" +
+      "#rbCk .ogg{display:flex;justify-content:space-between;gap:8px;padding:9px 10px;cursor:pointer;border-bottom:1px solid #12262b}#rbCk .ogg:hover{background:#173238}#rbCk .ogg.sel{background:#21505a}" +
       "#rbCk .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:8px;background:#21505a;margin-left:6px}#rbCk .tag.n{background:#2d5a2a}#rbCk .tag.h{background:#5a2a20}" +
       "#rbCk table{width:100%;border-collapse:collapse}#rbCk td{padding:4px 3px;border-bottom:1px solid #12262b;vertical-align:top}" +
       "#rbCk .ed{display:flex;gap:12px;align-items:flex-start;justify-content:center;margin:6px 0}" +
       "#rbCk .lev{position:relative;background:#061014;border:1px solid #3e7077;border-radius:8px;cursor:grab;touch-action:none}#rbCk .lev:active{cursor:grabbing}" +
-      "#rbCk .pomo{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:#5fa8b0;box-shadow:0 0 8px #5fa8b0;pointer-events:none}" +
+      "#rbCk .pomo{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#5fa8b0;box-shadow:0 0 8px #5fa8b0;pointer-events:none}" +
       "#rbCk .lev .et{position:absolute;font-size:11px;color:#93adb0;pointer-events:none}" +
-      "#rbCk .barra{width:100%;height:34px;margin:2px 0 8px}#rbCk .barra .pomo{width:26px;height:26px;margin:-13px 0 0 -13px}" +
+      "#rbCk .barra{width:100%;height:46px;margin:2px 0 8px}#rbCk .barra .pomo{width:32px;height:32px;margin:-16px 0 0 -16px}" +
+      "#rbCkPunt{position:fixed;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 0 6px #000;z-index:100010;pointer-events:none;display:none}#rbCkPunt:after{content:'';position:absolute;left:8px;top:8px;width:6px;height:6px;border-radius:50%;background:#ffde59;box-shadow:0 0 0 1px #000}" +
       "#rbCk .val{display:grid;grid-template-columns:60px repeat(3,1fr);gap:4px 6px;align-items:center;font-size:13px}#rbCk .val input{width:100%;box-sizing:border-box}" +
       "#rbCk details summary{cursor:pointer;color:#9fe0e6;font-size:13px;margin-top:6px}" +
       "#rbCk kbd{display:inline-block;font:12px Consolas,monospace;background:#173238;border:1px solid #3e7077;border-radius:3px;padding:0 4px;margin:0 1px}" +
@@ -445,19 +451,19 @@ function browserLib(INFO) {
     var o = V.ogg || {}, s = V.sel || {};
     return nome3(s.nome || o.nome, o.it, o.ed) || ("oggetto " + hx(s.id || o.id));
   }
-  function levetta(id, w, h, et) { return "<div class='lev' id='" + id + "' data-lev='" + id + "' style='width:" + w + "px;height:" + h + "px'>" + (et || "") + "<div class='pomo'></div></div>"; }
+  function levetta(id, w, h, et, assi) { return "<div class='lev' id='" + id + "' data-lev='" + id + "' data-assi='" + (assi || "xy") + "' style='width:" + w + "px;height:" + h + "px'>" + (et || "") + "<div class='pomo'></div></div>"; }
   function barra(id, sx, dx, titolo) {
     return "<div class='pic' style='display:flex;justify-content:space-between'><span>◀ " + sx + "</span><b style='color:#cfe3e5'>" + titolo + "</b><span>" + dx + " ▶</span></div>" +
-      "<div class='lev barra' id='" + id + "' data-lev='" + id + "'><div class='pomo'></div></div>";
+      "<div class='lev barra' id='" + id + "' data-lev='" + id + "' data-assi='x'><div class='pomo'></div></div>";
   }
   function scalaSlider(s) { var a = Math.log(INFO.scalaMin) / Math.LN10, b = Math.log(INFO.scalaMax) / Math.LN10; return Math.round(((Math.log(s) / Math.LN10) - a) / (b - a) * 1000); }
   function sliderScala(v) { var a = Math.log(INFO.scalaMin) / Math.LN10, b = Math.log(INFO.scalaMax) / Math.LN10; return Math.round(Math.pow(10, a + (b - a) * v / 1000) * 100) / 100; }
   function editor() {
     var x = "<div class='box'><h2>Sposta · gira · ridimensiona</h2>";
-    x += "<div class='ed'><div style='text-align:center'>" + levetta("rbLevMuovi", 150, 150,
+    x += "<div class='ed'><div style='text-align:center'>" + levetta("rbLevMuovi", 160, 160,
       "<span class='et' style='top:3px;left:50%;transform:translateX(-50%)'>avanti</span><span class='et' style='bottom:3px;left:50%;transform:translateX(-50%)'>indietro</span><span class='et' style='left:4px;top:50%;transform:translateY(-50%)'>sin.</span><span class='et' style='right:4px;top:50%;transform:translateY(-50%)'>des.</span>") +
       "<div class='pic'>trascina: sposta<br>(rispetto a dove guardi)</div></div>";
-    x += "<div style='text-align:center'>" + levetta("rbLevSu", 44, 150, "<span class='et' style='top:3px;left:50%;transform:translateX(-50%)'>su</span><span class='et' style='bottom:3px;left:50%;transform:translateX(-50%)'>giù</span>") + "<div class='pic'>altezza</div></div></div>";
+    x += "<div style='text-align:center'>" + levetta("rbLevSu", 64, 160, "<span class='et' style='top:3px;left:50%;transform:translateX(-50%)'>su</span><span class='et' style='bottom:3px;left:50%;transform:translateX(-50%)'>giù</span>", "y") + "<div class='pic'>altezza</div></div></div>";
     x += barra("rbLevGira", "sinistra", "destra", "Gira") + barra("rbLevIncA", "indietro", "avanti", "Inclina avanti/indietro") + barra("rbLevIncL", "sinistra", "destra", "Inclina di lato");
     x += "<div class='riga'><b style='min-width:52px'>Scala</b><input type='range' id='rbCkScala' min='0' max='1000' value='" + scalaSlider(T.scala) + "' style='flex:1'><span id='rbCkScalaV' style='min-width:42px;text-align:right'>" + T.scala + "</span><button data-op='scala1' title='Grandezza normale'>1</button></div>";
     x += "<div class='riga'><span class='pic'>Velocità:</span>" + [[0.25, "lenta"], [1, "normale"], [4, "veloce"]].map(function (v) { return "<button data-vel='" + v[0] + "' class='" + (V.vel === v[0] ? "on" : "") + "'>" + v[1] + "</button>"; }).join("") +
@@ -647,10 +653,18 @@ function browserLib(INFO) {
     var el = doc.getElementById(ST.attiva); if (!el) { ST.attiva = null; return; }
     var b = el.getBoundingClientRect(), rx = b.width / 2, ry = b.height / 2;
     var x = (ev.clientX - b.left - rx) / Math.max(1, rx - 12), y = (ev.clientY - b.top - ry) / Math.max(1, ry - 12);
-    if (b.width < 60) x = 0; if (b.height < 60) y = 0;   // levetta solo su/giu' o solo destra/sinistra
+    var assi = el.getAttribute("data-assi") || "xy";
+    if (assi === "y") x = 0; if (assi === "x") y = 0;   // levetta solo su/giu' o solo destra/sinistra
     x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));
     ST[ST.attiva] = { x: x, y: y };
     var p = el.querySelector(".pomo"); if (p) p.style.transform = "translate(" + (x * (rx - 12)) + "px," + (y * (ry - 12)) + "px)";
+  }
+  // puntatore disegnato dal menu nel punto esatto dove il browser riceve il mouse (quello di Skyrim puo' essere spostato)
+  var punt = null, giuMouse = false, rinviato = false;
+  function puntatore(ev) {
+    if (!d || d.style.display === "none") return;
+    if (!punt) { punt = doc.createElement("div"); punt.id = "rbCkPunt"; doc.body.appendChild(punt); }
+    punt.style.display = "block"; punt.style.transform = "translate(" + ev.clientX + "px," + ev.clientY + "px)";
   }
   function levSu() {
     if (!ST.attiva) return;
@@ -662,6 +676,7 @@ function browserLib(INFO) {
     var t = ev.target;
     while (t && t !== d && !(t.dataset && (t.dataset.op || t.dataset.tab || t.dataset.piazza || t.dataset.scegli || t.dataset.vai || t.dataset.vel))) t = t.parentNode;
     if (!t || t === d || t.disabled) return;
+    if (ev.preventDefault) ev.preventDefault();
     var ds = t.dataset;
     if (ds.tab) { vaiTab(ds.tab); return; }
     if (ds.vel) { V.vel = Number(ds.vel); disegna(); return; }
@@ -715,8 +730,12 @@ function browserLib(INFO) {
       css();
       if (!d) {
         d = doc.createElement("div"); d.id = "rbCk";
-        d.addEventListener("click", clic); d.addEventListener("input", input); d.addEventListener("change", input);
-        d.addEventListener("mousedown", levGiu); doc.addEventListener("mousemove", levMuovi); doc.addEventListener("mouseup", levSu);
+        // I pulsanti scattano quando premi il tasto del mouse (non al rilascio): col cursore di Skyrim che si muove un po'
+        // tra pressione e rilascio, o con il menu che si aggiorna in mezzo, il "click" del browser andava perso.
+        d.addEventListener("mousedown", function (ev) { giuMouse = true; if (ev.button !== 0) return; if (!levGiu(ev)) clic(ev); });
+        d.addEventListener("input", input); d.addEventListener("change", input);
+        doc.addEventListener("mousemove", function (ev) { puntatore(ev); levMuovi(ev); });
+        doc.addEventListener("mouseup", function () { giuMouse = false; levSu(); if (rinviato) { rinviato = false; disegna(); } });
         doc.addEventListener("keydown", giuTasto); doc.addEventListener("keyup", suTasto);
         W.addEventListener("blur", function () { for (var k in K) if (K[k] === true) K[k] = false; levSu(); });
         doc.body.appendChild(d);
@@ -725,7 +744,7 @@ function browserLib(INFO) {
       d.style.display = "flex";
       disegna();
     },
-    hide: function () { salvaOra(); levSu(); for (var k in K) if (K[k] === true) K[k] = false; if (d) d.style.display = "none"; },
+    hide: function () { salvaOra(); levSu(); for (var k in K) if (K[k] === true) K[k] = false; if (d) d.style.display = "none"; if (punt) punt.style.display = "none"; },
     dati: function (u) {
       if (!u) return;
       if (u.tipo === "gioco") { V.h = Number(u.h) || 0; return; }   // dove guardi: serve solo per le levette
@@ -754,7 +773,7 @@ function browserLib(INFO) {
       if (u.tipo === "eliminato") { if (V.sel && V.sel.id === u.id) { V.sel = null; V.ogg = null; T = null; daSalvare = false; } }
       if (u.tipo === "modifiche") { V.mod = u; }
       if (u.msg !== undefined && u.msg !== "") V.msg = u.msg; else if (u.tipo !== "locale" && u.tipo !== "msg") V.msg = /…$/.test(V.msg) ? "" : V.msg;
-      if (d && d.style.display !== "none") { if (ST.attiva && u.tipo !== "piazzato" && u.tipo !== "eliminato") { stato(V.msg); return; } disegna(); }
+      if (d && d.style.display !== "none") { if (giuMouse || ST.attiva) { rinviato = true; stato(V.msg); return; } disegna(); }   // mai ridisegnare sotto un clic in corso
     },
   };
 }

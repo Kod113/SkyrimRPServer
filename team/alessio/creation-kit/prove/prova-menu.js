@@ -84,6 +84,15 @@ const out = process.argv[2] || require("os").tmpdir();
   await p.screenshot({ path: path.join(out, "ck-modifiche.png") });
   await p.click("button[data-vai]"); inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.strictEqual(inv.op, "vai");
   await p.click("button[data-tab='aiuto']"); await p.screenshot({ path: path.join(out, "ck-aiuto.png") });
+  // un aggiornamento che arriva mentre tieni premuto il mouse non cancella il pulsante sotto il cursore
+  await p.click("button[data-tab='modifica']");
+  await p.$eval("button[data-op='duplica']", (e) => e.scrollIntoView()); const bt = await (await p.$("button[data-op='duplica']")).boundingBox();
+  await svuota(); await p.mouse.move(bt.x + 10, bt.y + 10); await p.mouse.down();
+  await p.evaluate(() => window.__rbCk.dati({ tipo: "msg", msg: "aggiornato" }));
+  assert.ok(await p.evaluate(() => window.inviati.some((x) => x.op === "duplica")), "il pulsante scatta alla pressione");
+  await p.mouse.up();
+  assert.ok(await p.$eval("#rbCkPunt", (e) => e.style.display === "block"), "il puntatore del menu segue il mouse");
+  await p.screenshot({ path: path.join(out, "ck-puntatore.png") });
   // Esc chiude
   await p.keyboard.press("Escape"); inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.strictEqual(inv.op, "chiudi");
   await b.close();
