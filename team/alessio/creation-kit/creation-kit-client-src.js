@@ -241,6 +241,49 @@ function clientMain(ctx, D) {
   }
   function salvaSeServe() { if (ultimaAnteprima && S.sel && ultimaAnteprima.id === S.sel.id) salva(ultimaAnteprima); }
 
+  // ------------------------------------------------------------------ appoggia al suolo
+  // Skyrim Platform non sa dire quanto e' alto il terreno in un punto: lascio cadere una moneta (oggetto con la fisica)
+  // sopra l'oggetto, che intanto nascondo un attimo cosi' la moneta non ci si ferma sopra. Dove si ferma la moneta c'e' il
+  // suolo (terreno, roccia, pavimento...). Poi l'oggetto torna visibile con la base a quell'altezza.
+  var SONDA = 0xf;   // moneta d'oro
+  function appoggia() {
+    if (S.appoggio) return;
+    if (!S.sel) return;
+    var r = selRef(), carico = false; try { carico = r && r.is3DLoaded(); } catch (e) { }
+    if (!carico) { stato("L'oggetto non è caricato vicino a te."); return; }
+    salvaSeServe();
+    var t = trasfArr(trasf(r)), pl = giocatore(), sonda = null;
+    try { sonda = pl.placeAtMe(sp.Game.getFormEx(SONDA), 1, false, false); } catch (e) { }
+    if (!sonda) { stato("Non riesco a misurare il terreno qui."); return; }
+    var z0 = Math.max(t.pos[2], pl.getPositionZ()) + 1200;
+    try { sonda.setPosition(t.pos[0], t.pos[1], z0); } catch (e) { }
+    S.inModifica = S.sel.id;   // il giro non lo rimette visibile mentre misuro
+    S.lampeggia = null;
+    try { r.disable(false); } catch (e) { }
+    S.appoggio = { id: S.sel.id, r: r, sonda: sonda, t: t, inizio: Date.now(), ultimaZ: z0, ferma: 0, controllo: 0 };
+    stato("Misuro il terreno sotto l'oggetto…");
+  }
+  function appoggioAvanti(now) {
+    var A = S.appoggio;
+    if (now - A.controllo < 100) return;
+    A.controllo = now;
+    var z = A.ultimaZ; try { z = A.sonda.getPositionZ(); } catch (e) { }
+    if (Math.abs(z - A.ultimaZ) < 0.5 && now - A.inizio > 400) A.ferma++; else A.ferma = 0;
+    A.ultimaZ = z;
+    var finito = A.ferma >= 3, scaduto = now - A.inizio > 6000;
+    if (!finito && !scaduto) return;
+    S.appoggio = null;
+    try { A.sonda.disable(false); A.sonda.delete(); } catch (e) { }
+    try { A.r.enable(false); } catch (e) { }
+    S.inModifica = null;
+    if (!finito || !S.sel || S.sel.id !== A.id) { stato("Non sono riuscito a trovare il suolo qui sotto: abbassalo a mano."); return; }
+    var nt = { pos: [A.t.pos[0], A.t.pos[1], arr(z, 10)], rot: A.t.rot, scala: A.t.scala };
+    anteprima(nt); salva(nt);
+    dbg("appoggiato al suolo " + (A.id >>> 0).toString(16) + ": z " + Math.round(A.t.pos[2]) + " -> " + Math.round(z));
+    ui({ tipo: "locale", forza: true, sel: { id: A.id, base: S.sel.base, nome: S.sel.nome, pos: nt.pos, rot: nt.rot, scala: nt.scala } });
+    stato("Appoggiato al suolo e salvato per tutti.");
+  }
+
   // ------------------------------------------------------------------ volo: staccati dal personaggio
   function volo(on) {
     var pl = giocatore(); if (!pl) return;
@@ -288,6 +331,7 @@ function clientMain(ctx, D) {
     if (op === "vicini") { vicini(Number(m.raggio) || D.raggio); return; }
     if (op === "scegli") { scegliId(Number(m.id), Number(m.base) || 0); return; }
     if (op === "evidenzia") { r = selRef(); if (!r) { stato("L'oggetto non è caricato vicino a te."); return; } lampeggia(r, 6); return; }
+    if (op === "appoggia") { appoggia(); return; }
     if (op === "quiDavanti") {
       if (!S.sel) return; r = selRef();
       var t = r ? trasfArr(trasf(r)) : null; if (!t) { stato("L'oggetto non è caricato vicino a te: usa 'Vai' dall'elenco delle modifiche."); return; }
@@ -396,6 +440,7 @@ function clientMain(ctx, D) {
       if (carico) { S.attendo = null; scegliRef(ra, true); }
       else if (now - S.attendo.t > 10000) { S.attendo = null; stato("L'oggetto è stato aggiunto ma non lo vedo ancora: selezionalo da 'Vicini'."); }
     }
+    if (S.appoggio) appoggioAvanti(now);
     if (S.lampeggia && now - S.lampeggia.t > 220) {
       var L = S.lampeggia; L.t = now;
       try { if (L.n % 2 === 0) L.r.disable(false); else L.r.enable(false); } catch (e) { }
@@ -480,7 +525,7 @@ function browserLib(INFO) {
     x += "<details><summary>Valori esatti</summary><div class='val' style='margin-top:6px'><span></span><span class='pic'>X (est)</span><span class='pic'>Y (nord)</span><span class='pic'>Z (alto)</span><span>Posizione</span>" +
       [0, 1, 2].map(function (i) { return "<input id='rbCkP" + i + "' value='" + r1(T.pos[i]) + "'>"; }).join("") + "<span>Rotazione</span>" +
       [0, 1, 2].map(function (i) { return "<input id='rbCkR" + i + "' value='" + r1(T.rot[i]) + "'>"; }).join("") + "</div></details>";
-    x += "<div class='pic' style='margin-top:6px'>Da tastiera: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> sposta · <kbd>PagSu</kbd><kbd>PagGiù</kbd> su/giù · <kbd>Q</kbd><kbd>E</kbd> gira · <kbd>R</kbd><kbd>F</kbd> <kbd>Z</kbd><kbd>C</kbd> inclina · <kbd>+</kbd><kbd>−</kbd> scala · <kbd>Maiusc</kbd> piano. Si salva da solo per tutti.</div>";
+    x += "<div class='pic' style='margin-top:6px'>Da tastiera: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> sposta · <kbd>PagSu</kbd><kbd>PagGiù</kbd> su/giù · <kbd>Q</kbd><kbd>E</kbd> gira · <kbd>R</kbd><kbd>F</kbd> <kbd>Z</kbd><kbd>C</kbd> inclina · <kbd>+</kbd><kbd>−</kbd> scala · <kbd>Maiusc</kbd> piano · <kbd>G</kbd> appoggia al suolo. Si salva da solo per tutti.</div>";
     return x + "</div>";
   }
   function modifica() {
@@ -501,7 +546,7 @@ function browserLib(INFO) {
     h += "<div class='riga'><button data-op='mirino'>🎯 Mirino</button><button data-op='davanti'>👁 Davanti a me</button><button data-tab='vicini'>📋 Vicini</button><button data-op='evidenzia'>✨ Lampeggia</button></div></div>";
     if (T) h += editor();
     else h += "<div class='box pic'>L'oggetto non è caricato vicino a te: vai lì con 'Vai' nella scheda Modifiche, poi selezionalo.</div>";
-    h += "<div class='box'><div class='riga' style='margin:0'><button data-op='quiDavanti'>⤵ Mettilo davanti a me</button><button data-op='duplica'>⧉ Duplica</button>" +
+    h += "<div class='box'><div class='riga' style='margin:0'><button data-op='appoggia' title='Tasto G'>⬇ Appoggia al suolo</button><button data-op='quiDavanti'>⤵ Mettilo davanti a me</button><button data-op='duplica'>⧉ Duplica</button>" +
       (o && o.nascosto ? "<button data-op='mostra'>Mostra di nuovo</button>" : "<button data-op='nascondi'>Nascondi</button>") +
       (nuovo ? "<button data-op='elimina' class='rosso'>Elimina</button>" : "") +
       (!nuovo && o && o.modificato ? "<button data-op='ripristina'>Rimetti com'era</button>" : "") + "</div></div>";
@@ -573,7 +618,7 @@ function browserLib(INFO) {
       "<li><b>🚶 Muoviti:</b> il menu resta aperto e torni a muoverti; " + esc(INFO.tasto) + " per tornare al menu.</li>" +
       "<li><b>↶</b> annulla le tue ultime modifiche, una alla volta.</li></ol></div>" +
       "<div class='box'><h2>Tastiera (con il menu attivo)</h2><table>" +
-      [["↑ ↓ ← →", "sposta avanti, indietro, a sinistra, a destra (rispetto a dove guardi)"], ["PagSu / PagGiù", "su / giù"], ["Q / E", "gira"], ["R / F", "inclina avanti / indietro"], ["Z / C", "inclina di lato"], ["+ / −", "più grande / più piccolo"], ["Maiusc", "tienilo premuto per andare piano"], [INFO.tasto + " o Esc", "chiude il menu"]]
+      [["↑ ↓ ← →", "sposta avanti, indietro, a sinistra, a destra (rispetto a dove guardi)"], ["PagSu / PagGiù", "su / giù"], ["Q / E", "gira"], ["R / F", "inclina avanti / indietro"], ["Z / C", "inclina di lato"], ["+ / −", "più grande / più piccolo"], ["Maiusc", "tienilo premuto per andare piano"], ["G", "appoggia al suolo"], [INFO.tasto + " o Esc", "chiude il menu"]]
         .map(function (r) { return "<tr><td style='white-space:nowrap'><b>" + esc(r[0]) + "</b></td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</table></div>" +
       "<div class='box'><h2>Da sapere</h2><div class='pic' style='font-size:13px;line-height:1.5'>Gli oggetti della mappa non si cancellano dal file del gioco: si nascondono. Montagne, terreno e acqua non sono oggetti e non si possono selezionare. I nomi in italiano sono tradotti dal nome tecnico del gioco. Il catalogo viene letto dai file di Skyrim del server: <button data-op='catalogo_rifai'>Rileggi il catalogo</button></div></div>";
   }
@@ -729,6 +774,7 @@ function browserLib(INFO) {
     if (ev.keyCode === INFO.js || ev.keyCode === 27) { salvaOra(); send({ op: "chiudi" }); return; }
     if (ev.keyCode === 13 && ev.target && ev.target.id === "rbCkQ") { V.q = ev.target.value; cerca(0); return; }
     if (scrive(ev)) return;
+    if (ev.keyCode === 71 && tab === "modifica" && T && !ev.repeat) { salvaOra(); send({ op: "appoggia" }); stato("…"); return; }   // G: appoggia al suolo
     if (MOV[ev.keyCode] && tab === "modifica" && T) { K[ev.keyCode] = true; ev.preventDefault(); }
   }
   function suTasto(ev) { K.shift = ev.shiftKey; if (MOV[ev.keyCode]) K[ev.keyCode] = false; }
@@ -765,7 +811,7 @@ function browserLib(INFO) {
       if (u.tipo === "vicini") { V.vicini = u.lista || []; stato(V.vicini.length + " oggetti vicini."); if (tab === "vicini") listaVicini(); return; }
       if (u.tipo === "locale") {
         var stesso = V.sel && V.sel.id === u.sel.id;
-        if (!stesso || !staModificando(u.sel.id)) T = nuovoT(u.sel);
+        if (!stesso || u.forza || !staModificando(u.sel.id)) T = nuovoT(u.sel);
         if (!stesso) { V.ogg = null; daSalvare = false; daInviare = false; }
         V.sel = u.sel; tab = "modifica";
       }

@@ -53,6 +53,10 @@ const out = process.argv[2] || require("os").tmpdir();
   await p.click("#rbCk summary"); await svuota(); await p.fill("#rbCkP2", "500"); await p.press("#rbCkP2", "Tab"); await p.waitForTimeout(1000);
   sv = await ultimi("salva"); assert.strictEqual(sv[0].pos[2], 500);
   await p.screenshot({ path: path.join(out, "ck-modifica-valori.png") });
+  // G: appoggia al suolo; pulsante uguale
+  await p.click("#rbCk .nome"); await p.keyboard.press("g"); let ag = await ultimi("appoggia"); assert.strictEqual(ag.length, 1);
+  await p.evaluate(() => window.__rbCk.dati({ tipo: "locale", forza: true, sel: { id: 0x5000, base: 0x1001, nome: "Tavolo di legno", pos: [1386, -300, 12], rot: [0, 0, 90], scala: 1 } }));
+  assert.strictEqual(await p.$eval("#rbCkP2", (e) => Number(e.value)), 12, "la nuova altezza arriva nel menu anche subito dopo una modifica");
   // pulsanti
   await p.click("button[data-op='ripristina']"); let inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.notStrictEqual(inv.op, "ripristina", "chiede conferma");
   await p.click("button[data-op='ripristina']"); inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.strictEqual(inv.op, "ripristina");

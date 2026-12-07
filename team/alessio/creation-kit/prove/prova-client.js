@@ -18,6 +18,7 @@ function refApi(o) {
     setMotionType: (t) => { o.moto = t; }, getBaseObject: () => ({ getFormID: () => o.base, getName: () => o.nome, getType: () => o.tipo || 34 }),
     getDistance: (r) => Math.hypot(r.getPositionX() - o.pos[0], r.getPositionY() - o.pos[1]),
     getParentCell: () => cella,
+    placeAtMe: () => refApi(nuovoRef(0xff8000ff, 0xf, o.pos, [0, 0, 0], { sonda: true })), delete: () => { delete R[o.id]; },
   };
 }
 const player = nuovoRef(0x14, 7, [0, 0, 0], [0, 0, 0], { tipo: 62 });
@@ -143,6 +144,17 @@ prova("oggetti vicini: manda l'elenco al server senza personaggi", function () {
   handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "vicini", raggio: 1500 })] })); frame(1);
   const v = inviati.find((x) => x.op === "vicini"); const ids = v.lista.map((x) => x[0]);
   assert.ok(ids.includes(0x5000)); assert.ok(ids.includes(0xff000a00)); assert.ok(!ids.includes(0x14));
+});
+prova("appoggia al suolo: una moneta cade sotto l'oggetto (nascosto intanto) e l'oggetto va dove si ferma", function () {
+  msg({ op: "scegli", id: 0x5000 });
+  casa.pos = [100, 200, 300]; casa.dis = false; inviati.length = 0;
+  msg({ op: "appoggia" });
+  const sonda = R[0xff8000ff]; assert.ok(sonda, "moneta creata"); assert.strictEqual(casa.dis, true, "l'oggetto e' nascosto mentre misuro");
+  assert.deepStrictEqual(sonda.pos.slice(0, 2), [100, 200]); assert.ok(sonda.pos[2] > 1000);
+  sonda.pos = [100, 200, 600]; frame(2); sonda.pos = [100, 200, 42.3]; frame(8);
+  assert.ok(!R[0xff8000ff], "moneta tolta"); assert.strictEqual(casa.dis, false, "l'oggetto torna visibile");
+  assert.strictEqual(casa.pos[2], 42.3);
+  const s = inviati.find((x) => x.op === "trasforma"); assert.ok(s); assert.strictEqual(s.pos[2], 42.3);
 });
 prova("nascondi l'oggetto selezionato", function () {
   inviati.length = 0;

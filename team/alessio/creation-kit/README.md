@@ -14,7 +14,7 @@ Solo gli admin, gli stessi del mod-menu: il proprietario (giocatore n. 1), i num
 
 | Scheda | Cosa si fa |
 |---|---|
-| **Modifica** | L'oggetto selezionato (nome del gioco e nome in italiano, tipo, se è della mappa o aggiunto da voi). **Levette da trascinare col mouse:** una per spostarlo avanti/indietro/destra/sinistra (rispetto a dove guardi), una per l'altezza, tre barre per girarlo e inclinarlo; più ti allontani dal centro, più va veloce. Cursore della **scala**, velocità lenta/normale/veloce, *Raddrizza*, *Valori esatti* (numeri da scrivere). L'oggetto si muove subito e **si salva da solo per tutti** quando smetti di muoverlo. Poi: *Mettilo davanti a me*, *Duplica*, *Lampeggia* (per capire qual è), *Nascondi* / *Mostra di nuovo*, *Elimina* (solo quelli aggiunti da voi), *Rimetti com'era* (solo quelli della mappa) |
+| **Modifica** | L'oggetto selezionato (nome del gioco e nome in italiano, tipo, se è della mappa o aggiunto da voi). **Levette da trascinare col mouse:** una per spostarlo avanti/indietro/destra/sinistra (rispetto a dove guardi), una per l'altezza, tre barre per girarlo e inclinarlo; più ti allontani dal centro, più va veloce. Cursore della **scala**, velocità lenta/normale/veloce, *Raddrizza*, *Valori esatti* (numeri da scrivere). L'oggetto si muove subito e **si salva da solo per tutti** quando smetti di muoverlo. Poi: *Appoggia al suolo* (tasto G: lo abbassa o alza finché la base tocca terreno, roccia o pavimento; per misurare l'oggetto sparisce un attimo e sotto cade una moneta, che poi viene tolta), *Mettilo davanti a me*, *Duplica*, *Lampeggia* (per capire qual è), *Nascondi* / *Mostra di nuovo*, *Elimina* (solo quelli aggiunti da voi), *Rimetti com'era* (solo quelli della mappa) |
 | **Aggiungi** | Il catalogo degli oggetti piazzabili letto dai file di Skyrim e dei DLC, con **nomi in italiano** (es. *Angolo muro casa (Whiterun) 01*): per categoria, gruppo (es. *Windhelm*, *Riften*, *Comune*) e ricerca per nome, in italiano o in inglese (`tavolo`, `sedia`, `letto`, `barile`, `table`...). Un clic: l'oggetto compare davanti a te, girato verso di te, ed è già selezionato nella scheda Modifica. In alto gli ultimi usati |
 | **Vicini** | Gli oggetti attorno a te (cella dove sei, raggio a scelta, filtro per nome anche in italiano): un clic e lo modifichi |
 | **Modifiche** | Tutte le modifiche (vicino a te o tutte): chi le ha fatte, *Modifica*, *Vai* (ti porta lì) |
@@ -33,6 +33,7 @@ Solo gli admin, gli stessi del mod-menu: il proprietario (giocatore n. 1), i num
 | Z / C | inclina di lato |
 | + / − | più grande / più piccolo |
 | Maiusc (tenuto) | piano, per i ritocchi |
+| G | appoggia al suolo |
 | F8 o Esc | chiude (e salva) |
 
 **Staccarsi dal personaggio:**
@@ -94,6 +95,6 @@ Creati dal server nella sua cartella (non sono nel repo):
 ## Prove
 
 - Con un finto server: 14 prove (catalogo da un finto `.esm`, admin, aggiungi, sposta, nascondi, ripristina, duplica, elimina, annulla, giocatore che entra, salvataggio).
-- Con un finto gioco: 12 prove (modifiche applicate a tutti, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, statici spostati con `moveRefrToPosition`, volo e ritorno al pannello con F8, oggetti vicini).
+- Con un finto gioco: 13 prove (modifiche applicate a tutti, appoggia al suolo, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, statici spostati con `moveRefrToPosition`, volo e ritorno al pannello con F8, oggetti vicini).
 - Con un browser: levette trascinate, tastiera, scala, valori esatti, salvataggio automatico, tutte le schede.
 - In gioco (Alessio, mondo locale): apertura con F8, aggiungi, sposta ed elimina funzionano (prima versione). Il nuovo pannello: **da provare**.
