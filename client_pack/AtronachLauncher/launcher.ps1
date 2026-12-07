@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.4.1'
+$Versione = '0.4.2'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore

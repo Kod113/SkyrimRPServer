@@ -1,0 +1,665 @@
+// Atronach RP - Creation Kit in gioco (autore: alessio)
+//
+// Un menu solo per gli admin (F8, si cambia in creation-kit.json), separato dal mod-menu (F7), per cambiare
+// il panorama della mappa dalla propria sessione di gioco:
+//   * AGGIUNGERE edifici, arredamento, props, luci, contenitori, porte, alberi... (catalogo letto dai file .esm di Skyrim)
+//   * SELEZIONARE qualsiasi oggetto dell'ambiente (quello che guardi col mirino o dall'elenco degli oggetti vicini),
+//     anche quelli originali della mappa
+//   * SPOSTARE, RUOTARE, INGRANDIRE/RIMPICCIOLIRE, NASCONDERE, ELIMINARE, DUPLICARE, RIPRISTINARE com'era
+//   * ANNULLARE l'ultima modifica
+// Le modifiche valgono per tutti i giocatori e restano dopo il riavvio del server (creation-kit-mondo.json).
+//
+// Come funziona:
+//   * gli oggetti nuovi li crea il server (mp.place) e li sposta con Papyrus MoveTo/SetAngle, come fa la gamemode di
+//     Davide per il decor degli accampamenti dei giganti: SkyMP li salva nel suo database e li manda a tutti.
+//   * gli oggetti originali della mappa (Skyrim.esm e DLC) restano dove sono nel file, il server li nasconde con
+//     isDisabled e ricorda posizione, rotazione e scala nuove: la parte di gioco (creation-kit-client.js, inserita dal
+//     launcher nel client) le applica a ogni giocatore quando l'oggetto e' caricato. Anche la scala degli oggetti nuovi
+//     passa da li', perche' SkyMP non la gestisce sul server (SetScale del server non fa nulla).
+//
+// Si carica come il mod-menu: il launcher Atronach RP mette questo file accanto a gamemode.js e lo carica da
+// atronach-avvio.js. Sul server acceso a mano si aggiunge in fondo a gamemode.js:
+//   try { const p = require("path").resolve("creation-kit.js"); delete require.cache[p]; require(p); } catch (e) { }
+//
+// Sicurezza: il menu e' solo un'interfaccia. Ogni richiesta arriva al server, che controlla che chi la manda sia admin
+// (gli stessi admin del mod-menu: proprietario 1, admins.json, "admin" di admin-menu.json e di creation-kit.json).
+// Ogni modifica viene scritta in creation-kit-log.txt (chi, cosa, dove).
+
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+let zlib = null; try { zlib = require("zlib"); } catch (e) { }
+// nomi italiani degli oggetti (creation-kit-nomi.js, accanto a questo file); se manca si usano gli editor ID inglesi
+let NOMI = { nomeItaliano: function (ed) { return ed; }, nomeCartella: function (c) { return c; } };
+for (const d of [process.cwd(), __dirname]) {
+  const pn = path.join(d, "creation-kit-nomi.js");
+  if (!fs.existsSync(pn)) continue;
+  try { delete require.cache[pn]; NOMI = require(pn); break; } catch (e) { }
+}
+
+const DIR = process.cwd();
+const OWNER_IDS = [1];
+const MONDO_FILE = "creation-kit-mondo.json";
+const CATALOGO_FILE = "creation-kit-catalogo.json";
+const CATALOGO_VERSIONE = 3;
+
+function fileOf(n) { return path.join(DIR, n); }
+function readJson(n, def) { try { return JSON.parse(fs.readFileSync(fileOf(n), "utf8")); } catch (e) { return def; } }
+function log(t) { try { fs.appendFileSync(fileOf("creation-kit-log.txt"), new Date().toISOString() + " " + t + "\n"); } catch (e) { } }
+function hex(n) { return (Number(n) >>> 0).toString(16); }
+
+const CFG_DEF = {
+  tasto: 66, tasto_nome: "F8", admin: [],
+  distanza_piazza: 250,          // dove compare un oggetto nuovo: unita' davanti a te
+  distanza_max: 6000,            // un admin non puo' piazzare/spostare oggetti piu' lontano di cosi' da se'
+  raggio_vicini: 1500,           // raggio dell'elenco "oggetti vicini"
+  max_oggetti_nuovi: 5000,       // tetto di oggetti creati in tutto il mondo
+  scala_min: 0.1, scala_max: 10,
+  annulla_max: 50,               // quante modifiche si possono annullare (per admin)
+  sposta_dopo_piazzato: true,    // dopo "Aggiungi" parte subito lo spostamento con il tastierino
+  blocca_raccolta_oggetti: true, // gli oggetti piccoli piazzati (MISC) non si possono raccogliere: sono decorazioni
+};
+const CFG = Object.assign({}, CFG_DEF, readJson("creation-kit.json", {}));
+
+// Stato che resta vivo quando SkyMP ricarica la gamemode (si azzera solo al riavvio del server)
+const ST = global.__rbCk = global.__rbCk || { annulla: {}, recenti: {}, seq: 0, utenti: {}, catalogo: null, ripristinatoAvvio: false };
+
+// ------------------------------------------------------------------ admin (gli stessi del mod-menu)
+function pidOf(actor) { try { const p = mp.get(actor, "profileId"); return typeof p === "number" ? p : -1; } catch (e) { return -1; } }
+function isAdmin(actor) {
+  const p = pidOf(actor);
+  if (p < 0) return false;
+  const lista = readJson("admins.json", []);
+  const menu = readJson("admin-menu.json", {});
+  return OWNER_IDS.includes(p) || (CFG.admin || []).includes(p) || (Array.isArray(menu.admin) && menu.admin.includes(p)) || (Array.isArray(lista) && lista.includes(p));
+}
+function userOf(actor) { try { const u = mp.getUserByActor(actor); return typeof u === "number" && u !== 65535 && u >= 0 ? u : -1; } catch (e) { return -1; } }
+function nomeOf(actor) {
+  try { const ap = mp.get(actor, "appearance"); if (ap && ap.name) return String(ap.name); } catch (e) { }
+  return "Giocatore " + pidOf(actor);
+}
+function online() {
+  let a = [];
+  try { a = mp.get(0, "onlinePlayers") || []; } catch (e) { }
+  if (!a.length && global.__rbPlayers) {
+    const now = Date.now();
+    Object.keys(global.__rbPlayers).forEach(function (u) {
+      if (now - global.__rbPlayers[u].t < 12000) { try { const ac = mp.getUserActor(Number(u)); if (ac) a.push(ac); } catch (e) { } }
+    });
+  }
+  Object.keys(ST.utenti).forEach(function (u) { const ac = ST.utenti[u]; if (a.indexOf(ac) < 0) { try { if (mp.getUserActor(Number(u)) === ac) a.push(ac); } catch (e) { } } });
+  return a.filter(function (x) { return typeof x === "number" && x > 0; });
+}
+function luogoOf(actor) {
+  let ld = null;
+  try { ld = mp.get(actor, "locationalData"); } catch (e) { }
+  if (!ld || !ld.pos) { try { ld = { cellOrWorldDesc: mp.get(actor, "worldOrCellDesc"), pos: mp.get(actor, "pos"), rot: mp.get(actor, "angle") || [0, 0, 0] }; } catch (e) { ld = null; } }
+  return ld && ld.pos ? ld : null;
+}
+
+// ------------------------------------------------------------------ il "mondo": le modifiche fatte col Creation Kit
+// oggetti[id decimale] = { id, nuovo (creato da noi) o no (originale della mappa), base, ed (editor ID), tipo, pos, rot, scala,
+//                          nascosto, cella, orig {pos, rot, scala} (solo originali), autore, data }
+function caricaMondo() {
+  const m = readJson(MONDO_FILE, null);
+  if (m && m.oggetti) return m;
+  return { versione: 1, oggetti: {} };
+}
+const MONDO = global.__rbCkMondo = global.__rbCkMondo || caricaMondo();
+let salvaTimer = null;
+function salvaMondo() {
+  if (salvaTimer) return;
+  salvaTimer = setTimeout(function () {
+    salvaTimer = null;
+    try {
+      const tmp = fileOf(MONDO_FILE + ".tmp");
+      fs.writeFileSync(tmp, JSON.stringify(MONDO, null, 1));
+      fs.renameSync(tmp, fileOf(MONDO_FILE));
+    } catch (e) { log("[SALVA] errore " + e); }
+  }, 300);
+}
+function copia(o) { return o ? JSON.parse(JSON.stringify(o)) : null; }
+function isNuovo(id) { return (Number(id) >>> 0) >= 0xff000000; }
+
+// ------------------------------------------------------------------ Papyrus del server
+function forma(id) { let d = null; try { d = mp.getDescFromId(id); } catch (e) { } if (!d) d = hex(id) + ":Skyrim.esm"; return { type: "form", desc: d }; }
+function papyrus(metodo, id, args) { return mp.callPapyrusFunction("method", "ObjectReference", metodo, forma(id), args || []); }
+function esiste(id) {
+  try { const p = mp.get(id, "pos"); if (!p || !Array.isArray(p)) return false; } catch (e) { return false; }
+  if (isNuovo(id)) { try { if (mp.get(id, "isDeleted")) return false; } catch (e) { } }
+  return true;
+}
+function posOf(id) { try { const p = mp.get(id, "pos"); return Array.isArray(p) ? p.slice(0, 3) : null; } catch (e) { return null; } }
+function rotOf(id) { try { const r = mp.get(id, "angle"); return Array.isArray(r) ? r.slice(0, 3) : null; } catch (e) { return null; } }
+function cellaOf(id) { try { return String(mp.get(id, "worldOrCellDesc") || ""); } catch (e) { return ""; } }
+
+// Sposta un oggetto creato da noi: MoveTo rispetto a un'ancora (l'oggetto stesso se e' gia' nel posto giusto, altrimenti l'admin)
+function muoviNuovo(id, pos, rot, ancora) {
+  const a = ancora || id;
+  const ap = posOf(a);
+  if (!ap) throw new Error("non trovo la posizione di " + hex(a));
+  // prima la rotazione: MoveTo (senza "matchRotation") tiene quella dell'oggetto, e chi lo vede comparire lo riceve gia' girato
+  papyrus("SetAngle", id, [rot[0], rot[1], rot[2]]);
+  papyrus("MoveTo", id, [forma(a), pos[0] - ap[0], pos[1] - ap[1], pos[2] - ap[2], false]);
+}
+function nascondi(id, si) {
+  if (isNuovo(id)) { try { papyrus(si ? "Disable" : "Enable", id, [false]); } catch (e) { log("[NASCONDI] " + hex(id) + " errore " + e); } return; }
+  let ok = false;
+  try { mp.set(id, "isDisabled", !!si); ok = true; } catch (e) { }
+  if (!ok) { try { papyrus(si ? "Disable" : "Enable", id, [false]); } catch (e) { log("[NASCONDI] " + hex(id) + " errore " + e); } }
+}
+// Gli originali della mappa: il server tiene la posizione nuova (cosi' chi entra dopo la riceve gia' giusta, se SkyMP la manda);
+// la parte di gioco la applica comunque a ogni giocatore.
+function muoviOriginale(id, pos, rot) {
+  try { papyrus("SetPosition", id, [pos[0], pos[1], pos[2]]); } catch (e) { }
+  try { papyrus("SetAngle", id, [rot[0], rot[1], rot[2]]); } catch (e) { }
+}
+
+// ------------------------------------------------------------------ sincronizzazione con i giocatori
+function perClient(e) {
+  const o = { i: e.id, p: e.pos, r: e.rot, s: e.scala, h: e.nascosto ? 1 : 0, n: e.nuovo ? 1 : 0 };
+  return o;
+}
+function mandaA(u, obj) { try { mp.sendCustomPacket(u, JSON.stringify(obj)); } catch (e) { } }
+function mondoCompleto(u) {
+  const lista = Object.keys(MONDO.oggetti).map(function (k) { return perClient(MONDO.oggetti[k]); });
+  for (let i = 0; i < lista.length || i === 0; i += 400) mandaA(u, { customPacketType: "rbCkMondo", tutti: i === 0, lista: lista.slice(i, i + 400) });
+}
+function aTutti(diff) {
+  online().forEach(function (a) { const u = userOf(a); if (u >= 0) mandaA(u, Object.assign({ customPacketType: "rbCkMondo" }, diff)); });
+}
+function annuncia(e) { aTutti({ lista: [perClient(e)] }); }
+// oggetto tolto dall'elenco: x = applica un'ultima volta e poi dimentica (originale ripristinato o oggetto eliminato)
+function annunciaTolto(id, fin) { aTutti({ lista: [Object.assign({ i: id, x: 1 }, fin || {})] }); }
+
+// ------------------------------------------------------------------ catalogo: i record "piazzabili" dei file .esm
+// Si legge una volta (qualche secondo) e si tiene in creation-kit-catalogo.json. Legge solo i gruppi principali dei tipi
+// che servono (gli altri, tra cui celle e mondi, si saltano senza leggerli).
+const TIPI_CATALOGO = ["STAT", "MSTT", "FURN", "CONT", "LIGH", "ACTI", "DOOR", "FLOR", "TREE", "MISC"];
+function loadOrder() {
+  const s = readJson("server-settings.json", {});
+  return (Array.isArray(s.loadOrder) ? s.loadOrder : []).map(function (p) {
+    p = String(p);
+    if (path.isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p)) return p;
+    return path.join(DIR, s.dataDir || "data", p);
+  });
+}
+function firmaFile(files) {
+  return files.map(function (f) { try { const st = fs.statSync(f); return path.basename(f) + ":" + st.size; } catch (e) { return path.basename(f) + ":?"; } }).join("|");
+}
+function leggiEsm(file, indice, out) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const size = fs.fstatSync(fd).size;
+    const hb = Buffer.alloc(24);
+    const rd = function (pos, n) { const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, pos); return b; };
+    // intestazione TES4: quanti master ha il file
+    fs.readSync(fd, hb, 0, 24, 0);
+    if (hb.toString("latin1", 0, 4) !== "TES4") throw new Error(path.basename(file) + " non sembra un file .esm");
+    const tes4 = rd(24, hb.readUInt32LE(4));
+    let masters = 0;
+    for (let o = 0; o + 6 <= tes4.length;) { const ft = tes4.toString("latin1", o, o + 4), fsz = tes4.readUInt16LE(o + 4); if (ft === "MAST") masters++; o += 6 + fsz; }
+    let pos = 24 + hb.readUInt32LE(4);
+    while (pos + 24 <= size) {
+      fs.readSync(fd, hb, 0, 24, pos);
+      const tag = hb.toString("latin1", 0, 4), gsize = hb.readUInt32LE(4);
+      if (tag !== "GRUP" || gsize < 24) break;
+      const label = hb.toString("latin1", 8, 12), gtype = hb.readInt32LE(12);
+      if (gtype === 0 && TIPI_CATALOGO.indexOf(label) >= 0) {
+        const blocco = rd(pos + 24, gsize - 24);
+        let o = 0;
+        while (o + 24 <= blocco.length) {
+          const rt = blocco.toString("latin1", o, o + 4), rs = blocco.readUInt32LE(o + 4), flags = blocco.readUInt32LE(o + 8), fid = blocco.readUInt32LE(o + 12);
+          if (rt === "GRUP") { o += rs; continue; }
+          const inizio = o + 24, fine = inizio + rs;
+          o = fine;
+          if (rt !== label || (flags & 0x20)) continue;           // cancellato
+          if ((fid >>> 24) !== masters) continue;                    // e' una modifica a un record di un altro file: c'e' gia'
+          let d = blocco.slice(inizio, fine);
+          if (flags & 0x40000) { if (!zlib) continue; try { d = zlib.inflateSync(d.slice(4)); } catch (e) { continue; } }
+          let ed = "", mod = "";
+          for (let q = 0, big = 0; q + 6 <= d.length;) {
+            const ft = d.toString("latin1", q, q + 4); let fsz = d.readUInt16LE(q + 4);
+            if (big) { fsz = big; big = 0; }
+            if (ft === "XXXX") { big = d.readUInt32LE(q + 6); q += 6 + 4; continue; }
+            if (ft === "EDID") ed = d.toString("latin1", q + 6, q + 6 + fsz).replace(/\0.*$/, "");
+            else if (ft === "MODL") mod = d.toString("latin1", q + 6, q + 6 + fsz).replace(/\0.*$/, "");
+            q += 6 + fsz;
+          }
+          const base = ((indice << 24) >>> 0) + (fid & 0xffffff);
+          out.push([base, rt, ed, mod]);
+        }
+      }
+      pos += gsize;
+    }
+  } finally { fs.closeSync(fd); }
+}
+const NOMI_CATEGORIE = {
+  edifici: "Edifici e architettura", dungeon: "Dungeon, rovine e caverne", arredo: "Arredamento", contenitori: "Contenitori",
+  luci: "Luci e fuochi", natura: "Natura (alberi, rocce, piante)", porte: "Porte", piccoli: "Oggetti piccoli (decorativi)",
+  decor: "Decorazioni e clutter", effetti: "Effetti (fumo, nebbia, acqua...)", attivatori: "Attivatori e meccanismi", altro: "Altro",
+};
+// i modelli dei DLC e del Creation Club stanno in una cartella in piu' (DLC01\Architecture\...): si toglie
+function senzaDlc(mod) { return String(mod).replace(/\//g, "\\").replace(/^(dlc0?[12]|_byoh|creationclub\\_shared|creationclub\\[^\\]+|creationclub)\\/i, ""); }
+function daSaltare(mod, ed) {
+  const m = senzaDlc(mod).toLowerCase(), e = String(ed).toLowerCase();
+  return /^(sky|loadscreenart|lod|weapons|magic|interface|cameras|test|alphatest|actors|armor|clothes)\\/.test(m) || /\\lod\\|_lod(_|$)|^inv_|^1stperson|^test|loadscreen/.test(m + "|" + e) || /_lod_?\d*$/.test(e);
+}
+function categoria(tipo, mod, ed) {
+  const m = senzaDlc(mod).toLowerCase();
+  const e = String(ed).toLowerCase();
+  if (tipo === "DOOR") return "porte";
+  if (tipo === "CONT") return "contenitori";
+  if (tipo === "LIGH") return "luci";
+  if (tipo === "FURN") return "arredo";
+  if (tipo === "TREE" || tipo === "FLOR") return "natura";
+  if (tipo === "MISC") return "piccoli";
+  if (tipo === "ACTI") return "attivatori";
+  if (/^effects\\|\\fx|fog|smoke|mist/.test(m) || /fx|fog|smoke|mist/.test(e) && tipo === "MSTT") return "effetti";
+  if (/^architecture\\/.test(m)) return "edifici";
+  if (/^dungeons\\/.test(m)) return "dungeon";
+  if (/^furniture\\/.test(m)) return "arredo";
+  if (/^(landscape|plants|trees)\\/.test(m)) return "natura";
+  if (/^clutter\\/.test(m)) return "decor";
+  if (/candle|lantern|brazier|torch|campfire|fire/.test(m)) return "luci";
+  return "altro";
+}
+function gruppo(mod, tipo) {
+  const orig = String(mod).replace(/\//g, "\\");
+  const dlc = /^dlc0?1\\/i.test(orig) ? " (Dawnguard)" : /^dlc0?2\\/i.test(orig) ? " (Dragonborn)" : /^_byoh\\/i.test(orig) ? " (Hearthfire)" : /^creationclub/i.test(orig) ? " (Creation Club)" : "";
+  const p = senzaDlc(orig).split("\\").filter(Boolean);
+  let g = p.length > 2 ? p[1] : (p.length === 2 ? p[0] : (tipo === "LIGH" ? "Luci invisibili (senza modello)" : tipo));
+  g = NOMI.nomeCartella(g);
+  return g.charAt(0).toUpperCase() + g.slice(1) + dlc;
+}
+function costruisciCatalogo(motivo) {
+  const files = loadOrder();
+  const firma = CATALOGO_VERSIONE + "#" + firmaFile(files);
+  const vecchio = readJson(CATALOGO_FILE, null);
+  if (vecchio && vecchio.firma === firma && Array.isArray(vecchio.voci)) { ST.catalogo = indicizza(vecchio.voci); return ST.catalogo; }
+  const t0 = Date.now();
+  const grezzi = [];
+  files.forEach(function (f, i) { try { leggiEsm(f, i, grezzi); } catch (e) { log("[CATALOGO] " + path.basename(f) + ": " + e); } });
+  const voci = [];
+  grezzi.forEach(function (r) {
+    const base = r[0], tipo = r[1], ed = r[2], mod = r[3];
+    if (!mod && tipo !== "LIGH") return;                                  // niente modello: non si vede
+    if (/marker/i.test(mod) || /marker$/i.test(ed) && tipo === "STAT") return;
+    if (mod && daSaltare(mod, ed)) return;                              // cielo, schermate di caricamento, armi in prima persona, LOD...
+    const c = categoria(tipo, mod, ed);
+    voci.push([base, tipo, ed, mod.replace(/\.nif$/i, ""), c, gruppo(mod, tipo), NOMI.nomeItaliano(ed, mod, tipo)]);
+  });
+  try { fs.writeFileSync(fileOf(CATALOGO_FILE), JSON.stringify({ firma: firma, creato: new Date().toISOString(), voci: voci })); } catch (e) { log("[CATALOGO] scrittura fallita " + e); }
+  log("[CATALOGO] (" + motivo + ") " + voci.length + " oggetti da " + files.length + " file in " + (Date.now() - t0) + " ms");
+  ST.catalogo = indicizza(voci);
+  return ST.catalogo;
+}
+function indicizza(voci) {
+  const cat = {}, perBase = {};
+  voci.forEach(function (v, i) {
+    perBase[v[0]] = i;
+    const c = cat[v[4]] = cat[v[4]] || { n: 0, g: {} };
+    c.n++; c.g[v[5]] = (c.g[v[5]] || 0) + 1;
+  });
+  const indice = Object.keys(NOMI_CATEGORIE).filter(function (k) { return cat[k]; }).map(function (k) {
+    return { id: k, nome: NOMI_CATEGORIE[k], n: cat[k].n, gruppi: Object.keys(cat[k].g).sort().map(function (g) { return [g, cat[k].g[g]]; }) };
+  });
+  return { voci: voci, perBase: perBase, indice: indice };
+}
+function catalogo() {
+  if (!ST.catalogo) { try { costruisciCatalogo("primo uso"); } catch (e) { log("[CATALOGO] errore " + (e && e.stack || e)); ST.catalogo = indicizza([]); } }
+  return ST.catalogo;
+}
+function infoBase(base) {
+  const c = catalogo();
+  const i = c.perBase[base];
+  if (i !== undefined) { const v = c.voci[i]; return { base: base, tipo: v[1], ed: v[2], mod: v[3], cat: v[4], it: v[6] || NOMI.nomeItaliano(v[2]) }; }
+  let tipo = "", ed = "";
+  try { const r = mp.lookupEspmRecordById(base); if (r && r.record) { tipo = String(r.record.type || ""); ed = String(r.record.editorId || ""); } } catch (e) { }
+  return { base: base, tipo: tipo, ed: ed, mod: "", cat: "", it: ed ? NOMI.nomeItaliano(ed) : "" };
+}
+function cerca(req) {
+  const c = catalogo();
+  const parole = String(req.q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+  const cat = String(req.cat || ""), gr = String(req.gr || "");
+  const da = Math.max(0, Math.floor(Number(req.da) || 0));
+  const ris = [];
+  let tot = 0;
+  for (let i = 0; i < c.voci.length; i++) {
+    const v = c.voci[i];
+    if (cat && v[4] !== cat) continue;
+    if (gr && v[5] !== gr) continue;
+    if (parole.length) {
+      const t = (v[2] + " " + v[3] + " " + hex(v[0]) + " " + (v[6] || "")).toLowerCase();
+      let ok = true; for (let p = 0; p < parole.length; p++) if (t.indexOf(parole[p]) < 0) { ok = false; break; }
+      if (!ok) continue;
+    }
+    if (tot >= da && ris.length < 150) ris.push([v[0], v[1], v[2], v[3], "", v[6] || v[2]]);
+    tot++;
+  }
+  return { tipo: "risultati", da: da, tot: tot, lista: ris, q: req.q || "", cat: cat, gr: gr };
+}
+
+// ------------------------------------------------------------------ messaggi al menu dell'admin
+function mandaUi(actor, o) {
+  const u = userOf(actor);
+  if (u < 0) return;
+  o.seq = Date.now() * 1000 + (ST.seq = (ST.seq + 1) % 1000);
+  mandaA(u, { customPacketType: "rbCkUi", ui: o });
+}
+function msg(actor, t) { mandaUi(actor, { tipo: "msg", msg: String(t) }); }
+function vista(actor, m) {
+  const c = catalogo();
+  const pid = pidOf(actor);
+  return {
+    tipo: "vista", admin: true, msg: m || "",
+    cat: c.indice, totCatalogo: c.voci.length,
+    recenti: ST.recenti[pid] || [],
+    annullabili: (ST.annulla[pid] || []).length,
+    modifiche: Object.keys(MONDO.oggetti).length,
+    cfg: { distanza: CFG.distanza_piazza, raggio: CFG.raggio_vicini, scalaMin: CFG.scala_min, scalaMax: CFG.scala_max, sposta: !!CFG.sposta_dopo_piazzato },
+  };
+}
+function infoOggetto(id, extra) {
+  const e = MONDO.oggetti[id];
+  const base = Number((extra && extra.base) || (e && e.base) || 0);
+  const ib = infoBase(base);
+  return Object.assign({ id: id, base: base, ed: ib.ed, it: ib.it, tipo: ib.tipo, mod: ib.mod, nuovo: isNuovo(id), modificato: !!e, nascosto: !!(e && e.nascosto), orig: e && e.orig || null }, e ? { pos: e.pos, rot: e.rot, scala: e.scala } : {});
+}
+
+// ------------------------------------------------------------------ annulla
+function ricordaAnnulla(actor, id, prima, cosa) {
+  const pid = pidOf(actor);
+  const s = ST.annulla[pid] = ST.annulla[pid] || [];
+  s.push({ id: id, prima: copia(prima), cosa: cosa });
+  while (s.length > CFG.annulla_max) s.shift();
+}
+function recente(actor, ib) {
+  const pid = pidOf(actor);
+  const r = (ST.recenti[pid] || []).filter(function (x) { return x[0] !== ib.base; });
+  r.unshift([ib.base, ib.tipo, ib.ed, ib.mod, "", ib.it || ib.ed]);
+  ST.recenti[pid] = r.slice(0, 15);
+}
+
+// ------------------------------------------------------------------ controlli sui numeri che arrivano dal gioco
+function vec(v, max) {
+  if (!Array.isArray(v) || v.length < 3) return null;
+  const o = [Number(v[0]), Number(v[1]), Number(v[2])];
+  for (let i = 0; i < 3; i++) if (!Number.isFinite(o[i]) || Math.abs(o[i]) > max) return null;
+  return o;
+}
+function angolo(a) { a = a % 360; if (a < 0) a += 360; return Math.round(a * 100) / 100; }
+function rotN(v) { const r = vec(v, 1e5); return r ? r.map(angolo) : null; }
+function scalaN(s) { const n = Number(s); if (!Number.isFinite(n)) return 1; return Math.round(Math.max(CFG.scala_min, Math.min(CFG.scala_max, n)) * 1000) / 1000; }
+function vicinoA(actor, pos) {
+  const ld = luogoOf(actor);
+  if (!ld) return false;
+  return Math.hypot(pos[0] - ld.pos[0], pos[1] - ld.pos[1], pos[2] - ld.pos[2]) <= CFG.distanza_max;
+}
+
+// ------------------------------------------------------------------ le operazioni
+function piazza(actor, base, pos, rot, scala, chi) {
+  const nNuovi = Object.keys(MONDO.oggetti).filter(isNuovo).length;
+  if (nNuovi >= CFG.max_oggetti_nuovi) throw new Error("ci sono già " + nNuovi + " oggetti creati (massimo " + CFG.max_oggetti_nuovi + ", si cambia in creation-kit.json)");
+  const id = mp.place(base);
+  if (!id) throw new Error("il server non ha creato l'oggetto (base 0x" + hex(base) + ")");
+  try { muoviNuovo(id, pos, rot, actor); } catch (e) { try { papyrus("Delete", id); } catch (e2) { } throw e; }
+  const ib = infoBase(base);
+  if (CFG.blocca_raccolta_oggetti && ib.tipo === "MISC") { try { papyrus("BlockActivation", id, [true]); } catch (e) { } }
+  const e = { id: id, nuovo: true, base: base, ed: ib.ed, tipo: ib.tipo, pos: posOf(id) || pos, rot: rot, scala: scala, nascosto: false, cella: cellaOf(id), autore: chi, data: new Date().toISOString() };
+  MONDO.oggetti[id] = e;
+  salvaMondo();
+  annuncia(e);
+  return e;
+}
+function trasforma(actor, id, pos, rot, scala, nascosto, prima, chi) {
+  const vecchio = MONDO.oggetti[id];
+  let e = vecchio ? copia(vecchio) : null;
+  if (isNuovo(id)) {
+    if (!e) throw new Error("questo oggetto l'ha creato un altro sistema della gamemode (per esempio i forzieri dei giganti): non lo tocco per non romperlo");
+    if (pos && rot) muoviNuovo(id, pos, rot, esiste(id) && cellaOf(id) === e.cella ? null : actor);
+  } else {
+    if (!e) {
+      const p0 = posOf(id) || (prima && vec(prima.pos, 1e7)), r0 = rotOf(id) || (prima && rotN(prima.rot)) || [0, 0, 0];
+      const ib = infoBase(Number(prima && prima.base) || 0);
+      e = { id: id, nuovo: false, base: ib.base, ed: ib.ed, tipo: ib.tipo, orig: { pos: p0 || pos, rot: r0, scala: prima && Number(prima.scala) > 0 ? Number(prima.scala) : 1 }, pos: p0 || pos, rot: r0, scala: prima && Number(prima.scala) > 0 ? Number(prima.scala) : 1, nascosto: false, cella: cellaOf(id), autore: chi, data: new Date().toISOString() };
+    }
+    if (pos && rot) muoviOriginale(id, pos, rot);
+  }
+  if (pos) e.pos = pos;
+  if (rot) e.rot = rot;
+  if (scala) e.scala = scala;
+  if (nascosto !== undefined && !!nascosto !== !!e.nascosto) { nascondi(id, nascosto); e.nascosto = !!nascosto; }
+  e.modificato_da = chi; e.data = new Date().toISOString();
+  if (isNuovo(id)) { const c = cellaOf(id); if (c) e.cella = c; }
+  MONDO.oggetti[id] = e;
+  salvaMondo();
+  annuncia(e);
+  return { e: e, prima: vecchio };
+}
+// riporta un oggetto allo stato "prima" (null = come non fosse mai stato toccato)
+function riportaA(actor, id, prima) {
+  const ora = MONDO.oggetti[id];
+  if (isNuovo(id)) {
+    if (!prima) {   // annullo la creazione: lo elimino
+      try { papyrus("Delete", id); } catch (e) { }
+      delete MONDO.oggetti[id]; salvaMondo(); annunciaTolto(id, { d: 1 });
+      return "eliminato";
+    }
+    if (!ora || !esiste(id)) {   // era stato eliminato: lo ricreo uguale (con un ID nuovo)
+      if (!vicinoA(actor, prima.pos)) throw new Error("per ricrearlo devi essere vicino a dove stava");
+      const e = piazza(actor, prima.base, prima.pos, prima.rot, prima.scala, prima.autore || "");
+      if (prima.nascosto) trasforma(actor, e.id, null, null, null, true, null, prima.autore || "");
+      return "ricreato";
+    }
+    trasforma(actor, id, prima.pos, prima.rot, prima.scala, prima.nascosto, null, "annulla");
+    return "riportato com'era";
+  }
+  if (!prima) {   // originale della mappa: torna com'era nel gioco
+    if (!ora) return "era già com'era";
+    if (ora.orig) muoviOriginale(id, ora.orig.pos, ora.orig.rot);
+    if (ora.nascosto) nascondi(id, false);
+    delete MONDO.oggetti[id]; salvaMondo();
+    annunciaTolto(id, ora.orig ? { p: ora.orig.pos, r: ora.orig.rot, s: ora.orig.scala, h: 0, eraNascosto: ora.nascosto ? 1 : 0 } : { h: 0, eraNascosto: 1 });
+    return "tornato com'era nel gioco";
+  }
+  if (!ora) {   // era stato ripristinato: si riparte dallo stato originale che avevamo salvato
+    const base = copia(prima);
+    if (base.orig) { base.pos = base.orig.pos; base.rot = base.orig.rot; base.scala = base.orig.scala; }
+    base.nascosto = false;
+    MONDO.oggetti[id] = base;
+  }
+  trasforma(actor, id, prima.pos, prima.rot, prima.scala, prima.nascosto, null, "annulla");
+  return "riportato com'era";
+}
+
+function gestisci(actor, req) {
+  if (!actor || !req || typeof req !== "object") return;
+  const op = String(req.op || "");
+  const u = userOf(actor);
+  if (op === "ciao") { log("[CLIENT] la parte di gioco è partita per il giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : "")); if (u >= 0) { ST.utenti[u] = actor; mondoCompleto(u); } return; }
+  if (op === "apri") log("[APRI] richiesta dal giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : " (non admin)"));   // tutti i giocatori: ricevono le modifiche
+  if (!isAdmin(actor)) {
+    log("[RIFIUTO] " + op + " da giocatore " + pidOf(actor) + " (non admin)");
+    mandaUi(actor, { tipo: "vista", admin: false });
+    if (u >= 0) mandaA(u, { customPacketType: "rbNotify", text: "Il Creation Kit è riservato agli admin." });
+    return;
+  }
+  if (u >= 0) ST.utenti[u] = actor;
+  const chi = nomeOf(actor) + " (" + pidOf(actor) + ")";
+  const id = Number(req.id) >>> 0;
+
+  if (op === "apri") { mandaUi(actor, vista(actor)); return; }
+  if (op === "cerca") { mandaUi(actor, cerca(req)); return; }
+  if (op === "catalogo_rifai") { ST.catalogo = null; try { fs.unlinkSync(fileOf(CATALOGO_FILE)); } catch (e) { } catalogo(); mandaUi(actor, vista(actor, "Catalogo riletto: " + ST.catalogo.voci.length + " oggetti.")); return; }
+
+  if (op === "piazza" || op === "duplica") {
+    let base = Math.floor(Number(req.base));
+    let rot = rotN(req.rot) || [0, 0, 0], scala = scalaN(req.scala || 1);
+    if (op === "duplica") {
+      const src = MONDO.oggetti[id];
+      base = Number(req.base) || (src && src.base) || 0;
+      if (src && !req.rot) rot = src.rot;
+      if (src && !req.scala) scala = src.scala || 1;
+    }
+    const pos = vec(req.pos, 1e7);
+    if (!(base > 0) || base > 0xfeffffff) { msg(actor, "Oggetto non valido."); return; }
+    if (!pos || !vicinoA(actor, pos)) { msg(actor, "Posizione non valida o troppo lontana da te."); return; }
+    const e = piazza(actor, base, pos, rot, scala, chi);
+    ricordaAnnulla(actor, e.id, null, "aggiunto " + (e.ed || hex(base)));
+    recente(actor, infoBase(base));
+    log("[PIAZZA] " + chi + " aggiunge " + (e.ed || "?") + " [0x" + hex(base) + "] id " + hex(e.id) + " a " + e.pos.map(Math.round).join(",") + " (" + e.cella + ")");
+    mandaUi(actor, { tipo: "piazzato", ogg: infoOggetto(e.id), msg: (op === "duplica" ? "Duplicato: " : "Aggiunto: ") + (e.ed || "0x" + hex(base)) + ".", recenti: ST.recenti[pidOf(actor)], annullabili: ST.annulla[pidOf(actor)].length, sposta: !!CFG.sposta_dopo_piazzato });
+    return;
+  }
+
+  if (op === "seleziona") {
+    if (!id) { msg(actor, "Nessun oggetto."); return; }
+    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id, { base: Number(req.base) || 0 }) });
+    return;
+  }
+
+  if (op === "vicini") {
+    const lista = (Array.isArray(req.lista) ? req.lista : []).slice(0, 120).map(function (x) {
+      const i = Number(x[0]) >>> 0, b = Number(x[1]) >>> 0, ib = infoBase(b), e = MONDO.oggetti[i];
+      return [i, b, Math.round(Number(x[2]) || 0), String(x[3] || "").slice(0, 60), ib.ed, ib.tipo, e ? (e.nuovo ? "nuovo" : e.nascosto ? "nascosto" : "modificato") : "", ib.it || ib.ed];
+    });
+    mandaUi(actor, { tipo: "vicini", lista: lista });
+    return;
+  }
+
+  if (op === "trasforma") {
+    const pos = vec(req.pos, 1e7), rot = rotN(req.rot), scala = scalaN(req.scala);
+    if (!id || !pos || !rot) { msg(actor, "Valori non validi."); return; }
+    if (!vicinoA(actor, pos)) { msg(actor, "Troppo lontano da te: avvicinati (massimo " + CFG.distanza_max + " unità)."); return; }
+    const r = trasforma(actor, id, pos, rot, scala, undefined, req.prima, chi);
+    ricordaAnnulla(actor, id, r.prima, "spostato " + (r.e.ed || hex(id)));
+    log("[SPOSTA] " + chi + " " + (r.e.ed || "?") + " id " + hex(id) + " -> pos " + pos.map(Math.round).join(",") + " rot " + rot.join(",") + " scala " + scala);
+    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id), msg: "Salvato per tutti.", annullabili: ST.annulla[pidOf(actor)].length });
+    return;
+  }
+
+  if (op === "nascondi" || op === "mostra") {
+    if (!id) { msg(actor, "Nessun oggetto."); return; }
+    const e0 = MONDO.oggetti[id];
+    const p = (req.prima && vec(req.prima.pos, 1e7)) || (e0 && e0.pos) || posOf(id);
+    if (!p) { msg(actor, "Non trovo l'oggetto."); return; }
+    const r = trasforma(actor, id, null, null, null, op === "nascondi", Object.assign({}, req.prima || {}, { pos: p, rot: (req.prima && req.prima.rot) || (e0 && e0.rot) }), chi);
+    if (!r.e.pos) r.e.pos = p;
+    ricordaAnnulla(actor, id, r.prima, (op === "nascondi" ? "nascosto " : "mostrato ") + (r.e.ed || hex(id)));
+    log("[" + op.toUpperCase() + "] " + chi + " " + (r.e.ed || "?") + " id " + hex(id));
+    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id), msg: op === "nascondi" ? "Nascosto per tutti." : "Di nuovo visibile.", annullabili: ST.annulla[pidOf(actor)].length });
+    return;
+  }
+
+  if (op === "elimina") {
+    if (!id) { msg(actor, "Nessun oggetto."); return; }
+    if (!isNuovo(id)) {   // gli originali della mappa non si possono cancellare dal file: si nascondono
+      req.op = "nascondi"; gestisci(actor, req); return;
+    }
+    const e = MONDO.oggetti[id];
+    if (!e) { msg(actor, "Questo oggetto non è stato creato col Creation Kit: non lo elimino."); return; }
+    try { papyrus("Delete", id); } catch (x) { log("[ELIMINA] Delete errore " + x); }
+    delete MONDO.oggetti[id]; salvaMondo(); annunciaTolto(id, { d: 1 });
+    ricordaAnnulla(actor, id, e, "eliminato " + (e.ed || hex(id)));
+    log("[ELIMINA] " + chi + " " + (e.ed || "?") + " id " + hex(id));
+    mandaUi(actor, { tipo: "eliminato", id: id, msg: "Eliminato.", annullabili: ST.annulla[pidOf(actor)].length });
+    return;
+  }
+
+  if (op === "ripristina") {   // originale della mappa: torna com'era nel gioco
+    if (!id || isNuovo(id)) { msg(actor, "Si possono ripristinare solo gli oggetti originali della mappa."); return; }
+    const e = MONDO.oggetti[id];
+    if (!e) { msg(actor, "Questo oggetto è già com'era."); return; }
+    const esito = riportaA(actor, id, null);
+    ricordaAnnulla(actor, id, e, "ripristinato " + (e.ed || hex(id)));
+    log("[RIPRISTINA] " + chi + " " + (e.ed || "?") + " id " + hex(id));
+    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id, { base: e.base }), msg: "Oggetto " + esito + ".", annullabili: ST.annulla[pidOf(actor)].length });
+    return;
+  }
+
+  if (op === "annulla") {
+    const s = ST.annulla[pidOf(actor)] || [];
+    const a = s.pop();
+    if (!a) { msg(actor, "Non c'è niente da annullare."); return; }
+    let esito;
+    try { esito = riportaA(actor, a.id, a.prima); } catch (x) { s.push(a); msg(actor, "Non posso annullare: " + (x && x.message || x)); return; }
+    log("[ANNULLA] " + chi + " annulla '" + a.cosa + "' (id " + hex(a.id) + "): " + esito);
+    const o = MONDO.oggetti[a.id] ? infoOggetto(a.id) : null;
+    mandaUi(actor, { tipo: o ? "selezione" : "eliminato", ogg: o, id: a.id, msg: "Annullato: " + a.cosa + " (" + esito + ").", annullabili: s.length });
+    return;
+  }
+
+  if (op === "modifiche") {
+    const ld = luogoOf(actor);
+    const qui = ld ? String(ld.cellOrWorldDesc || "") : "";
+    const tutte = !!req.tutte;
+    const lista = Object.keys(MONDO.oggetti).map(function (k) { return MONDO.oggetti[k]; }).map(function (e) {
+      const d = ld && e.pos && (!e.cella || !qui || e.cella === qui) ? Math.round(Math.hypot(e.pos[0] - ld.pos[0], e.pos[1] - ld.pos[1])) : -1;
+      return { id: e.id, ed: e.ed, it: infoBase(e.base).it || e.ed, tipo: e.tipo, nuovo: e.nuovo, nascosto: e.nascosto, d: d, autore: e.modificato_da || e.autore || "", data: e.data || "" };
+    }).filter(function (x) { return tutte || (x.d >= 0 && x.d <= 20000); }).sort(function (a, b) { return (a.d < 0 ? 1e9 : a.d) - (b.d < 0 ? 1e9 : b.d); }).slice(0, 300);
+    mandaUi(actor, { tipo: "modifiche", lista: lista, tot: Object.keys(MONDO.oggetti).length, tutte: tutte });
+    return;
+  }
+
+  if (op === "vai") {   // teletrasporta l'admin vicino a un oggetto modificato
+    const e = MONDO.oggetti[id];
+    if (!e || !e.pos) { msg(actor, "Non so dove si trova."); return; }
+    const ld = luogoOf(actor);
+    const cella = e.cella || (ld && ld.cellOrWorldDesc);
+    mp.set(actor, "locationalData", { cellOrWorldDesc: cella, pos: [e.pos[0] + 150, e.pos[1], e.pos[2] + 30], rot: ld && ld.rot || [0, 0, 0] });
+    log("[VAI] " + chi + " va da " + (e.ed || "?") + " id " + hex(id));
+    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id), msg: "Sei vicino a " + (e.ed || "l'oggetto") + "." });
+    return;
+  }
+
+  msg(actor, "Comando sconosciuto: " + op);
+}
+
+// ------------------------------------------------------------------ all'avvio del server: gli originali spostati tornano nella posizione nuova anche sul server
+if (!ST.ripristinatoAvvio) {
+  ST.ripristinatoAvvio = true;
+  setTimeout(function () {
+    const ks = Object.keys(MONDO.oggetti).filter(function (k) { const e = MONDO.oggetti[k]; return !e.nuovo; });
+    let i = 0, n = 0;
+    const t = setInterval(function () {
+      for (let c = 0; c < 20 && i < ks.length; c++, i++) {
+        const e = MONDO.oggetti[ks[i]]; if (!e) continue;
+        try { if (e.pos && e.rot && e.orig && (e.pos.join() !== e.orig.pos.join() || e.rot.join() !== e.orig.rot.join())) muoviOriginale(e.id, e.pos, e.rot); if (e.nascosto) nascondi(e.id, true); n++; } catch (x) { }
+      }
+      if (i >= ks.length) { clearInterval(t); if (ks.length) log("[AVVIO] " + n + " oggetti originali rimessi come li avete lasciati"); }
+    }, 200);
+    const mancanti = Object.keys(MONDO.oggetti).filter(function (k) { return MONDO.oggetti[k].nuovo && !esiste(Number(k)); });
+    if (mancanti.length) log("[AVVIO] attenzione: " + mancanti.length + " oggetti creati non ci sono più nel database di SkyMP (" + mancanti.slice(0, 10).map(function (k) { return hex(k); }).join(", ") + "...)");
+  }, 3000);
+  setTimeout(function () { try { catalogo(); } catch (e) { } }, 8000);   // il catalogo si prepara subito dopo l'avvio, cosi' il primo F8 e' veloce
+}
+
+// ------------------------------------------------------------------ collegamento con il gioco
+// Il gioco manda {customPacketType: "rbCk", req} (codice in creation-kit-client.js, inserito dal launcher nel client).
+const _prevCk = global.__rbCustomPacket;
+global.__rbCustomPacket = function (userId, rawContent) {
+  let c = null;
+  try { c = JSON.parse(rawContent); } catch (e) { }
+  if (c && c.customPacketType === "rbDbg" && /^\[CREATION KIT\]/.test(String(c.text || ""))) log("[GIOCO] " + c.text);
+  if (c && c.customPacketType === "rbCk") {
+    let actor = 0;
+    try { actor = mp.getUserActor(userId); } catch (e) { }
+    try { gestisci(actor, c.req); } catch (e) { log("[ERRORE] " + (c.req && c.req.op) + ": " + (e && e.stack || e)); try { msg(actor, "Errore: " + (e && e.message || e)); } catch (e2) { } }
+    return;
+  }
+  if (_prevCk) _prevCk(userId, rawContent);
+};
+if (!global.__rbCustomPacketRegistered) {
+  global.__rbCustomPacketRegistered = true;
+  mp.on("customPacket", function (userId, rawContent) { if (global.__rbCustomPacket) global.__rbCustomPacket(userId, rawContent); });
+}
+if (!global.__rbCkDisconnectReg) {
+  global.__rbCkDisconnectReg = true;
+  try { mp.on("disconnect", function (userId) { try { delete global.__rbCk.utenti[userId]; } catch (e) { } }); } catch (e) { }
+}
+
+log("[AVVIO] Creation Kit caricato: tasto " + CFG.tasto_nome + ", " + Object.keys(MONDO.oggetti).length + " modifiche nel mondo");
+
+module.exports = { gestisci: gestisci, isAdmin: isAdmin, costruisciCatalogo: costruisciCatalogo, leggiEsm: leggiEsm, categoria: categoria, MONDO: MONDO };

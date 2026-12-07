@@ -65,7 +65,8 @@
       "giganti-forzieri.json",
       "giganti-decor-ids.json",
       "evoked-ids.json",
-      "admins.json"
+      "admins.json",
+      "creation-kit-mondo.json"
     ],
     "impostazioni_server": {
       "enableConsoleCommandsForAll": true,
@@ -80,6 +81,12 @@
         "cartella": "team/alessio/mod-menu",
         "avvio": "admin-menu.js",
         "client": "admin-menu-client.js"
+      },
+      {
+        "nome": "Creation Kit",
+        "cartella": "team/alessio/creation-kit",
+        "avvio": "creation-kit.js",
+        "client": "creation-kit-client.js"
       }
     ]
   },
