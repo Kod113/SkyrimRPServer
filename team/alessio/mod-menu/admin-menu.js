@@ -166,6 +166,8 @@ function bersaglio(actor, a) {
 function gestisci(actor, req) {
   if (!actor || !req || typeof req !== "object") return;
   const op = String(req.op || "");
+  if (op === "ciao") { log("[CLIENT] il codice del menu è partito nel gioco del giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : "")); return; }
+  if (op === "apri") log("[APRI] richiesta dal giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : " (non admin)"));
   if (!isAdmin(actor)) { log("[RIFIUTO] " + op + " da giocatore " + pidOf(actor) + " (non admin)"); rifiuta(actor); return; }
   const chi = nomeOf(actor) + " (" + pidOf(actor) + ")";
   const pid = pidOf(actor);
@@ -399,6 +401,7 @@ function clientMain(ctx, D) {
   sp.on("update", function () {
     if (!vivo()) return;
     var now = Date.now();
+    if (!S.salutato) { S.salutato = true; manda({ op: "ciao" }); }
     // tasto del menu (pressione singola)
     var giu = false;
     try { giu = sp.Input.isKeyPressed(D.tasto); } catch (e) { }
