@@ -361,7 +361,18 @@
     if (appenaPremuto(D.tasto)) {
       if (S.manip) { fineManip(true); }
       if (S.aperto) chiudi();
-      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; mirino(); manda({ op: "apri" }); }
+      else if (!occupato() && now - S.attesa > 1500) {
+        S.attesa = now; S.avvisato = false;
+        manda({ op: "apri" });
+        nota("Creation Kit: apro il menu...");
+        try { mirino(); } catch (e) { dbg("mirino: " + (e && e.stack || e)); }
+      }
+    }
+    // il server non ha risposto: lo dico invece di non fare niente
+    if (S.attesa && !S.avvisato && now - S.attesa > 5000) {
+      S.avvisato = true; S.attesa = 0;
+      nota("Creation Kit: il server non risponde. Il Creation Kit non è caricato nel mondo (manca creation-kit.js o ha dato errore: vedi creation-kit-log.txt).");
+      dbg("F8 premuto ma nessuna risposta dal server in 5 secondi");
     }
     if (S.aperto) { var foc = true; try { foc = sp.browser.isFocused(); } catch (e) { } if (!foc) chiudi(); }
     while (S.coda.length) { try { esegui(S.coda.shift()); } catch (e) { stato("Errore: " + e); } }

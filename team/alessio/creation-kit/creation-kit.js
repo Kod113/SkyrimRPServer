@@ -625,6 +625,7 @@ const _prevCk = global.__rbCustomPacket;
 global.__rbCustomPacket = function (userId, rawContent) {
   let c = null;
   try { c = JSON.parse(rawContent); } catch (e) { }
+  if (c && c.customPacketType === "rbDbg" && /^\[CREATION KIT\]/.test(String(c.text || ""))) log("[GIOCO] " + c.text);
   if (c && c.customPacketType === "rbCk") {
     let actor = 0;
     try { actor = mp.getUserActor(userId); } catch (e) { }
