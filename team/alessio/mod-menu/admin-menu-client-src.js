@@ -28,6 +28,8 @@ function clientMain(ctx, D) {
     return false;
   }
   function manda(o) { try { ctx.sendEvent(o); } catch (e) { } }
+  function dbg(t) { try { if (ctx.dbg) ctx.dbg(t); } catch (e) { } }
+  var errori = 0;
   function libreria() { js("if(!window.__rbAdm){(" + D.lib + ")(" + JSON.stringify(D.cat) + "," + JSON.stringify(D.tastoInfo) + ");}"); }
   function apri(u) {
     libreria();
@@ -74,16 +76,22 @@ function clientMain(ctx, D) {
     if (a[0] !== "rbAdm") return;
     try { S.coda.push(JSON.parse(a[1])); } catch (x) { }
   });
+  var primo = true, t0 = Date.now();
   sp.on("update", function () {
+    if (primo && Date.now() - t0 > 3000) { primo = false; dbg("primo update, vivo=" + vivo() + " tok=" + tok + " storage=" + sp.storage.rbAdmTok); }
     if (!vivo()) return;
+    try { aggiorna(); } catch (e) { if (errori++ < 5) dbg("errore: " + (e && e.stack || e)); }
+  });
+  var avvio = Date.now(), ciao = 0;
+  function aggiorna() {
     var now = Date.now();
-    if (!S.salutato) { S.salutato = true; manda({ op: "ciao" }); }
+    if (ciao < 2 && now - avvio > (ciao === 0 ? 5000 : 30000)) { ciao++; manda({ op: "ciao" }); dbg("menu pronto, tasto " + D.tasto); }
     // tasto del menu (pressione singola)
     var giu = false;
     try { giu = sp.Input.isKeyPressed(D.tasto); } catch (e) { }
     if (giu && !S.giu) {
       if (S.aperto) chiudi();
-      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; manda({ op: "apri" }); }
+      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; manda({ op: "apri" }); dbg("tasto premuto, chiedo il menu"); }
     }
     S.giu = giu;
     // se il browser perde il fuoco (Esc) il menu si chiude
@@ -113,7 +121,7 @@ function clientMain(ctx, D) {
       }
       if (S.ni >= S.ids.length && S.aperto) js("window.__rbAdm&&window.__rbAdm.setNames(" + JSON.stringify(S.nomi) + ")");
     }
-  });
+  }
   for (var c = 0; c < D.cat.length; c++) for (var j = 0; j < D.cat[c].oggetti.length; j++) S.ids.push(D.cat[c].oggetti[j][0]);
 }
 
@@ -274,14 +282,15 @@ function creaClient(cfg, catalogo) {
     "    var sp = skyrimPlatform__WEBPACK_IMPORTED_MODULE_0__;",
     "    var emitter = function () { return _services_spApiInteractor__WEBPACK_IMPORTED_MODULE_13__.SpApiInteractor.getControllerInstance().emitter; };",
     "    var reg = false;",
-    "    var ctx = { sp: sp, sendEvent: function (req) { try { emitter().emit(\"sendMessage\", { message: { t: 1, contentJsonDump: JSON.stringify({ customPacketType: \"rbAdm\", req: req }) }, reliability: \"reliable\" }); } catch (e) { } } };",
+    "    var dbgSend = function (t) { try { emitter().emit(\"sendMessage\", { message: { t: 1, contentJsonDump: JSON.stringify({ customPacketType: \"rbDbg\", text: \"[MENU ADMIN] \" + t }) }, reliability: \"reliable\" }); } catch (e) { } };",
+    "    var ctx = { sp: sp, dbg: dbgSend, sendEvent: function (req) { try { emitter().emit(\"sendMessage\", { message: { t: 1, contentJsonDump: JSON.stringify({ customPacketType: \"rbAdm\", req: req }) }, reliability: \"reliable\" }); } catch (e) { } } };",
     "    try {",
     "        sp.on(\"update\", function () {",
     "            if (reg) return;",
     "            try { emitter().on(\"customPacketMessage\", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === \"rbAdmUi\") sp.storage.rbAdmUi = c.ui; } catch (x) { } }); reg = true; } catch (x) { }",
     "        });",
     "        (" + clientMain.toString() + ")(ctx, " + JSON.stringify(D) + ");",
-    "    } catch (e) { }",
+    "    } catch (e) { dbgSend(\"errore all'avvio: \" + (e && e.stack || e)); }",
     "})();",
     "",
   ].join("\n");
