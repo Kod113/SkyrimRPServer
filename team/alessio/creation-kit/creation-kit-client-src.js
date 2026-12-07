@@ -54,6 +54,7 @@ function clientMain(ctx, D) {
   function diffAng(a, b) { return Math.abs(((a - b) % 360 + 540) % 360 - 180); }
   // Sposta e gira davvero l'oggetto nel gioco. Gli oggetti statici (muri, case, rocce) con SetPosition/SetAngle non si
   // ridisegnano: si usa moveRefrToPosition di Skyrim Platform (lo stesso che usa SkyMP per i suoi oggetti), poi la scala.
+  // Attenzione: moveRefrToPosition passa gli angoli dritti al motore, che li vuole in RADIANTI (GetAngle/SetAngle sono in gradi).
   // Gli oggetti con la fisica (barili, cesti, mobili leggeri, oggetti piccoli) dopo lo spostamento ricadono o si
   // raddrizzano da soli: prima di muoverli li rendo "fermi" (motion type keyframed), come quelli gia' modificati.
   function blocca(r) {
@@ -70,7 +71,7 @@ function clientMain(ctx, D) {
         var fatto = false;
         try {
           var ws = r.getWorldSpace(), cell = ws ? null : r.getParentCell();
-          if (sp.TESModPlatform && sp.TESModPlatform.moveRefrToPosition && (ws || cell)) { sp.TESModPlatform.moveRefrToPosition(r, cell, ws, t.pos[0], t.pos[1], t.pos[2], t.rot[0], t.rot[1], t.rot[2]); fatto = true; }
+          if (sp.TESModPlatform && sp.TESModPlatform.moveRefrToPosition && (ws || cell)) { var R = Math.PI / 180; sp.TESModPlatform.moveRefrToPosition(r, cell, ws, t.pos[0], t.pos[1], t.pos[2], t.rot[0] * R, t.rot[1] * R, t.rot[2] * R); fatto = true; }   // gli angoli qui vanno in radianti (MoveTo_Impl del motore), non in gradi
         } catch (e) { }
         if (!fatto) { if (gira) r.setAngle(t.rot[0], t.rot[1], t.rot[2]); if (sposta) r.setPosition(t.pos[0], t.pos[1], t.pos[2]); }
       }

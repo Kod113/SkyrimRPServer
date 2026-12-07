@@ -110,13 +110,15 @@ prova("cambiare oggetto o chiudere il menu salva l'anteprima rimasta in sospeso"
 });
 prova("gli statici si spostano con moveRefrToPosition (si ridisegnano)", function () {
   const mosse = [];
-  sp.TESModPlatform = { moveRefrToPosition: (r, cell, ws, x, y, z, ax, ay, az) => { mosse.push([x, y, z, az]); R[r.getFormID()].pos = [x, y, z]; R[r.getFormID()].ang = [ax, ay, az]; } };
+  const G = 180 / Math.PI;   // come il motore: angoli in radianti
+  sp.TESModPlatform = { moveRefrToPosition: (r, cell, ws, x, y, z, ax, ay, az) => { mosse.push([x, y, z, Math.round(az * G * 100) / 100]); R[r.getFormID()].pos = [x, y, z]; R[r.getFormID()].ang = [ax * G, ay * G, az * G].map((v) => Math.round(v * 100) / 100); } };
   const ws = {}; const vecchio = refApi; 
   msg({ op: "scegli", id: 0x5000 });
   sp.Game.getFormEx = ((g) => (id) => g(id))(sp.Game.getFormEx);
   const from = sp.ObjectReference.from; sp.ObjectReference.from = (f) => { const r = from(f); if (r) r.getWorldSpace = () => ws; return r; };
-  msg({ op: "anteprima", pos: [5, 6, 7], rot: [0, 0, 12], scala: 1 });
+  msg({ op: "anteprima", pos: [5, 6, 7], rot: [10, 20, 12], scala: 1 });
   assert.deepStrictEqual(mosse[0], [5, 6, 7, 12]); assert.deepStrictEqual(casa.pos, [5, 6, 7]);
+  assert.deepStrictEqual(casa.ang, [10, 20, 12], "angoli convertiti in radianti per il motore: girato e inclinato giusto");
   sp.ObjectReference.from = from; delete sp.TESModPlatform;
   msg({ op: "salva", pos: [5, 6, 7], rot: [0, 0, 12], scala: 1 });
 });
