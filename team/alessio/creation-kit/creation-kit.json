@@ -1,0 +1,15 @@
+{
+  "_nota": "Impostazioni del Creation Kit. tasto = codice DirectX del tasto che apre il menu (66 = F8). admin = numeri di giocatore (profileId) che possono usarlo, oltre a quelli di admins.json, di admin-menu.json e al proprietario (1). Le distanze sono in unità di Skyrim (circa 70 = 1 metro). Dopo aver cambiato il tasto: node creation-kit-client-src.js",
+  "tasto": 66,
+  "tasto_nome": "F8",
+  "admin": [],
+  "distanza_piazza": 250,
+  "distanza_max": 6000,
+  "raggio_vicini": 1500,
+  "max_oggetti_nuovi": 5000,
+  "scala_min": 0.1,
+  "scala_max": 10,
+  "annulla_max": 50,
+  "sposta_dopo_piazzato": true,
+  "blocca_raccolta_oggetti": true
+}
