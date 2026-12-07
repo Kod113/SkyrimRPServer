@@ -1,4 +1,4 @@
-# Launcher Atronach RP (prototipo, v0.4.0)
+# Launcher Atronach RP (prototipo, v0.4.1)
 
 Specifica completa: `specs/platform/launcher.md`.
 
@@ -28,6 +28,8 @@ Serve solo **Skyrim Special Edition installato da Steam**.
    - se in `config.json` c'è `gamemode`, mette **la gamemode del team** (oggi quella di Davide, `team/davide/skymp-server`): copia `gamemode.js` e i file di dati nel mondo del giocatore (i file dello stato del mondo, `gamemode.stato_del_mondo`, solo se mancano), aggiunge le impostazioni del server che servono alla gamemode (`gamemode.impostazioni_server`, es. console per tutti), mette il **client della gamemode** al posto di quello base (copia del base in `%APPDATA%\AtronachRP\skymp5-client.originale.js`) e, nel mondo del giocatore, lo fa admin (`admins.json`).
 
 **Gamemode sempre aggiornata (v0.3.8).** A ogni apertura del launcher (e con **Ricontrolla**) il launcher chiede all'API di GitHub l'ultimo commit che ha cambiato `gamemode.cartella` sul ramo `gamemode.ramo` (`main`). Se è diverso da quello che il giocatore ha, scarica solo i file cambiati (i `.js` e `.json` della cartella, tranne `gamemode.escludi`), controlla ognuno con l'hash di git e solo alla fine sostituisce la versione vecchia (`%APPDATA%\AtronachRP\gamemode\attuale`, con `versione.json`). Al primo avvio la scarica tutta (circa 2,5 MB). Senza internet si gioca con quella che c'è. Quindi: **quello che entra in `main` nella cartella della gamemode arriva ai giocatori al loro avvio successivo**, senza rifare lo zip. Per tenere tutti su una versione precisa, in `gamemode.ramo` si scrive un commit al posto di `main`.
+
+**Moduli della gamemode (v0.4.1).** In `gamemode.moduli` di `config.json` si elencano cartelle del repo da aggiungere alla gamemode di Davide senza toccarla (oggi `team/alessio/mod-menu`, il mod-menu admin). Il launcher le scarica insieme alla gamemode (stesso controllo dei commit e degli hash; un file con lo stesso nome di uno della gamemode blocca l'aggiornamento) e avvia il mondo da `atronach-avvio.js`, che scrive lui e che carica `gamemode.js` e poi il file `avvio` di ogni modulo. SkyMP ricarica da solo solo il file da cui parte: per questo quando cambia un file il launcher riscrive `atronach-avvio.js`.
 4. Quando hanno tutti la spunta verde il pulsante diventa **GIOCA**. Ogni riga ha anche il suo pulsante, per sistemare un passo alla volta.
 
 In basso a sinistra: **Guida**, **Discord** (solo se in `config.json` c'è il link), **Report per lo staff** e **Icona sul Desktop** (la rifà se il giocatore l'ha cancellata).

@@ -1,0 +1,11 @@
+{
+  "_nota": "Impostazioni del mod-menu admin. tasto = codice DirectX del tasto che apre il menu (65 = F7). admin = numeri di giocatore (profileId) che possono usarlo, oltre a quelli di admins.json e al proprietario (1). I limiti valgono per ogni richiesta.",
+  "tasto": 65,
+  "tasto_nome": "F7",
+  "admin": [],
+  "max_oggetti": 1000,
+  "max_creature": 10,
+  "velocita_min": 50,
+  "velocita_max": 500,
+  "creature_extra": []
+}

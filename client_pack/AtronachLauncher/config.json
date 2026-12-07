@@ -73,7 +73,14 @@
         "multiplier": 1
       }
     },
-    "admin_locale": true
+    "admin_locale": true,
+    "moduli": [
+      {
+        "nome": "Mod-menu admin",
+        "cartella": "team/alessio/mod-menu",
+        "avvio": "admin-menu.js"
+      }
+    ]
   },
   "aggiornamento_launcher": {
     "repo": "Kod113/SkyrimRPServer",

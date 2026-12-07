@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.4.0'
+$Versione = '0.4.1'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -682,6 +682,8 @@ function Write-MondoSettings {
     npcEnabled  = $false
     npcSettings = @{}
   }
+  # Con i moduli il server parte da atronach-avvio.js (gamemode.js + moduli), altrimenti da gamemode.js
+  if ((Get-ModuliAvvio).Count) { $s['gamemodePath'] = $AvvioGamemode }
   # Impostazioni in più chieste dal gamemode del team (config.json -> gamemode.impostazioni_server)
   if ($Cfg.gamemode -and $Cfg.gamemode.impostazioni_server) {
     foreach ($p in $Cfg.gamemode.impostazioni_server.PSObject.Properties) { $s[$p.Name] = $p.Value }
@@ -865,13 +867,31 @@ function Update-Gamemode {
   $c = @(Invoke-GitHub $g.repo "commits?sha=$($g.ramo)&path=$($g.cartella)&per_page=1")
   if (-not $c -or -not $c[0].sha) { throw "Su GitHub non trovo la gamemode ($($g.cartella), ramo $($g.ramo))" }
   $commit = [string]$c[0].sha
-  if ($ora -and $ora.commit -eq $commit) { Write-Log "Gamemode già aggiornata ($($commit.Substring(0, 7)))"; return $false }
+  # I moduli (gamemode.moduli, es. il mod-menu admin di Alessio) stanno in altre cartelle del repo: si scaricano insieme alla gamemode
+  $moduli = [ordered]@{}
+  foreach ($m in @($g.moduli)) {
+    if (-not $m -or -not $m.cartella) { continue }
+    $cm = @(Invoke-GitHub $g.repo "commits?sha=$($g.ramo)&path=$($m.cartella)&per_page=1")
+    if (-not $cm -or -not $cm[0].sha) { throw "Su GitHub non trovo il modulo $($m.nome) ($($m.cartella))" }
+    $moduli[[string]$m.cartella] = [string]$cm[0].sha
+  }
+  $moduliUguali = $true
+  foreach ($k in $moduli.Keys) { if (-not ($ora -and $ora.moduli -and $ora.moduli.$k -eq $moduli[$k])) { $moduliUguali = $false } }
+  if ($ora -and $ora.commit -eq $commit -and $moduliUguali) { Write-Log "Gamemode già aggiornata ($($commit.Substring(0, 7)))"; return $false }
   $quando = ''
   try { $quando = ([datetime]$c[0].commit.committer.date).ToString('dd/MM/yyyy') } catch { }
 
   $elenco = Invoke-GitHub $g.repo "contents/$($g.cartella)?ref=$commit"
   $file = @(foreach ($f in $elenco) { if ($f.type -eq 'file' -and (Test-FileGamemode $f.name)) { $f } })
   if (-not ($file | Where-Object { $_.name -eq 'gamemode.js' })) { throw 'Nella cartella della gamemode su GitHub non c''è gamemode.js' }
+  foreach ($k in $moduli.Keys) {
+    $em = Invoke-GitHub $g.repo "contents/$($k)?ref=$($moduli[$k])"
+    foreach ($f in $em) {
+      if ($f.type -ne 'file' -or -not (Test-FileGamemode $f.name)) { continue }
+      if ($file | Where-Object { $_.name -eq $f.name }) { throw "Il file $($f.name) del modulo $k ha lo stesso nome di un file della gamemode" }
+      $file += $f
+    }
+  }
 
   $nuova = Join-Path $AppDir 'gamemode\nuova'
   if (Test-Path $nuova) { Remove-Item $nuova -Recurse -Force }
@@ -887,7 +907,7 @@ function Update-Gamemode {
     if ((Get-GitHash $dest) -ne $f.sha) { throw "Il file $($f.name) della gamemode non è arrivato intero. Controlla la connessione e riprova." }
     $hash[$f.name] = [string]$f.sha
   }
-  $info = [ordered]@{ commit = $commit; data = $quando; ramo = [string]$g.ramo; file = $hash }
+  $info = [ordered]@{ commit = $commit; data = $quando; ramo = [string]$g.ramo; file = $hash; moduli = $moduli }
   [System.IO.File]::WriteAllText((Join-Path $nuova 'versione.json'), ($info | ConvertTo-Json -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 
   # Scambio: la nuova diventa quella attuale. Le cartelle vecchie (anche gamemode\<commit> della v0.3.7) si tolgono.
@@ -958,6 +978,7 @@ function Install-GamemodeServer {
     elseif (Copy-SeDiverso $src $d) { $n++ }
   }
   if ($n) { Write-Log "Gamemode $($Cfg.gamemode.nome): $n file aggiornati nel tuo mondo" }
+  Write-AvvioGamemode $dir ($n -gt 0)
   if ($Cfg.gamemode.admin_locale -and $State.profileId) {
     $ap = Join-Path $dir 'admins.json'
     $ids = @()
@@ -968,6 +989,34 @@ function Install-GamemodeServer {
       Write-Log "Nel tuo mondo sei admin (numero $($State.profileId))"
     }
   }
+}
+
+# Con i moduli (gamemode.moduli) il server parte da atronach-avvio.js, che carica gamemode.js e poi ogni modulo.
+# SkyMP ricarica da solo solo il file da cui parte: quando cambia un file della gamemode o di un modulo, il launcher
+# riscrive atronach-avvio.js (cambia la riga "aggiornato") e così il mondo acceso carica i file nuovi.
+$AvvioGamemode = 'atronach-avvio.js'
+function Get-ModuliAvvio {
+  if (-not $Cfg.gamemode) { return @() }
+  return @(foreach ($m in @($Cfg.gamemode.moduli)) { if ($m -and $m.avvio) { [string]$m.avvio } })
+}
+function Write-AvvioGamemode($dir, [bool]$cambiato) {
+  $mod = Get-ModuliAvvio
+  $p = Join-Path $dir $AvvioGamemode
+  if (-not $mod.Count) { if (Test-Path $p) { Remove-Item $p -Force }; return }
+  if ((Test-Path $p) -and -not $cambiato) { return }
+  $lista = (@('gamemode.js') + $mod | ForEach-Object { "'" + ($_ -replace "'", '') + "'" }) -join ', '
+  $js = @(
+    '// Scritto dal launcher Atronach RP: carica la gamemode del team e poi i moduli. Non modificarlo a mano.',
+    "// aggiornato: $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))",
+    'const path = require("path");',
+    "for (const f of [$lista]) {",
+    '  const p = path.resolve(f);',
+    '  delete require.cache[p];',
+    '  try { require(p); } catch (e) { console.error("[atronach-avvio] " + f + ": " + ((e && e.stack) || e)); }',
+    '}'
+  ) -join "`n"
+  [System.IO.File]::WriteAllText($p, $js + "`n", (New-Object System.Text.UTF8Encoding($false)))
+  Write-Log "Avvio della gamemode con i moduli: $($mod -join ', ')"
 }
 
 function Start-Mondo {
