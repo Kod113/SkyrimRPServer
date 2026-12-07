@@ -1,7 +1,7 @@
 // Prova della parte di gioco del Creation Kit con un finto Skyrim Platform (sp). Uso: node prove/prova-client.js
 "use strict";
 const assert = require("assert"), path = require("path");
-const { clientMain, TASTI } = require(path.resolve(__dirname, "..", "creation-kit-client-src.js"));
+const { clientMain } = require(path.resolve(__dirname, "..", "creation-kit-client-src.js"));
 
 // ---------- finto gioco
 const R = {};   // formId locale -> oggetto
@@ -40,7 +40,7 @@ const ctx = {
   toLocal: (id) => remoti[id] || 0,
   toRemote: (loc) => { for (const k in remoti) if (remoti[k] === loc) return Number(k); return 0; },
 };
-const D = { tasto: 66, tasti: TASTI, distanza: 250, raggio: 1500, scalaMin: 0.1, scalaMax: 10, info: { tasto: "F8", js: 119, raggio: 1500 }, lib: "function(){}" };
+const D = { tasto: 66, distanza: 250, raggio: 1500, scalaMin: 0.1, scalaMax: 10, info: { tasto: "F8", js: 119, raggio: 1500 }, lib: "function(){}" };
 clientMain(ctx, D);
 let t = Date.now(); const realNow = Date.now; Date.now = () => t;
 function frame(n, ms) { for (let i = 0; i < (n || 1); i++) { t += (ms || 110); handlers.update.forEach((f) => f()); } }
@@ -81,27 +81,58 @@ prova("aggiungi: l'oggetto va davanti a te, girato verso di te", function () {
   handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "piazza", base: 0x1001 })] })); frame(1);
   const p = inviati.find((x) => x.op === "piazza"); assert.deepStrictEqual(p.pos, [250, 0, 0]); assert.deepStrictEqual(p.rot, [0, 0, 270]);
 });
-prova("oggetto aggiunto: appena compare parte lo spostamento col tastierino; Invio salva", function () {
-  remoti[0xff000b00] = 0xff800002; const n = nuovoRef(0xff800002, 0x1001, [250, 0, 0], [0, 0, 270]);
-  pacchetto("rbCkUi", { ui: { tipo: "piazzato", ogg: { id: 0xff000b00, base: 0x1001 }, sposta: true, msg: "Aggiunto" } }); frame(2);
+function msg(o) { handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify(o)] })); frame(1); }
+prova("oggetto aggiunto: appena compare diventa quello selezionato (senza tastierino)", function () {
+  remoti[0xff000b00] = 0xff800002; nuovoRef(0xff800002, 0x1001, [250, 0, 0], [0, 0, 270]);
   inviati.length = 0;
-  tasti[TASTI.avanti] = true; frame(30, 33); tasti[TASTI.avanti] = false; frame(1);   // guardi verso est (90): avanti = +x
-  assert.ok(n.pos[0] > 400, "si e' spostato avanti: " + n.pos[0]); assert.ok(Math.abs(n.pos[1]) < 0.01);
-  tasti[TASTI.giraDx] = true; frame(30, 33); tasti[TASTI.giraDx] = false; frame(1);
-  assert.ok(n.ang[2] > 300, "girato: " + n.ang[2]);
-  tasti[TASTI.grande] = true; frame(30, 33); tasti[TASTI.grande] = false; frame(1);
-  assert.ok(n.scala > 1.2);
-  premi(TASTI.salva);
-  const s = inviati.find((x) => x.op === "trasforma"); assert.ok(s); assert.strictEqual(s.id, 0xff000b00); assert.ok(s.pos[0] > 400); assert.deepStrictEqual(s.prima.pos, [250, 0, 0]);
+  pacchetto("rbCkUi", { ui: { tipo: "piazzato", ogg: { id: 0xff000b00, base: 0x1001 }, msg: "Aggiunto" } }); frame(2);
+  assert.ok(inviati.some((x) => x.op === "seleziona" && x.id === 0xff000b00));
 });
-prova("Backspace annulla lo spostamento e rimette l'oggetto com'era", function () {
-  handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "scegli", id: 0x5000 })] })); frame(1);
-  handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "sposta" })] })); frame(1);
-  const p0 = casa.pos.slice();
-  tasti[TASTI.su] = true; frame(20, 33); tasti[TASTI.su] = false; frame(1);
-  assert.ok(casa.pos[2] > p0[2]);
-  inviati.length = 0; premi(TASTI.annulla);
-  assert.deepStrictEqual(casa.pos, p0); assert.ok(!inviati.some((x) => x.op === "trasforma"));
+prova("dal menu: anteprima sposta subito l'oggetto nel gioco, salva lo manda al server con la posizione di prima", function () {
+  const n = R[0xff800002]; inviati.length = 0;
+  msg({ op: "anteprima", pos: [400, 10, 5], rot: [0, 0, 300], scala: 1.5 });
+  assert.deepStrictEqual(n.pos, [400, 10, 5]); assert.deepStrictEqual(n.ang, [0, 0, 300]); assert.strictEqual(n.scala, 1.5);
+  assert.ok(!inviati.some((x) => x.op === "trasforma"), "l'anteprima non salva");
+  pacchetto("rbCkMondo", { lista: [{ i: 0xff000b00, p: [250, 0, 0], r: [0, 0, 270], s: 1, h: 0, n: 1 }] }); frame(3);
+  assert.deepStrictEqual(n.pos, [400, 10, 5], "mentre lo modifichi il giro non lo rimette dov'era");
+  msg({ op: "salva", pos: [400, 10, 5], rot: [0, 0, 300], scala: 1.5 });
+  const s = inviati.find((x) => x.op === "trasforma"); assert.ok(s); assert.strictEqual(s.id, 0xff000b00);
+  assert.deepStrictEqual(s.pos, [400, 10, 5]); assert.deepStrictEqual(s.prima.pos, [250, 0, 0]);
+  frame(3); assert.deepStrictEqual(n.pos, [400, 10, 5], "dopo il salvataggio resta dove l'hai messo");
+});
+prova("cambiare oggetto o chiudere il menu salva l'anteprima rimasta in sospeso", function () {
+  msg({ op: "anteprima", pos: [420, 10, 5], rot: [0, 0, 300], scala: 1.5 });
+  inviati.length = 0;
+  msg({ op: "chiudi" });
+  const s = inviati.find((x) => x.op === "trasforma"); assert.ok(s); assert.deepStrictEqual(s.pos, [420, 10, 5]);
+});
+prova("gli statici si spostano con moveRefrToPosition (si ridisegnano)", function () {
+  const mosse = [];
+  sp.TESModPlatform = { moveRefrToPosition: (r, cell, ws, x, y, z, ax, ay, az) => { mosse.push([x, y, z, az]); R[r.getFormID()].pos = [x, y, z]; R[r.getFormID()].ang = [ax, ay, az]; } };
+  const ws = {}; const vecchio = refApi; 
+  msg({ op: "scegli", id: 0x5000 });
+  sp.Game.getFormEx = ((g) => (id) => g(id))(sp.Game.getFormEx);
+  const from = sp.ObjectReference.from; sp.ObjectReference.from = (f) => { const r = from(f); if (r) r.getWorldSpace = () => ws; return r; };
+  msg({ op: "anteprima", pos: [5, 6, 7], rot: [0, 0, 12], scala: 1 });
+  assert.deepStrictEqual(mosse[0], [5, 6, 7, 12]); assert.deepStrictEqual(casa.pos, [5, 6, 7]);
+  sp.ObjectReference.from = from; delete sp.TESModPlatform;
+  msg({ op: "salva", pos: [5, 6, 7], rot: [0, 0, 12], scala: 1 });
+});
+prova("volo: stacca dal personaggio e lascia il menu aperto; F8 riporta al menu", function () {
+  const foc = []; let fuoco = true; sp.browser.setFocused = (v) => { foc.push(v); fuoco = v; }; sp.browser.isFocused = () => fuoco;
+  const col = []; sp.Debug.toggleCollisions = () => col.push(1);
+  player.alpha = 1; const pf = sp.Game.getPlayer; sp.Game.getPlayer = () => Object.assign(refApi(player), { setAlpha: (a) => { player.alpha = a; }, setActorValue: () => { }, modActorValue: () => { } });
+  js.length = 0; mirino = 0x5000;
+  premi(66); pacchetto("rbCkUi", { ui: { tipo: "vista", admin: true, cat: [], recenti: [] } }); frame(1);
+  assert.ok(js.some((c) => c.indexOf("__rbCk.show()") >= 0));
+  msg({ op: "volo" });
+  assert.strictEqual(col.length, 1); assert.strictEqual(player.alpha, 0.15); assert.strictEqual(foc[foc.length - 1], false);
+  js.length = 0; frame(3);
+  assert.ok(!js.some((c) => c.indexOf("hide()") >= 0), "il menu resta aperto mentre voli");
+  premi(66);
+  assert.strictEqual(foc[foc.length - 1], true, "F8 rimette il mouse nel menu: " + JSON.stringify(foc));
+  msg({ op: "volo" }); assert.strictEqual(col.length, 2); assert.strictEqual(player.alpha, 1);
+  msg({ op: "chiudi" }); sp.Game.getPlayer = pf; mirino = 0;
 });
 prova("oggetti vicini: manda l'elenco al server senza personaggi", function () {
   inviati.length = 0;
@@ -109,12 +140,10 @@ prova("oggetti vicini: manda l'elenco al server senza personaggi", function () {
   const v = inviati.find((x) => x.op === "vicini"); const ids = v.lista.map((x) => x[0]);
   assert.ok(ids.includes(0x5000)); assert.ok(ids.includes(0xff000a00)); assert.ok(!ids.includes(0x14));
 });
-prova("applica dal menu e nascondi", function () {
+prova("nascondi l'oggetto selezionato", function () {
   inviati.length = 0;
-  handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "scegli", id: 0x5000 })] })); frame(1);
-  handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "applica", pos: [1, 2, 3], rot: [0, 0, 10], scala: 1 })] })); frame(1);
-  const a = inviati.find((x) => x.op === "trasforma"); assert.deepStrictEqual(a.pos, [1, 2, 3]); assert.deepStrictEqual(casa.pos, [1, 2, 3]);
-  handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "nascondi" })] })); frame(1);
+  msg({ op: "scegli", id: 0x5000 });
+  msg({ op: "nascondi" });
   assert.ok(inviati.some((x) => x.op === "nascondi" && x.id === 0x5000 && x.prima));
 });
 Date.now = realNow;

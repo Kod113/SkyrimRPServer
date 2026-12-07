@@ -30,12 +30,19 @@
 const fs = require("fs");
 const path = require("path");
 let zlib = null; try { zlib = require("zlib"); } catch (e) { }
+// nomi italiani degli oggetti (creation-kit-nomi.js, accanto a questo file); se manca si usano gli editor ID inglesi
+let NOMI = { nomeItaliano: function (ed) { return ed; }, nomeCartella: function (c) { return c; } };
+for (const d of [process.cwd(), __dirname]) {
+  const pn = path.join(d, "creation-kit-nomi.js");
+  if (!fs.existsSync(pn)) continue;
+  try { delete require.cache[pn]; NOMI = require(pn); break; } catch (e) { }
+}
 
 const DIR = process.cwd();
 const OWNER_IDS = [1];
 const MONDO_FILE = "creation-kit-mondo.json";
 const CATALOGO_FILE = "creation-kit-catalogo.json";
-const CATALOGO_VERSIONE = 2;
+const CATALOGO_VERSIONE = 3;
 
 function fileOf(n) { return path.join(DIR, n); }
 function readJson(n, def) { try { return JSON.parse(fs.readFileSync(fileOf(n), "utf8")); } catch (e) { return def; } }
@@ -233,8 +240,14 @@ const NOMI_CATEGORIE = {
   luci: "Luci e fuochi", natura: "Natura (alberi, rocce, piante)", porte: "Porte", piccoli: "Oggetti piccoli (decorativi)",
   decor: "Decorazioni e clutter", effetti: "Effetti (fumo, nebbia, acqua...)", attivatori: "Attivatori e meccanismi", altro: "Altro",
 };
+// i modelli dei DLC e del Creation Club stanno in una cartella in piu' (DLC01\Architecture\...): si toglie
+function senzaDlc(mod) { return String(mod).replace(/\//g, "\\").replace(/^(dlc0?[12]|_byoh|creationclub\\_shared|creationclub\\[^\\]+|creationclub)\\/i, ""); }
+function daSaltare(mod, ed) {
+  const m = senzaDlc(mod).toLowerCase(), e = String(ed).toLowerCase();
+  return /^(sky|loadscreenart|lod|weapons|magic|interface|cameras|test|alphatest|actors|armor|clothes)\\/.test(m) || /\\lod\\|_lod(_|$)|^inv_|^1stperson|^test|loadscreen/.test(m + "|" + e) || /_lod_?\d*$/.test(e);
+}
 function categoria(tipo, mod, ed) {
-  const m = String(mod).toLowerCase().replace(/\//g, "\\");
+  const m = senzaDlc(mod).toLowerCase();
   const e = String(ed).toLowerCase();
   if (tipo === "DOOR") return "porte";
   if (tipo === "CONT") return "contenitori";
@@ -253,10 +266,12 @@ function categoria(tipo, mod, ed) {
   return "altro";
 }
 function gruppo(mod, tipo) {
-  const p = String(mod).replace(/\//g, "\\").split("\\").filter(Boolean);
-  let g = p.length > 2 ? p[1] : (p.length === 2 ? p[0] : (tipo === "LIGH" ? "luci invisibili (senza modello)" : tipo));
-  g = g.replace(/([a-z])([A-Z])/g, "$1 $2");
-  return g.charAt(0).toUpperCase() + g.slice(1);
+  const orig = String(mod).replace(/\//g, "\\");
+  const dlc = /^dlc0?1\\/i.test(orig) ? " (Dawnguard)" : /^dlc0?2\\/i.test(orig) ? " (Dragonborn)" : /^_byoh\\/i.test(orig) ? " (Hearthfire)" : /^creationclub/i.test(orig) ? " (Creation Club)" : "";
+  const p = senzaDlc(orig).split("\\").filter(Boolean);
+  let g = p.length > 2 ? p[1] : (p.length === 2 ? p[0] : (tipo === "LIGH" ? "Luci invisibili (senza modello)" : tipo));
+  g = NOMI.nomeCartella(g);
+  return g.charAt(0).toUpperCase() + g.slice(1) + dlc;
 }
 function costruisciCatalogo(motivo) {
   const files = loadOrder();
@@ -271,8 +286,9 @@ function costruisciCatalogo(motivo) {
     const base = r[0], tipo = r[1], ed = r[2], mod = r[3];
     if (!mod && tipo !== "LIGH") return;                                  // niente modello: non si vede
     if (/marker/i.test(mod) || /marker$/i.test(ed) && tipo === "STAT") return;
+    if (mod && daSaltare(mod, ed)) return;                              // cielo, schermate di caricamento, armi in prima persona, LOD...
     const c = categoria(tipo, mod, ed);
-    voci.push([base, tipo, ed, mod.replace(/\.nif$/i, ""), c, gruppo(mod, tipo)]);
+    voci.push([base, tipo, ed, mod.replace(/\.nif$/i, ""), c, gruppo(mod, tipo), NOMI.nomeItaliano(ed, mod, tipo)]);
   });
   try { fs.writeFileSync(fileOf(CATALOGO_FILE), JSON.stringify({ firma: firma, creato: new Date().toISOString(), voci: voci })); } catch (e) { log("[CATALOGO] scrittura fallita " + e); }
   log("[CATALOGO] (" + motivo + ") " + voci.length + " oggetti da " + files.length + " file in " + (Date.now() - t0) + " ms");
@@ -298,10 +314,10 @@ function catalogo() {
 function infoBase(base) {
   const c = catalogo();
   const i = c.perBase[base];
-  if (i !== undefined) { const v = c.voci[i]; return { base: base, tipo: v[1], ed: v[2], mod: v[3], cat: v[4] }; }
+  if (i !== undefined) { const v = c.voci[i]; return { base: base, tipo: v[1], ed: v[2], mod: v[3], cat: v[4], it: v[6] || NOMI.nomeItaliano(v[2]) }; }
   let tipo = "", ed = "";
   try { const r = mp.lookupEspmRecordById(base); if (r && r.record) { tipo = String(r.record.type || ""); ed = String(r.record.editorId || ""); } } catch (e) { }
-  return { base: base, tipo: tipo, ed: ed, mod: "", cat: "" };
+  return { base: base, tipo: tipo, ed: ed, mod: "", cat: "", it: ed ? NOMI.nomeItaliano(ed) : "" };
 }
 function cerca(req) {
   const c = catalogo();
@@ -315,11 +331,11 @@ function cerca(req) {
     if (cat && v[4] !== cat) continue;
     if (gr && v[5] !== gr) continue;
     if (parole.length) {
-      const t = (v[2] + " " + v[3] + " " + hex(v[0])).toLowerCase();
+      const t = (v[2] + " " + v[3] + " " + hex(v[0]) + " " + (v[6] || "")).toLowerCase();
       let ok = true; for (let p = 0; p < parole.length; p++) if (t.indexOf(parole[p]) < 0) { ok = false; break; }
       if (!ok) continue;
     }
-    if (tot >= da && ris.length < 150) ris.push([v[0], v[1], v[2], v[3]]);
+    if (tot >= da && ris.length < 150) ris.push([v[0], v[1], v[2], v[3], "", v[6] || v[2]]);
     tot++;
   }
   return { tipo: "risultati", da: da, tot: tot, lista: ris, q: req.q || "", cat: cat, gr: gr };
@@ -349,7 +365,7 @@ function infoOggetto(id, extra) {
   const e = MONDO.oggetti[id];
   const base = Number((extra && extra.base) || (e && e.base) || 0);
   const ib = infoBase(base);
-  return Object.assign({ id: id, base: base, ed: ib.ed, tipo: ib.tipo, mod: ib.mod, nuovo: isNuovo(id), modificato: !!e, nascosto: !!(e && e.nascosto), orig: e && e.orig || null }, e ? { pos: e.pos, rot: e.rot, scala: e.scala } : {});
+  return Object.assign({ id: id, base: base, ed: ib.ed, it: ib.it, tipo: ib.tipo, mod: ib.mod, nuovo: isNuovo(id), modificato: !!e, nascosto: !!(e && e.nascosto), orig: e && e.orig || null }, e ? { pos: e.pos, rot: e.rot, scala: e.scala } : {});
 }
 
 // ------------------------------------------------------------------ annulla
@@ -362,7 +378,7 @@ function ricordaAnnulla(actor, id, prima, cosa) {
 function recente(actor, ib) {
   const pid = pidOf(actor);
   const r = (ST.recenti[pid] || []).filter(function (x) { return x[0] !== ib.base; });
-  r.unshift([ib.base, ib.tipo, ib.ed, ib.mod]);
+  r.unshift([ib.base, ib.tipo, ib.ed, ib.mod, "", ib.it || ib.ed]);
   ST.recenti[pid] = r.slice(0, 15);
 }
 
@@ -507,7 +523,7 @@ function gestisci(actor, req) {
   if (op === "vicini") {
     const lista = (Array.isArray(req.lista) ? req.lista : []).slice(0, 120).map(function (x) {
       const i = Number(x[0]) >>> 0, b = Number(x[1]) >>> 0, ib = infoBase(b), e = MONDO.oggetti[i];
-      return [i, b, Math.round(Number(x[2]) || 0), String(x[3] || "").slice(0, 60), ib.ed, ib.tipo, e ? (e.nuovo ? "nuovo" : e.nascosto ? "nascosto" : "modificato") : ""];
+      return [i, b, Math.round(Number(x[2]) || 0), String(x[3] || "").slice(0, 60), ib.ed, ib.tipo, e ? (e.nuovo ? "nuovo" : e.nascosto ? "nascosto" : "modificato") : "", ib.it || ib.ed];
     });
     mandaUi(actor, { tipo: "vicini", lista: lista });
     return;
@@ -581,7 +597,7 @@ function gestisci(actor, req) {
     const tutte = !!req.tutte;
     const lista = Object.keys(MONDO.oggetti).map(function (k) { return MONDO.oggetti[k]; }).map(function (e) {
       const d = ld && e.pos && (!e.cella || !qui || e.cella === qui) ? Math.round(Math.hypot(e.pos[0] - ld.pos[0], e.pos[1] - ld.pos[1])) : -1;
-      return { id: e.id, ed: e.ed, tipo: e.tipo, nuovo: e.nuovo, nascosto: e.nascosto, d: d, autore: e.modificato_da || e.autore || "", data: e.data || "" };
+      return { id: e.id, ed: e.ed, it: infoBase(e.base).it || e.ed, tipo: e.tipo, nuovo: e.nuovo, nascosto: e.nascosto, d: d, autore: e.modificato_da || e.autore || "", data: e.data || "" };
     }).filter(function (x) { return tutte || (x.d >= 0 && x.d <= 20000); }).sort(function (a, b) { return (a.d < 0 ? 1e9 : a.d) - (b.d < 0 ? 1e9 : b.d); }).slice(0, 300);
     mandaUi(actor, { tipo: "modifiche", lista: lista, tot: Object.keys(MONDO.oggetti).length, tutte: tutte });
     return;
