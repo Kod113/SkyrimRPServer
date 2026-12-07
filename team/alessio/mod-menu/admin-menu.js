@@ -401,13 +401,13 @@ function clientMain(ctx, D) {
   sp.on("update", function () {
     if (!vivo()) return;
     var now = Date.now();
-    if (!S.salutato) { S.salutato = true; manda({ op: "ciao" }); }
+    if (!S.salutato) { S.salutato = true; manda({ op: "ciao" }); if (D.diag) { nota("[diagnosi] menu admin pronto: premi " + D.tastoInfo.nome); try { sp.printConsole("[menu admin] codice partito"); } catch (e) { } } }
     // tasto del menu (pressione singola)
     var giu = false;
     try { giu = sp.Input.isKeyPressed(D.tasto); } catch (e) { }
     if (giu && !S.giu) {
       if (S.aperto) chiudi();
-      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; manda({ op: "apri" }); }
+      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; manda({ op: "apri" }); if (D.diag) nota("[diagnosi] F7 premuto, chiedo il menu al server"); }
     }
     S.giu = giu;
     // se il browser perde il fuoco (Esc) il menu si chiude
@@ -416,6 +416,7 @@ function clientMain(ctx, D) {
     while (S.coda.length) { try { esegui(S.coda.shift()); } catch (e) { } }
     // risposte del server
     var u = ui();
+    if (D.diag && u && u.seq !== S.seq && S.seq !== null) { try { sp.printConsole("[menu admin] risposta del server " + u.seq + " admin=" + u.admin); } catch (e) { } }
     if (u && u.seq !== undefined) {
       if (S.seq === null) S.seq = u.seq;   // dati rimasti da una sessione vecchia: si ignorano
       else if (u.seq !== S.seq) {
@@ -586,10 +587,17 @@ function keyCodeBrowser(dx) {
 const CAT_CLIENT = (CATALOGO.categorie || []).map(function (c) { return { nome: c.nome, oggetti: c.oggetti || [] }; });
 mp.makeEventSource(EVENT, "(" + clientMain.toString() + ")(ctx, " + JSON.stringify({
   tasto: Number(CFG.tasto) || 65,
+  diag: !!CFG.diagnosi,
   tastoInfo: { nome: String(CFG.tasto_nome || "F7"), js: keyCodeBrowser(Number(CFG.tasto) || 65) },
   cat: CAT_CLIENT,
   lib: browserLib.toString(),
 }) + ");");
+
+// Diagnosi ("diagnosi": true in admin-menu.json): un event source minuscolo, per capire se il problema e' la dimensione del menu
+if (CFG.diagnosi) {
+  mp.makeEventSource("_onRbAdminPing", 'ctx.sp.once("update", function () { try { ctx.sp.Debug.notification("[diagnosi] ping del menu admin arrivato"); } catch (e) { } ctx.sendEvent("ping"); });');
+  mp._onRbAdminPing = function (actor) { log("[DIAGNOSI] ping ricevuto dal giocatore " + pidOf(actor)); };
+}
 
 log("[AVVIO] mod-menu admin caricato: tasto " + CFG.tasto_nome + ", " + CREATURE.length + " creature, " + CAT_CLIENT.reduce(function (s, c) { return s + c.oggetti.length; }, 0) + " oggetti nel catalogo");
 
