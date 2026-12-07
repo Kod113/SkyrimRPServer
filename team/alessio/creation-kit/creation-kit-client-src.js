@@ -21,7 +21,7 @@ function clientMain(ctx, D) {
   function vivo() { return sp.storage.rbCkTok === tok; }
   var S = {
     aperto: false, attesa: 0, avvisato: false, giu: false, coda: [], M: {}, chiavi: [], ci: 0, sporco: true, noi: {}, bloccati: {},
-    sel: null, inizio: null, inModifica: null, attendo: null, lampeggia: null, libOk: false, ciao: 0, avvio: Date.now(), volo: false, libero: false, hT: 0, h: null,
+    sel: null, inizio: null, inModifica: null, attendo: null, lampeggia: null, libOk: false, ciao: 0, avvio: Date.now(), volo: false, libero: false, logRot: 0, hT: 0, h: null,
   };
   function js(code) { try { sp.browser.executeJavaScript(code); } catch (e) { } }
   function nota(t) { try { sp.Debug.notification(String(t)); } catch (e) { } }
@@ -73,7 +73,15 @@ function clientMain(ctx, D) {
           var ws = r.getWorldSpace(), cell = ws ? null : r.getParentCell();
           if (sp.TESModPlatform && sp.TESModPlatform.moveRefrToPosition && (ws || cell)) { var R = Math.PI / 180; sp.TESModPlatform.moveRefrToPosition(r, cell, ws, t.pos[0], t.pos[1], t.pos[2], t.rot[0] * R, t.rot[1] * R, t.rot[2] * R); fatto = true; }   // gli angoli qui vanno in radianti (MoveTo_Impl del motore), non in gradi
         } catch (e) { }
-        if (!fatto) { if (gira) r.setAngle(t.rot[0], t.rot[1], t.rot[2]); if (sposta) r.setPosition(t.pos[0], t.pos[1], t.pos[2]); }
+        // La rotazione la rimetto anche con SetAngle di Papyrus (gradi): su alcuni oggetti (es. le case aggiunte) lo
+        // spostamento del motore cambia la posizione ma non gira il modello.
+        if (gira) { try { r.setAngle(t.rot[0], t.rot[1], t.rot[2]); } catch (e) { } }
+        if (!fatto && sposta) r.setPosition(t.pos[0], t.pos[1], t.pos[2]);
+        if (gira && S.logRot < 6) {   // nel registro: per capire se il gioco gira davvero l'oggetto
+          S.logRot++;
+          var d2 = trasf(r);
+          dbg("rotazione " + (r.getFormID() >>> 0).toString(16) + ": chiesta " + t.rot.map(Math.round).join(",") + ", ora " + d2.rot.map(Math.round).join(",") + (fatto ? " (motore + SetAngle)" : " (SetAngle)"));
+        }
       }
       if (t.scala && Math.abs(c.scala - t.scala) > 0.002) r.setScale(t.scala);
     } catch (e) { }
