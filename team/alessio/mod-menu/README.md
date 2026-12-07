@@ -1,0 +1,54 @@
+# Mod-menu admin (alessio)
+
+Un menu per gli admin del server, dentro il gioco. **Si apre e si chiude con F7** (Skyrim non lo usa; SkyMP usa già F1, F2 e F6). Si chiude anche con Esc o con la ✕.
+
+## Chi lo vede
+
+Solo gli admin. Il menu si apre solo se il server risponde che sei admin, e il server ricontrolla a ogni richiesta. Sono admin:
+
+- il proprietario (numero di giocatore 1, come nella gamemode);
+- i numeri in `admins.json` del server (nel proprio mondo il launcher ci mette il giocatore stesso; sul server condiviso si aggiungono con `dai_admin_<ID>`);
+- i numeri in `"admin"` di `admin-menu.json`.
+
+Chi non è admin e preme F7 vede solo l'avviso "Il menu admin è riservato agli admin".
+
+## Cosa fa
+
+| Scheda | Cosa si può fare |
+|---|---|
+| **Giocatori** | elenco dei giocatori online (nome, numero, vita, dove sono). Per ognuno: *Vai da lui*, *Porta qui*, *Cura*, *Dai oggetto*, *Espelli* (chiede conferma). In fondo: *Raggiungi il giocatore n.* per teletrasportarti da un giocatore scrivendo il suo numero |
+| **Oggetti** | dare oggetti a sé o a un altro giocatore: catalogo per categoria con ricerca (nomi in italiano letti dal gioco) oppure *ID libero* in esadecimale (es. `f` = oro). Massimo 1000 per volta |
+| **Creature** | evoca le creature della gamemode di Davide vicino a te (massimo 10 per volta). Usa il suo `evoca`, quindi cadaveri, loot e pulizia sono quelli di sempre |
+| **Il mio personaggio** | *Godmode* (la vita torna sempre piena e i colpi fanno 999, come il `godmod` della gamemode), *Noclip* (passi attraverso muri e terreno), *Velocità* dal 50% al 500%, *Nome* e *Aspetto* (menu di creazione del personaggio) **solo per questa sessione** |
+
+**Comando da console:** `raggiungi_<numero>` (per esempio `raggiungi_219972`) ti teletrasporta dal giocatore con quel numero, senza aprire il menu. Solo per gli admin.
+
+Aspetto e nome tornano quelli di prima quando esci dal gioco (o se il server si riavvia). C'è anche il pulsante *Torna all'aspetto e al nome di prima*. Godmode, noclip e velocità si spengono quando esci.
+
+Ogni azione viene scritta in `admin-menu-log.txt` nella cartella del server: chi, cosa, a chi.
+
+## File
+
+| File | Cosa è |
+|---|---|
+| `admin-menu.js` | Parte server: controlla che chi chiede sia admin e fa le azioni |
+| `admin-menu-client-src.js` | Parte di gioco (tasto, finestra del menu, noclip, velocità). Dopo una modifica, o se cambi il tasto, lancia `node admin-menu-client-src.js` |
+| `admin-menu-client.js` | Generato dal file sopra: è il pezzo che il launcher inserisce nel client |
+| `admin-menu.json` | Impostazioni: tasto (`65` = F7), admin in più, limiti |
+| `admin-menu-oggetti.json` | Catalogo degli oggetti (1719), generato da `team/davide/skymp-server/raccolta-oggetti.txt` |
+
+Il gioco e il server si parlano con i `customPacket` (`rbAdm` dal gioco, `rbAdmUi` dal server), come il resto della gamemode. Gli *event source* di SkyMP sarebbero stati più comodi (niente da inserire nel client), ma nel nostro client non partono: provato in gioco il 7 dicembre.
+
+## Come si carica
+
+- **Mondo del giocatore (launcher Atronach RP ≥ 0.4.1):** il launcher scarica questa cartella insieme alla gamemode (`gamemode.moduli` in `config.json`), avvia il server da `atronach-avvio.js`, che carica `gamemode.js` e poi `admin-menu.js`, e quando installa `skymp5-client.js` nella cartella di Skyrim ci inserisce `admin-menu-client.js` subito prima di `var FormView = /** @class */`. Il file di Davide nel repo non cambia.
+- **Server acceso a mano (es. quello condiviso):** copia `admin-menu.js`, `admin-menu.json` e `admin-menu-oggetti.json` accanto a `gamemode.js` e aggiungi in fondo a `gamemode.js`:
+  ```js
+  try { const p = require("path").resolve("admin-menu.js"); delete require.cache[p]; require(p); } catch (e) { }
+  ```
+  I giocatori devono avere il client con `admin-menu-client.js` inserito (lo fa il launcher).
+
+## Prove
+
+- Con un finto server e un browser: tutte le azioni, i controlli admin, il menu e i clic.
+- In gioco (Alessio, 7 dicembre, mondo locale): il menu si apre con F7 e funziona.

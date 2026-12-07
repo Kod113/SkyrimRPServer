@@ -17,6 +17,11 @@
 
 ---
 
+## 2026-12-07
+
+- `[mod]` **Mod-menu admin** (`team/alessio/mod-menu/`): si apre con F7, solo per gli admin (proprietario, `admins.json`, lista in `admin-menu.json`; il server ricontrolla ogni richiesta). Giocatori online con vai da / porta qui / cura / espelli; oggetti a sé o ad altri (catalogo di 1719 oggetti con nomi italiani letti dal gioco, o ID libero); evoca le creature della gamemode; godmode, noclip, velocità; nome e aspetto solo per la sessione (tornano originali all'uscita). La parte di gioco (`admin-menu-client.js`) il launcher la inserisce nella sua copia di `skymp5-client.js`: gli event source di SkyMP nel nostro client non partono (provato in gioco), quindi menu e server si parlano con i customPacket come il resto della gamemode. Il file di Davide nel repo non cambia. Ogni azione in `admin-menu-log.txt`. Comando da console `raggiungi_<numero>` (e campo nel menu) per teletrasportarsi da un giocatore. Provato con un finto server e un browser e in gioco nel mondo locale di Alessio. — alessio
+- `[setup]` Launcher Atronach RP v0.4.1: **moduli della gamemode** (`gamemode.moduli` in `config.json`). Il launcher scarica anche le cartelle dei moduli (oggi il mod-menu admin) insieme alla gamemode di Davide, con lo stesso controllo dei commit e degli hash, e avvia il mondo da `atronach-avvio.js`, che carica `gamemode.js` e poi i moduli. La parte di gioco di un modulo (`client`) la inserisce nel client della gamemode quando lo installa nella cartella di Skyrim. Quando cambia un file, il launcher riscrive `atronach-avvio.js` così il mondo acceso si ricarica. Da provare su Windows. — alessio
+
 ## 2026-12-06
 
 - `[setup]` Launcher Atronach RP v0.4.0: **si installa e si aggiorna da solo.** La copia dello zip (riconoscibile da `versione.json`, scritto dalla Action con `comms/versione_launcher.py`) si copia in `%LOCALAPPDATA%\AtronachRP\launcher` e mette l'icona sul Desktop e nel menu Start; a ogni apertura confronta i suoi file con `client_pack/AtronachLauncher` su `main` (`aggiornamento_launcher` in `config.json`), scarica solo quelli cambiati (controllati con l'hash di git) e si riapre. Così si cambia per esempio l'indirizzo del server per tutti senza ridistribuire lo zip. La copia del repo non si installa e non si aggiorna. `Avvia Atronach RP.bat` avvisa se è stato aperto da dentro lo zip. Da provare su Windows. — david
