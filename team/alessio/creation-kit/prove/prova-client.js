@@ -36,7 +36,7 @@ const sp = {
 };
 let mirino = 0;
 const ctx = {
-  sp: sp, sendEvent: (o) => inviati.push(o), dbg: (t) => { throw new Error("dbg: " + t); },
+  sp: sp, coda: [], sendEvent: (o) => inviati.push(o), dbg: (t) => { if (/errore/.test(t)) throw new Error("dbg: " + t); },
   toLocal: (id) => remoti[id] || 0,
   toRemote: (loc) => { for (const k in remoti) if (remoti[k] === loc) return Number(k); return 0; },
 };
@@ -44,7 +44,7 @@ const D = { tasto: 66, tasti: TASTI, distanza: 250, raggio: 1500, scalaMin: 0.1,
 clientMain(ctx, D);
 let t = Date.now(); const realNow = Date.now; Date.now = () => t;
 function frame(n, ms) { for (let i = 0; i < (n || 1); i++) { t += (ms || 110); handlers.update.forEach((f) => f()); } }
-function pacchetto(tp, d) { storage.rbCkIn.push({ t: tp, d: d }); }
+function pacchetto(tp, d) { ctx.coda.push({ t: tp, d: d }); }
 function premi(k, n) { tasti[k] = true; frame(n || 1); tasti[k] = false; frame(1); }
 let ok = 0; function prova(n, fn) { fn(); ok++; console.log("ok  " + n); }
 
@@ -71,6 +71,10 @@ prova("F8 guardando un oggetto: lo seleziona e chiede il menu", function () {
   premi(66);
   assert.ok(inviati.some((x) => x.op === "seleziona" && x.id === 0x5000)); assert.ok(inviati.some((x) => x.op === "apri"));
   mirino = 0;
+  js.length = 0;
+  pacchetto("rbCkUi", { ui: { tipo: "vista", admin: true, cat: [], recenti: [] } }); frame(1);
+  assert.ok(js.some((c) => c.indexOf("__rbCk.show()") >= 0), "il menu si apre quando il server risponde");
+  premi(66);   // F8 di nuovo: chiude
 });
 prova("aggiungi: l'oggetto va davanti a te, girato verso di te", function () {
   player.ang = [0, 0, 90]; inviati.length = 0;

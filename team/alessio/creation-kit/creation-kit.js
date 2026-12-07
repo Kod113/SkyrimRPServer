@@ -462,7 +462,8 @@ function gestisci(actor, req) {
   if (!actor || !req || typeof req !== "object") return;
   const op = String(req.op || "");
   const u = userOf(actor);
-  if (op === "ciao") { if (u >= 0) { ST.utenti[u] = actor; mondoCompleto(u); } return; }   // tutti i giocatori: ricevono le modifiche
+  if (op === "ciao") { log("[CLIENT] la parte di gioco è partita per il giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : "")); if (u >= 0) { ST.utenti[u] = actor; mondoCompleto(u); } return; }
+  if (op === "apri") log("[APRI] richiesta dal giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : " (non admin)"));   // tutti i giocatori: ricevono le modifiche
   if (!isAdmin(actor)) {
     log("[RIFIUTO] " + op + " da giocatore " + pidOf(actor) + " (non admin)");
     mandaUi(actor, { tipo: "vista", admin: false });

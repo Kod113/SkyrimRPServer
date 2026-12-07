@@ -3,11 +3,11 @@
     var sp = skyrimPlatform__WEBPACK_IMPORTED_MODULE_0__;
     var emitter = function () { return _services_spApiInteractor__WEBPACK_IMPORTED_MODULE_13__.SpApiInteractor.getControllerInstance().emitter; };
     var misc = function () { return _worldViewMisc__WEBPACK_IMPORTED_MODULE_12__; };
-    var reg = false;
+    var reg = false, coda = [];   // pacchetti del server per il Creation Kit (non in sp.storage: li' un push puo' perdersi)
     var invia = function (o) { emitter().emit("sendMessage", { message: { t: 1, contentJsonDump: JSON.stringify(o) }, reliability: "reliable" }); };
     var dbgSend = function (t) { try { invia({ customPacketType: "rbDbg", text: "[CREATION KIT] " + t }); } catch (e) { } };
     var ctx = {
-        sp: sp, dbg: dbgSend,
+        sp: sp, dbg: dbgSend, coda: coda,
         sendEvent: function (req) { try { invia({ customPacketType: "rbCk", req: req }); } catch (e) { } },
         toLocal: function (id) { try { return misc().remoteIdToLocalId(id) || 0; } catch (e) { return 0; } },
         toRemote: function (id) { try { return misc().localIdToRemoteId(id) || 0; } catch (e) { return 0; } }
@@ -15,14 +15,13 @@
     try {
         sp.on("update", function () {
             if (reg) return;
-            try { emitter().on("customPacketMessage", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === "rbCkMondo" || c.customPacketType === "rbCkUi") { if (!sp.storage.rbCkIn) sp.storage.rbCkIn = []; sp.storage.rbCkIn.push({ t: c.customPacketType, d: c }); } } catch (x) { } }); reg = true; } catch (x) { }
+            try { emitter().on("customPacketMessage", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === "rbCkMondo" || c.customPacketType === "rbCkUi") coda.push({ t: c.customPacketType, d: c }); } catch (x) { } }); reg = true; } catch (x) { }
         });
         (function clientMain(ctx, D) {
   var sp = ctx.sp;
   var tok = Math.random();
   sp.storage.rbCkTok = tok;   // se la gamemode si ricarica, la copia vecchia di questo codice si spegne
   function vivo() { return sp.storage.rbCkTok === tok; }
-  if (!sp.storage.rbCkIn) sp.storage.rbCkIn = [];
   var K = D.tasti;
   var S = {
     aperto: false, attesa: 0, giu: {}, coda: [], M: {}, chiavi: [], ci: 0, sporco: true, fatti: {}, noi: {}, bloccati: {},
@@ -350,9 +349,9 @@
   });
   function aggiorna() {
     var now = Date.now(), dt = Math.min(0.1, (now - S.ultimoT) / 1000); S.ultimoT = now;
-    if (S.ciao < 1 && now - S.avvio > 6000) { S.ciao++; manda({ op: "ciao" }); }
+    if (S.ciao < 1 && now - S.avvio > 6000) { S.ciao++; manda({ op: "ciao" }); dbg("pronto (tasto " + D.tasto + ")"); }
     // pacchetti del server
-    var q = sp.storage.rbCkIn;
+    var q = ctx.coda;
     while (q && q.length) {
       var pk = q.shift();
       try { if (pk.t === "rbCkMondo") ricevi(pk.d); else if (pk.t === "rbCkUi") daServer(pk.d.ui); } catch (x) { if (errori++ < 5) dbg("pacchetto: " + x); }
@@ -364,6 +363,7 @@
       else if (!occupato() && now - S.attesa > 1500) {
         S.attesa = now; S.avvisato = false;
         manda({ op: "apri" });
+        dbg("tasto premuto: chiedo il menu al server");
         nota("Creation Kit: apro il menu...");
         try { mirino(); } catch (e) { dbg("mirino: " + (e && e.stack || e)); }
       }
