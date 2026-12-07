@@ -29,19 +29,22 @@ Ogni azione viene scritta in `admin-menu-log.txt` nella cartella del server: chi
 
 | File | Cosa è |
 |---|---|
-| `admin-menu.js` | Il modulo: parte server (controlli e azioni) e il codice che SkyMP manda al gioco (tasto, menu, noclip, velocità) |
+| `admin-menu.js` | Parte server: controlla che chi chiede sia admin e fa le azioni |
+| `admin-menu-client-src.js` | Parte di gioco (tasto, finestra del menu, noclip, velocità). Dopo una modifica, o se cambi il tasto, lancia `node admin-menu-client-src.js` |
+| `admin-menu-client.js` | Generato dal file sopra: è il pezzo che il launcher inserisce nel client |
 | `admin-menu.json` | Impostazioni: tasto (`65` = F7), admin in più, limiti |
 | `admin-menu-oggetti.json` | Catalogo degli oggetti (1719), generato da `team/davide/skymp-server/raccolta-oggetti.txt` |
 
-Non serve cambiare `skymp5-client.js`: il codice del menu arriva ai giocatori dal server (event source di SkyMP).
+Il gioco e il server si parlano con i `customPacket` (`rbAdm` dal gioco, `rbAdmUi` dal server), come il resto della gamemode. Gli *event source* di SkyMP sarebbero stati più comodi (niente da inserire nel client), ma nel nostro client non partono: provato in gioco il 7 dicembre.
 
 ## Come si carica
 
-- **Mondo del giocatore (launcher Atronach RP ≥ 0.4.1):** il launcher scarica questa cartella insieme alla gamemode (`gamemode.moduli` in `config.json`) e avvia il server da `atronach-avvio.js`, che carica `gamemode.js` e poi `admin-menu.js`.
-- **Server acceso a mano (es. quello condiviso):** copia i tre file accanto a `gamemode.js` e aggiungi in fondo a `gamemode.js`:
+- **Mondo del giocatore (launcher Atronach RP ≥ 0.4.1):** il launcher scarica questa cartella insieme alla gamemode (`gamemode.moduli` in `config.json`), avvia il server da `atronach-avvio.js`, che carica `gamemode.js` e poi `admin-menu.js`, e quando installa `skymp5-client.js` nella cartella di Skyrim ci inserisce `admin-menu-client.js` subito prima di `var FormView = /** @class */`. Il file di Davide nel repo non cambia.
+- **Server acceso a mano (es. quello condiviso):** copia `admin-menu.js`, `admin-menu.json` e `admin-menu-oggetti.json` accanto a `gamemode.js` e aggiungi in fondo a `gamemode.js`:
   ```js
   try { const p = require("path").resolve("admin-menu.js"); delete require.cache[p]; require(p); } catch (e) { }
   ```
+  I giocatori devono avere il client con `admin-menu-client.js` inserito (lo fa il launcher).
 
 ## Da provare in gioco
 

@@ -12,6 +12,8 @@
 // Come si carica: il launcher Atronach RP mette questo file accanto a gamemode.js e avvia il server con
 // atronach-avvio.js, che carica prima gamemode.js e poi questo modulo. Sul server si puo' anche
 // aggiungere a mano, in fondo a gamemode.js:  require(require("path").resolve("admin-menu.js"));
+// Questo file e' la parte server. La parte di gioco (tasto e finestra) e' in admin-menu-client.js, che il launcher
+// inserisce nella sua copia di skymp5-client.js.
 //
 // Sicurezza: il menu e' solo un'interfaccia. Ogni richiesta arriva al server, che controlla che chi la
 // manda sia admin (proprietario 1, admins.json o "admin" di admin-menu.json) prima di fare qualsiasi cosa.
@@ -23,8 +25,6 @@ const fs = require("fs");
 const path = require("path");
 
 const DIR = process.cwd();
-const UI_PROP = "rbAdmUi";          // proprieta' (solo del proprietario) con cui il server manda al client i dati del menu
-const EVENT = "_onRbAdmin";         // evento con cui il client manda al server le richieste del menu
 const OWNER_IDS = [1];              // come OWNER_PROFILE_IDS della gamemode
 const SESSIONE_FILE = "admin-menu-sessione.json";   // aspetto e nome originali di chi li ha cambiati
 
@@ -147,11 +147,14 @@ function vista(actor, msg) {
     max: { oggetti: CFG.max_oggetti, creature: CFG.max_creature, velMin: CFG.velocita_min, velMax: CFG.velocita_max },
   };
 }
-function manda(actor, msg) {
-  try { mp.set(actor, UI_PROP, vista(actor, msg)); } catch (e) { log("[UI] invio fallito: " + e); }
+function mandaUi(actor, ui) {
+  const u = userOf(actor);
+  if (u < 0) return;
+  try { mp.sendCustomPacket(u, JSON.stringify({ customPacketType: "rbAdmUi", ui: ui })); } catch (e) { log("[UI] invio fallito: " + e); }
 }
+function manda(actor, msg) { mandaUi(actor, vista(actor, msg)); }
 function rifiuta(actor) {
-  try { mp.set(actor, UI_PROP, { seq: Date.now() * 1000 + (ST.seq = (ST.seq + 1) % 1000), admin: false }); } catch (e) { }
+  mandaUi(actor, { seq: Date.now() * 1000 + (ST.seq = (ST.seq + 1) % 1000), admin: false });
   notify(actor, "Il menu admin è riservato agli admin.");
 }
 
@@ -325,280 +328,27 @@ if (!global.__rbAdmAvviato) {
   Object.keys(sessione()).forEach(function (k) { ripristina(Number(k)); });
 }
 
-// ------------------------------------------------------------------ registrazione presso SkyMP
-try {
-  mp.makeProperty(UI_PROP, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: "ctx.sp.storage.rbAdmUi = ctx.value;", updateNeighbor: "" });
-} catch (e) { log("[AVVIO] makeProperty: " + e); }
-
-mp[EVENT] = function (actor, req) {
-  try { gestisci(actor, req); } catch (e) { log("[ERRORE] " + (req && req.op) + ": " + (e && e.stack || e)); try { manda(actor, "Errore: " + e); } catch (e2) { } }
+// ------------------------------------------------------------------ collegamento con il gioco
+// Il gioco manda {customPacketType: "rbAdm", req} (codice del menu dentro skymp5-client.js, inserito dal launcher:
+// vedi admin-menu-client.js). Gli event source di SkyMP nel nostro client non partono, per questo si usano i customPacket
+// come fa tutta la gamemode.
+const _prevAdm = global.__rbCustomPacket;
+global.__rbCustomPacket = function (userId, rawContent) {
+  let c = null;
+  try { c = JSON.parse(rawContent); } catch (e) { }
+  if (c && c.customPacketType === "rbAdm") {
+    let actor = 0;
+    try { actor = mp.getUserActor(userId); } catch (e) { }
+    try { gestisci(actor, c.req); } catch (e) { log("[ERRORE] " + (c.req && c.req.op) + ": " + (e && e.stack || e)); try { manda(actor, "Errore: " + e); } catch (e2) { } }
+    return;
+  }
+  if (_prevAdm) _prevAdm(userId, rawContent);
 };
-
-// ------------------------------------------------------------------ codice che gira nel gioco (client)
-// Viene mandato a ogni giocatore come "event source" di SkyMP: non serve cambiare skymp5-client.js.
-// Per chi non e' admin non fa niente: il menu si apre solo quando il server risponde che sei admin.
-function clientMain(ctx, D) {
-  var sp = ctx.sp;
-  var tok = Math.random();
-  sp.storage.rbAdmTok = tok;   // se la gamemode si ricarica, la copia vecchia di questo codice si spegne
-  function vivo() { return sp.storage.rbAdmTok === tok; }
-  var S = { aperto: false, attesa: 0, seq: null, giu: false, coda: [], fatto: { god: false, noclip: false, vel: 100 }, nomi: null, ni: 0, ids: [], libOk: false, ultimo: null };
-  function ui() { var u = sp.storage.rbAdmUi; if (!u) { var m = sp.storage.ownerModel; u = m && m.rbAdmUi; } return u; }
-  function js(code) { try { sp.browser.executeJavaScript(code); } catch (e) { } }
-  function nota(t) { try { sp.Debug.notification(String(t)); } catch (e) { } }
-  function occupato() {
-    var menu = ["Console", "Main Menu", "Loading Menu", "RaceSex Menu", "MessageBoxMenu", "Journal Menu"];
-    for (var i = 0; i < menu.length; i++) { try { if (sp.Ui.isMenuOpen(menu[i])) return true; } catch (e) { } }
-    return false;
-  }
-  function manda(o) { try { ctx.sendEvent(o); } catch (e) { } }
-  function libreria() { js("if(!window.__rbAdm){(" + D.lib + ")(" + JSON.stringify(D.cat) + "," + JSON.stringify(D.tastoInfo) + ");}"); }
-  function apri(u) {
-    libreria();
-    js("window.__rbAdm.show(" + JSON.stringify(u) + ")");
-    if (S.nomi && S.ni >= S.ids.length) js("window.__rbAdm.setNames(" + JSON.stringify(S.nomi) + ")");
-    try { sp.browser.setVisible(true); sp.browser.setFocused(true); } catch (e) { }
-    S.aperto = true;
-    if (!S.nomi) { S.nomi = []; S.ni = 0; }
-  }
-  function chiudi() {
-    js("window.__rbAdm&&window.__rbAdm.hide()");
-    if (S.aperto) { try { sp.browser.setFocused(false); } catch (e) { } }
-    S.aperto = false;
-  }
-  function applica(io) {
-    var pl = sp.Game.getPlayer();
-    if (!pl) return;
-    if (io.god !== S.fatto.god) { try { sp.Debug.setGodMode(!!io.god); } catch (e) { } S.fatto.god = !!io.god; }
-    if (io.noclip !== S.fatto.noclip) { try { sp.Debug.toggleCollisions(); } catch (e) { } S.fatto.noclip = !!io.noclip; }
-    if (io.vel !== S.fatto.vel) {
-      try {
-        pl.setActorValue("SpeedMult", io.vel);
-        pl.modActorValue("CarryWeight", 0.1); pl.modActorValue("CarryWeight", -0.1);   // il gioco applica la velocita' nuova solo quando cambia il peso trasportabile
-      } catch (e) { }
-      S.fatto.vel = io.vel;
-    }
-  }
-  var TIPI_OGGETTO = [23, 26, 27, 30, 31, 32, 41, 42, 45, 46, 52];   // pergamena, armatura, libro, ingrediente, luce, oggetto, arma, munizione, chiave, pozione, gemma
-  function esegui(m) {
-    if (m.op === "chiudi") { chiudi(); return; }
-    if (m.op === "dai" && m.libero) {
-      var f = null;
-      try { f = sp.Game.getFormEx(Number(m.id)); } catch (e) { }
-      var tipo = -1; try { tipo = f ? f.getType() : -1; } catch (e) { }
-      if (!f || TIPI_OGGETTO.indexOf(tipo) < 0) { js("window.__rbAdm&&window.__rbAdm.status(" + JSON.stringify("L'ID 0x" + Number(m.id).toString(16) + " non è un oggetto che si può dare.") + ")"); return; }
-      try { m.nome = f.getName() || m.nome; } catch (e) { }
-    }
-    if (m.op === "aspetto") chiudi();
-    manda(m);
-  }
-  sp.on("browserMessage", function (e) {
-    if (!vivo()) return;
-    var a = (e && e.arguments) || [];
-    if (a[0] !== "rbAdm") return;
-    try { S.coda.push(JSON.parse(a[1])); } catch (x) { }
-  });
-  sp.on("update", function () {
-    if (!vivo()) return;
-    var now = Date.now();
-    if (!S.salutato) { S.salutato = true; manda({ op: "ciao" }); if (D.diag) { nota("[diagnosi] menu admin pronto: premi " + D.tastoInfo.nome); try { sp.printConsole("[menu admin] codice partito"); } catch (e) { } } }
-    // tasto del menu (pressione singola)
-    var giu = false;
-    try { giu = sp.Input.isKeyPressed(D.tasto); } catch (e) { }
-    if (giu && !S.giu) {
-      if (S.aperto) chiudi();
-      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; manda({ op: "apri" }); if (D.diag) nota("[diagnosi] F7 premuto, chiedo il menu al server"); }
-    }
-    S.giu = giu;
-    // se il browser perde il fuoco (Esc) il menu si chiude
-    if (S.aperto) { var foc = true; try { foc = sp.browser.isFocused(); } catch (e) { } if (!foc) chiudi(); }
-    // richieste dal menu
-    while (S.coda.length) { try { esegui(S.coda.shift()); } catch (e) { } }
-    // risposte del server
-    var u = ui();
-    if (D.diag && u && u.seq !== S.seq && S.seq !== null) { try { sp.printConsole("[menu admin] risposta del server " + u.seq + " admin=" + u.admin); } catch (e) { } }
-    if (u && u.seq !== undefined) {
-      if (S.seq === null) S.seq = u.seq;   // dati rimasti da una sessione vecchia: si ignorano
-      else if (u.seq !== S.seq) {
-        S.seq = u.seq;
-        if (u.admin) {
-          if (u.io) applica(u.io);
-          if (u.msg) nota(u.msg);
-          if (S.aperto) js("window.__rbAdm&&window.__rbAdm.show(" + JSON.stringify(u) + ")");
-          else if (S.attesa && now - S.attesa < 5000) apri(u);
-        }
-        S.attesa = 0;
-      }
-    }
-    // nomi italiani degli oggetti del catalogo, 120 per fotogramma (si fa una volta sola)
-    if (S.nomi && S.ni < S.ids.length) {
-      for (var k = 0; k < 120 && S.ni < S.ids.length; k++, S.ni++) {
-        var nm = "";
-        try { var fo = sp.Game.getFormEx(S.ids[S.ni]); if (fo) nm = fo.getName() || ""; } catch (e) { }
-        S.nomi.push(nm);
-      }
-      if (S.ni >= S.ids.length && S.aperto) js("window.__rbAdm&&window.__rbAdm.setNames(" + JSON.stringify(S.nomi) + ")");
-    }
-  });
-  for (var c = 0; c < D.cat.length; c++) for (var j = 0; j < D.cat[c].oggetti.length; j++) S.ids.push(D.cat[c].oggetti[j][0]);
+if (!global.__rbCustomPacketRegistered) {   // se la gamemode non l'ha gia' fatto
+  global.__rbCustomPacketRegistered = true;
+  mp.on("customPacket", function (userId, rawContent) { if (global.__rbCustomPacket) global.__rbCustomPacket(userId, rawContent); });
 }
 
-// ------------------------------------------------------------------ il menu disegnato nel browser del gioco
-function browserLib(CAT, TASTO) {
-  var W = window, doc = document, d = null, dati = null, tab = "giocatori", nomi = null, sel = { cat: 0, cerca: "", a: 0 };
-  function send(o) { try { W.skyrimPlatform.sendMessage("rbAdm", JSON.stringify(o)); } catch (e) { } }
-  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
-  function css() {
-    if (doc.getElementById("rbAdmCss")) return;
-    var s = doc.createElement("style"); s.id = "rbAdmCss";
-    s.textContent = "#rbAdm{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:760px;max-height:80vh;display:flex;flex-direction:column;z-index:100000;font:15px Georgia,serif;color:#f2e6c9;background:rgba(20,14,8,0.94);border:3px solid #b8964e;border-radius:10px;box-shadow:0 0 30px #000}" +
-      "#rbAdm h1{margin:0;padding:12px 16px;font-size:22px;border-bottom:1px solid #5a4626;display:flex;justify-content:space-between;align-items:center}" +
-      "#rbAdm .tabs{display:flex;gap:4px;padding:8px 12px 0}#rbAdm .tabs button{flex:1}" +
-      "#rbAdm .corpo{overflow-y:auto;padding:12px 16px;flex:1}#rbAdm .stato{padding:8px 16px;border-top:1px solid #5a4626;min-height:20px;color:#e8c97a}" +
-      "#rbAdm button{font:14px Georgia,serif;color:#f2e6c9;background:#3a2b17;border:1px solid #b8964e;border-radius:5px;padding:5px 10px;cursor:pointer}#rbAdm button:hover{background:#5a4220}#rbAdm button.on{background:#7a5a22}" +
-      "#rbAdm input,#rbAdm select{font:14px Georgia,serif;color:#f2e6c9;background:#120c06;border:1px solid #7a6235;border-radius:4px;padding:5px}" +
-      "#rbAdm table{width:100%;border-collapse:collapse}#rbAdm td{padding:6px 4px;border-bottom:1px solid #3a2b17;vertical-align:middle}#rbAdm .pic{color:#b9a77f;font-size:12px}" +
-      "#rbAdm .riga{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}#rbAdm .lista{max-height:330px;overflow-y:auto;border:1px solid #3a2b17;margin-top:8px}" +
-      "#rbAdm .ogg{display:flex;justify-content:space-between;padding:4px 8px;cursor:pointer}#rbAdm .ogg:hover{background:#3a2b17}#rbAdm .ogg.sel{background:#5a4220}";
-    doc.head.appendChild(s);
-  }
-  function nomeOggetto(ci, oi, gi) { var n = nomi && nomi[gi]; return n || CAT[ci].oggetti[oi][1]; }
-  function giocatori() {
-    var h = "<table>";
-    dati.giocatori.forEach(function (g) {
-      h += "<tr><td><b>" + esc(g.nome) + "</b>" + (g.io ? " (tu)" : "") + "<div class='pic'>n. " + g.pid + " · vita " + g.vita + "% · " + esc(g.dove) + "</div></td><td style='text-align:right;white-space:nowrap'>" +
-        (g.io ? "" : "<button data-op='vai' data-a='" + g.a + "'>Vai da lui</button> <button data-op='porta' data-a='" + g.a + "'>Porta qui</button> ") +
-        "<button data-op='cura' data-a='" + g.a + "'>Cura</button> <button data-op='daiA' data-a='" + g.a + "'>Dai oggetto</button>" +
-        (g.io ? "" : " <button data-op='espelli' data-a='" + g.a + "' data-nome='" + esc(g.nome) + "'>Espelli</button>") + "</td></tr>";
-    });
-    return h + "</table><div class='riga'><button data-op='aggiorna'>Aggiorna</button></div>";
-  }
-  function oggetti() {
-    var h = "<div class='riga'>A: <select id='rbAdmA'><option value='0'>me</option>";
-    dati.giocatori.forEach(function (g) { if (!g.io) h += "<option value='" + g.a + "'" + (sel.a === g.a ? " selected" : "") + ">" + esc(g.nome) + "</option>"; });
-    h += "</select> Quanti: <input id='rbAdmN' type='number' min='1' max='" + dati.max.oggetti + "' value='1' style='width:70px'></div>";
-    h += "<div class='riga'><select id='rbAdmCat'>";
-    CAT.forEach(function (c, i) { h += "<option value='" + i + "'" + (sel.cat === i ? " selected" : "") + ">" + esc(c.nome) + " (" + c.oggetti.length + ")</option>"; });
-    h += "</select><input id='rbAdmCerca' placeholder='Cerca…' value='" + esc(sel.cerca) + "' style='flex:1'></div><div class='lista' id='rbAdmLista'></div>";
-    h += "<div class='riga'>ID libero (esadecimale): <input id='rbAdmId' placeholder='es. f = oro' style='width:140px'><button data-op='daiLibero'>Dai</button></div>";
-    return h;
-  }
-  function lista() {
-    var el = doc.getElementById("rbAdmLista"); if (!el) return;
-    var base = 0; for (var i = 0; i < sel.cat; i++) base += CAT[i].oggetti.length;
-    var q = sel.cerca.toLowerCase(), h = "", n = 0;
-    CAT[sel.cat].oggetti.forEach(function (o, oi) {
-      if (n >= 250) return;
-      var gi = base + oi, nm = nomeOggetto(sel.cat, oi, gi);
-      if (nomi && !nomi[gi]) return;   // oggetto senza nome nel gioco: non si mostra
-      if (q && nm.toLowerCase().indexOf(q) < 0 && o[1].toLowerCase().indexOf(q) < 0) return;
-      n++;
-      h += "<div class='ogg' data-id='" + o[0] + "' data-nome='" + esc(nm) + "'><span>" + esc(nm) + "</span><span class='pic'>" + esc(o[1]) + " · " + o[0].toString(16) + "</span></div>";
-    });
-    el.innerHTML = h || "<div class='ogg'>Nessun oggetto.</div>";
-  }
-  function creature() {
-    var h = "<div class='riga'>Quante: <input id='rbAdmNc' type='number' min='1' max='" + dati.max.creature + "' value='1' style='width:60px'> <span class='pic'>compaiono vicino a te</span></div><div class='riga'>";
-    dati.creature.forEach(function (c) { h += "<button data-op='evoca' data-nome='" + esc(c) + "'>" + esc(c.replace(/_/g, " ")) + "</button>"; });
-    return h + "</div>";
-  }
-  function io() {
-    var x = dati.io;
-    return "<div class='riga'><button data-op='god' class='" + (x.god ? "on" : "") + "'>Godmode: " + (x.god ? "ATTIVO" : "spento") + "</button>" +
-      "<button data-op='noclip' class='" + (x.noclip ? "on" : "") + "'>Noclip: " + (x.noclip ? "ATTIVO" : "spento") + "</button></div>" +
-      "<div class='riga'>Velocità: <input id='rbAdmVel' type='range' min='" + dati.max.velMin + "' max='" + dati.max.velMax + "' step='10' value='" + x.vel + "' style='flex:1'><b id='rbAdmVelN'>" + x.vel + "%</b><button data-op='velocita'>Applica</button><button data-op='vel100'>Normale</button></div>" +
-      "<div class='riga'>Nome per questa sessione: <input id='rbAdmNome' value='" + esc(x.nome) + "' maxlength='40' style='flex:1'><button data-op='nome'>Cambia</button></div>" +
-      "<div class='riga'><button data-op='aspetto'>Cambia aspetto</button>" + (x.cambiato ? "<button data-op='ripristina'>Torna all'aspetto e al nome di prima</button>" : "") + "</div>" +
-      "<div class='pic'>Aspetto e nome tornano quelli di prima quando esci dal gioco.</div>";
-  }
-  function disegna() {
-    if (!d || !dati) return;
-    var tabs = [["giocatori", "Giocatori"], ["oggetti", "Oggetti"], ["creature", "Creature"], ["io", "Il mio personaggio"]];
-    var h = "<h1><span>Menu admin</span><span class='pic'>" + esc(TASTO.nome) + " o Esc per chiudere <button data-op='chiudi'>✕</button></span></h1><div class='tabs'>";
-    tabs.forEach(function (t) { h += "<button data-tab='" + t[0] + "' class='" + (tab === t[0] ? "on" : "") + "'>" + t[1] + "</button>"; });
-    h += "</div><div class='corpo'>" + (tab === "giocatori" ? giocatori() : tab === "oggetti" ? oggetti() : tab === "creature" ? creature() : io()) + "</div><div class='stato' id='rbAdmStato'>" + esc(dati.msg || "") + "</div>";
-    d.innerHTML = h;
-    if (tab === "oggetti") lista();
-  }
-  function stato(t) { var s = doc.getElementById("rbAdmStato"); if (s) s.textContent = t; }
-  function val(id) { var e = doc.getElementById(id); return e ? e.value : ""; }
-  function clic(ev) {
-    var t = ev.target;
-    while (t && t !== d && !(t.dataset && (t.dataset.op || t.dataset.tab || t.dataset.id))) t = t.parentNode;
-    if (!t || t === d) return;
-    if (t.dataset.tab) { tab = t.dataset.tab; disegna(); return; }
-    if (t.dataset.id) {
-      var n = Math.max(1, Math.min(dati.max.oggetti, parseInt(val("rbAdmN"), 10) || 1));
-      send({ op: "dai", a: Number(val("rbAdmA")) || 0, id: Number(t.dataset.id), n: n, nome: t.dataset.nome });
-      stato("Invio…"); return;
-    }
-    var op = t.dataset.op, a = Number(t.dataset.a) || 0;
-    if (op === "chiudi") { send({ op: "chiudi" }); return; }
-    if (op === "aggiorna") { send({ op: "aggiorna" }); return; }
-    if (op === "vai" || op === "porta" || op === "cura") { send({ op: op, a: a }); stato("Invio…"); return; }
-    if (op === "espelli") { if (t.dataset.conferma === "1") { send({ op: "espelli", a: a }); stato("Invio…"); } else { t.dataset.conferma = "1"; t.textContent = "Sicuro? Clicca ancora"; } return; }
-    if (op === "daiA") { sel.a = a; tab = "oggetti"; disegna(); return; }
-    if (op === "daiLibero") {
-      var id = parseInt(String(val("rbAdmId")).replace(/^0x/i, ""), 16);
-      if (!id) { stato("Scrivi un ID esadecimale (per esempio f per l'oro)."); return; }
-      send({ op: "dai", libero: true, a: Number(val("rbAdmA")) || 0, id: id, n: Math.max(1, Math.min(dati.max.oggetti, parseInt(val("rbAdmN"), 10) || 1)), nome: "0x" + id.toString(16) });
-      stato("Invio…"); return;
-    }
-    if (op === "evoca") { send({ op: "evoca", nome: t.dataset.nome, n: Math.max(1, Math.min(dati.max.creature, parseInt(val("rbAdmNc"), 10) || 1)) }); stato("Invio…"); return; }
-    if (op === "god") { send({ op: "god", on: !dati.io.god }); return; }
-    if (op === "noclip") { send({ op: "noclip", on: !dati.io.noclip }); return; }
-    if (op === "velocita") { send({ op: "velocita", v: Number(val("rbAdmVel")) }); return; }
-    if (op === "vel100") { send({ op: "velocita", v: 100 }); return; }
-    if (op === "nome") { send({ op: "nome", nome: val("rbAdmNome") }); return; }
-    if (op === "aspetto" || op === "ripristina") { send({ op: op }); return; }
-  }
-  function input(ev) {
-    var t = ev.target;
-    if (t.id === "rbAdmCerca") { sel.cerca = t.value; lista(); }
-    if (t.id === "rbAdmCat") { sel.cat = Number(t.value); sel.cerca = ""; disegna(); }
-    if (t.id === "rbAdmA") sel.a = Number(t.value) || 0;
-    if (t.id === "rbAdmVel") { var n = doc.getElementById("rbAdmVelN"); if (n) n.textContent = t.value + "%"; }
-  }
-  W.__rbAdm = {
-    show: function (u) {
-      css();
-      dati = u;
-      if (!d) { d = doc.createElement("div"); d.id = "rbAdm"; d.addEventListener("click", clic); d.addEventListener("input", input); d.addEventListener("change", input); doc.body.appendChild(d); }
-      d.style.display = "flex";
-      var cerca = doc.getElementById("rbAdmCerca"), fuoco = cerca && doc.activeElement === cerca;
-      disegna();
-      if (fuoco) { var c2 = doc.getElementById("rbAdmCerca"); if (c2) { c2.focus(); c2.selectionStart = c2.value.length; } }
-    },
-    hide: function () { if (d) d.style.display = "none"; },
-    setNames: function (n) { nomi = n; if (tab === "oggetti") lista(); },
-    status: stato,
-  };
-  doc.addEventListener("keydown", function (ev) { if (ev.keyCode === TASTO.js && d && d.style.display !== "none") send({ op: "chiudi" }); });
-}
-
-// Codice DirectX del tasto -> keyCode del browser (per chiudere il menu con lo stesso tasto quando il browser ha il fuoco)
-function keyCodeBrowser(dx) {
-  if (dx >= 59 && dx <= 68) return 112 + (dx - 59);   // F1-F10
-  if (dx === 87) return 122; if (dx === 88) return 123; // F11, F12
-  if (dx === 210) return 45;                              // Ins
-  return 0;
-}
-
-const CAT_CLIENT = (CATALOGO.categorie || []).map(function (c) { return { nome: c.nome, oggetti: c.oggetti || [] }; });
-mp.makeEventSource(EVENT, "(" + clientMain.toString() + ")(ctx, " + JSON.stringify({
-  tasto: Number(CFG.tasto) || 65,
-  diag: !!CFG.diagnosi,
-  tastoInfo: { nome: String(CFG.tasto_nome || "F7"), js: keyCodeBrowser(Number(CFG.tasto) || 65) },
-  cat: CAT_CLIENT,
-  lib: browserLib.toString(),
-}) + ");");
-
-// Diagnosi ("diagnosi": true in admin-menu.json): un event source minuscolo, per capire se il problema e' la dimensione del menu
-if (CFG.diagnosi) {
-  mp.makeEventSource("_onRbAdminPing", 'ctx.sp.once("update", function () { try { ctx.sp.Debug.notification("[diagnosi] ping del menu admin arrivato"); } catch (e) { } ctx.sendEvent("ping"); });');
-  mp._onRbAdminPing = function (actor) { log("[DIAGNOSI] ping ricevuto dal giocatore " + pidOf(actor)); };
-}
-
-log("[AVVIO] mod-menu admin caricato: tasto " + CFG.tasto_nome + ", " + CREATURE.length + " creature, " + CAT_CLIENT.reduce(function (s, c) { return s + c.oggetti.length; }, 0) + " oggetti nel catalogo");
+log("[AVVIO] mod-menu admin caricato: tasto " + CFG.tasto_nome + ", " + CREATURE.length + " creature, " + (CATALOGO.categorie || []).reduce(function (s, c) { return s + (c.oggetti || []).length; }, 0) + " oggetti nel catalogo");
 
 module.exports = { gestisci: gestisci, isAdmin: isAdmin };

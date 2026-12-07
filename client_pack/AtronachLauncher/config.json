@@ -78,7 +78,8 @@
       {
         "nome": "Mod-menu admin",
         "cartella": "team/alessio/mod-menu",
-        "avvio": "admin-menu.js"
+        "avvio": "admin-menu.js",
+        "client": "admin-menu-client.js"
       }
     ]
   },

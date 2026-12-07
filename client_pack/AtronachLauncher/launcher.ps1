@@ -958,7 +958,26 @@ function Install-GamemodeClient {
   $dest = Join-Path $script:Skyrim 'Data\Platform\Plugins\skymp5-client.js'
   $bk = Join-Path $AppDir 'skymp5-client.originale.js'
   if ((Test-Path $dest) -and -not (Test-Path $bk)) { Copy-Item $dest $bk }
+  $src = Get-ClientConModuli $src
   if (Copy-SeDiverso $src $dest) { Write-Log "Client della gamemode installato (commit $(([string]$v.commit).Substring(0, 7)))" }
+}
+
+# I moduli con una parte di gioco (gamemode.moduli[].client, es. admin-menu-client.js del mod-menu) si inseriscono nel client
+# della gamemode subito prima di "var FormView = /** @class */", accanto ai blocchi [RB-...] di Davide: lì il codice può
+# usare skyrimPlatform e i customPacket come il resto della gamemode. Il file nel repo e quello scaricato non cambiano:
+# il client con i moduli si prepara in %APPDATA%\AtronachRP\skymp5-client.con-moduli.js e si copia da lì.
+function Get-ClientConModuli($src) {
+  $parti = @(foreach ($m in @($Cfg.gamemode.moduli)) { if ($m -and $m.client) { $f = Join-Path $GamemodeDir ([string]$m.client); if (Test-Path $f) { $f } else { Write-Log "Modulo $($m.nome): manca $($m.client), il client parte senza" } } })
+  if (-not $parti.Count) { return $src }
+  $utf8 = New-Object System.Text.UTF8Encoding($false)
+  $testo = [System.IO.File]::ReadAllText($src, $utf8)
+  $segno = "`nvar FormView = /** @class */ (function () {"
+  $i = $testo.IndexOf($segno)
+  if ($i -lt 0) { Write-Log 'Nel client della gamemode non trovo il punto dove inserire i moduli: il client parte senza'; return $src }
+  $aggiunta = (@($parti | ForEach-Object { [System.IO.File]::ReadAllText($_, $utf8) }) -join "`n")
+  $out = Join-Path $AppDir 'skymp5-client.con-moduli.js'
+  [System.IO.File]::WriteAllText($out, $testo.Substring(0, $i + 1) + $aggiunta + "`n" + $testo.Substring($i + 1), $utf8)
+  return $out
 }
 
 # La gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file dello "stato del mondo"
