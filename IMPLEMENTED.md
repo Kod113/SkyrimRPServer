@@ -19,7 +19,7 @@
 
 ## 2026-12-09
 
-- `[setup]` Launcher Atronach RP v0.4.3: **gioco in italiano** per tutti (testi, oggetti, menu, impostazioni) con i file ufficiali del gioco, senza traduzioni nostre. Le stringhe italiane ci sono già dopo il downgrade inglese (il depot italiano 489835 ha solo le voci): il launcher scrive `sLanguage=ITALIAN` in `Skyrim.ini` dopo il downgrade e a ogni GIOCA (vale anche per chi ha già fatto il downgrade), voci inglesi. Lingua in `lingua` di `config.json`. Provata la modifica di `Skyrim.ini` con PowerShell 7 su Linux; da provare in gioco su Windows. — alessio
+- `[setup]` Launcher Atronach RP v0.4.3: **gioco in italiano** per tutti (testi, oggetti, menu, impostazioni) con i file ufficiali del gioco, senza traduzioni nostre. Le stringhe italiane ci sono già dopo il downgrade inglese (il depot italiano 489835 ha solo le voci): il launcher scrive `sLanguage=ITALIAN` in `Skyrim.ini` dopo il downgrade e a ogni GIOCA (vale anche per chi ha già fatto il downgrade), voci inglesi. Lingua in `lingua` di `config.json`. Provata la modifica di `Skyrim.ini` con PowerShell 7 su Linux e in gioco sul PC di Alessio (zip di prova 0.4.3): menu, impostazioni e oggetti in italiano. — alessio
 
 ## 2026-12-07
 
