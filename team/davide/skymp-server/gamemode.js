@@ -830,6 +830,16 @@ function spawnCreatures(userId, name, qty) {
     mpSet(playerId, "locationalData", { cellOrWorldDesc: WORLD, pos: [f.cx + dx / L * R, f.cy + dy / L * R, _pp[2] + 120], rot: [0, 0, 0] });
     reply("Sei a " + R + " unita dal centro di Riften."); log("[FORTI] teletrasporto a raggio " + R); return;
   }
+  if (_k0.indexOf("vai_") === 0) {   // [david 9/12/2026] S-15: evoca_vai_<animale o ingrediente>_<N>: ti porta sul punto di spawn N (evoca_vai_cervo_0 = quanti punti)
+    const cosa = _k0.slice(4), n = Number(qty); let punti = [];
+    try { punti = (faunaCarica() || []).filter(function (sl) { return sl.sp === cosa; }).map(function (sl) { return { x: sl.x, y: sl.y, z: sl.z, nome: cosa + " " + sl.fe + " #" + (sl.idx + 1) }; }); } catch (e) { }
+    if (!punti.length && global.__rbIngr && global.__rbIngr.punti) { const P = global.__rbIngr.punti; punti = Object.keys(P).map(function (k) { return P[k]; }).filter(function (p) { return p.ingredient === cosa; }).map(function (p) { return { x: p.center.x, y: p.center.y, z: p.center.z, nome: p.id }; }); }
+    if (!punti.length) { reply("Nessun punto di spawn per '" + cosa + "'. Animali: " + Object.keys(FAUNA_SPECIE).join(", ") + ". Ingredienti: nome inglese, es. evoca_vai_lavender_1."); return; }
+    if (!(n >= 1 && n <= punti.length)) { reply(cosa + ": " + punti.length + " punti di spawn. Scrivi evoca_vai_" + cosa + "_N con N da 1 a " + punti.length + "."); return; }
+    const pt = punti[n - 1];
+    mpSet(playerId, "locationalData", { cellOrWorldDesc: WORLD, pos: [pt.x, pt.y, pt.z + 120], rot: [0, 0, 0] });
+    reply("Sei sul punto di spawn " + pt.nome + " (" + n + " di " + punti.length + ")."); log("[SPAWN] teletrasporto admin sul punto " + pt.nome); return;
+  }
   if (_k0 === "vaigiganti") {   // [gm_v28] evoca_vaigiganti_N (1-4): ti porta sul bordo dell'accampamento dei giganti N (fuori dall'area d'attacco)
     const c = gigCampi().find(function (x) { return x.id === Number(qty); });
     if (!c) { reply("Accampamento non valido (1-4)."); return; }
@@ -1859,6 +1869,37 @@ mp.onActivate = function (target, caster) {
   return p ? p(target, caster) : true;
 };
 log("[RACCOLTA] caricato: raccolta di piante, ingredienti sparsi e miniere SPENTA");
+try { eval(_fs.readFileSync("ingredienti-spawn.js", "utf8")); } catch (e) { log("[INGREDIENTI] non caricato: " + e); }   // [david 9/12/2026] S-08 / T-008: piante degli ingredienti (team/david/ingredienti-spawn, scaricato dal launcher come modulo)
+// [david 9/12/2026] S-13: suoni dei muri delle parole spenti per tutti. Il server cerca una volta in Skyrim.esm gli attivatori e i suoni con
+// "WordWall" nel nome interno (piu' i suoni "Chant", non quelli di incantamento), li salva in suoni-spenti.json e li manda ai giocatori ogni 30 s:
+// il client li nasconde come le piante ([RB-NASCONDI]). I muri veri e propri sono statici e restano.
+(function () {
+  const FILE = "suoni-spenti.json", VER = 1, S = global.__rbSuoni = global.__rbSuoni || {};
+  if (S.timer) clearInterval(S.timer);
+  if (!S.basi) { try { const j = JSON.parse(_fs.readFileSync(FILE, "utf8")); if (j && j.ver === VER) S.basi = j.basi; } catch (e) { } }
+  const vale = function (rec) {
+    const ed = String(rec.editorId || ""), ty = String(rec.type || "");
+    if (ty !== "ACTI" && ty !== "SOUN") return false;
+    return /wordwall|wallword/i.test(ed) || (ty === "SOUN" && /chant/i.test(ed) && !/enchant/i.test(ed));
+  };
+  if (!S.basi && !S.cerca) {
+    S.cerca = true; let id = 0; const fine = 0x110000, out = [], t0 = Date.now();
+    const passo = function () {
+      const lim = Math.min(id + 20000, fine);
+      for (; id < lim; id++) { try { const rr = mp.lookupEspmRecordById(id); const rec = rr && rr.record; if (rec && vale(rec)) out.push({ id: id, ed: String(rec.editorId || ""), ty: String(rec.type) }); } catch (e) { } }
+      if (id < fine) { setTimeout(passo, 20); return; }
+      S.basi = out; S.cerca = false;
+      try { _fs.writeFileSync(FILE, JSON.stringify({ ver: VER, basi: out })); } catch (e) { }
+      log("[SUONI] muri delle parole: " + out.length + " oggetti da spegnere in " + Math.round((Date.now() - t0) / 1000) + " s: " + out.map(function (b) { return b.ty + " " + b.ed; }).join(", "));
+    };
+    setTimeout(passo, 30000);   // dopo l'avvio, per non rallentarlo
+  }
+  S.timer = setInterval(function () {
+    if (!S.basi || !S.basi.length) return;
+    const ids = S.basi.map(function (b) { return b.id; });
+    onlineUsers().forEach(function (u) { sendTo(u, { customPacketType: "rbNascondiBasi", basi: ids }); });
+  }, 30000);
+})();
 
 // elenco (a pezzi, senza bloccare il server) di tutte le basi di piante, alberi, ingredienti e vene di minerale nei file del gioco
 function raccoltaScan() {
@@ -2175,12 +2216,54 @@ const FAUNA_BRANCO = { lupo: 3, lupo_ghiaccio: 3 };   // piccolo per i conigli, 
 const FAUNA_CICLO_MS = 30 * 60 * 1000;
 const FAUNA_SPECIE = { coniglio: 0x0006DC9D, cervo: 0x000CF89D, capra: 0x0002EBE2, volpe: 0x000829B3, alce: 0x00023A91, lupo: 0x00023ABE, orso: 0x00023A8A, gatto_sciabola: 0x00023AB5, gatto_nevi: 0x00023AB6, lupo_ghiaccio: 0x00023ABF, volpe_artica: 0x000829B6, orso_nevi: 0x00023A8C };
 global.__rbFauna = global.__rbFauna || { slots: null, actors: {}, nasciti: 0, cicli: 0 };
+// [david 9/12/2026] S-06: niente animali nei luoghi d'interesse (segnalazione di Giacomo: orso, tigre e cervo a Darkwater Crossing e Forte Amol).
+// I luoghi sono i marcatori tenuti della mappa pulita (mappa-config.json -> keep), con posizione e tipo letti da Skyrim.esm.
+// Tipi protetti (TNAM del marcatore): citta' 1, paese 2, insediamento 3, forte 6, miniera 15, stalle 21, torre 22, fortezza orca 28, baracca 30, moli 33.
+// 1) un punto animali la cui area arriva a meno di FAUNA_LUOGHI_R da un luogo protetto non si usa;
+// 2) un animale che entra in un luogo protetto torna al suo punto, se nessun giocatore lo vede da vicino.
+const FAUNA_LUOGHI_R = 2500;
+const FAUNA_LUOGHI_TIPI = { 1: 1, 2: 1, 3: 1, 6: 1, 15: 1, 21: 1, 22: 1, 28: 1, 30: 1, 33: 1 };
+function faunaLuoghi() {
+  if (global.__rbFaunaLuoghi) return global.__rbFaunaLuoghi;
+  const out = []; let cfg = {}; try { cfg = JSON.parse(_fs.readFileSync("mappa-config.json", "utf8")); } catch (e) { }
+  const spostati = {}; (cfg.mv || []).forEach(function (m) { spostati[m.id] = 1; });   // marcatori dei giganti spostati sugli accampamenti custom: non sono luoghi
+  (cfg.keep || []).forEach(function (id) {
+    if (spostati[id]) return;
+    try {
+      const rr = mp.lookupEspmRecordById(Number(id)); const rec = rr && rr.record; if (!rec || !rec.fields) return;
+      const df = rec.fields.find(function (f) { return f.type === "DATA"; }); if (!df) return;
+      const dv = new DataView(new ArrayBuffer(12)); for (let i = 0; i < 12; i++) dv.setUint8(i, df.data[i]);
+      const tn = rec.fields.find(function (f) { return f.type === "TNAM"; }); const t = tn && tn.data ? tn.data[0] : -1;
+      if (!FAUNA_LUOGHI_TIPI[t]) return;
+      out.push({ id: Number(id), ed: String(rec.editorId || ""), t: t, x: dv.getFloat32(0, true), y: dv.getFloat32(4, true) });
+    } catch (e) { }
+  });
+  if (out.length || !global.__rbFaunaLuoghiAvvisato) { global.__rbFaunaLuoghiAvvisato = true; log("[FAUNA] luoghi protetti dagli animali: " + out.length + " (marcatori tenuti di citta', paesi, insediamenti, forti, miniere, stalle, torri, fortezze, baracche, moli)"); }
+  if (out.length) global.__rbFaunaLuoghi = out;   // vuoto = Skyrim.esm non ancora leggibile: si riprova la volta dopo
+  return out;
+}
+function faunaLuogoVicino(x, y, d) { return faunaLuoghi().find(function (l) { return Math.hypot(x - l.x, y - l.y) < d; }) || null; }
+function faunaFuoriDaiLuoghi() {   // ogni 5 s: un animale entrato in un luogo protetto torna al suo punto (solo se nessun giocatore e' a meno di 3000 da lui)
+  try {
+    const F = global.__rbFauna; if (!F || !F.actors) return;
+    const pl = playersList(onlineUsers()).filter(function (p) { return !p.fake && p.world === 0x3c && p.pos; });
+    Object.keys(F.actors).forEach(function (k) {
+      const id = Number(k), sl = F.actors[k]; if (!sl || sl.campo || !faunaVivo(id)) return;   // i giganti hanno le loro regole
+      let p = null; try { p = mp.get(id, "pos"); } catch (e) { } if (!p) return;
+      const l = faunaLuogoVicino(p[0], p[1], FAUNA_LUOGHI_R); if (!l) return;
+      if (pl.some(function (q) { return Math.hypot(q.pos[0] - p[0], q.pos[1] - p[1]) < 3000; })) return;
+      try { mpSet(id, "locationalData", { cellOrWorldDesc: WORLD, pos: [sl.x, sl.y, sl.z + 60], rot: [0, 0, Math.floor(Math.random() * 360)] }); log("[FAUNA] " + sl.sp + " entrato nel luogo " + (l.ed || l.id.toString(16)) + ": rimesso al suo punto"); } catch (e) { }
+    });
+  } catch (e) { log("[FAUNA] luoghi errore " + e); }
+}
+if (global.__rbFaunaLuoghiTimer) clearInterval(global.__rbFaunaLuoghiTimer);
+global.__rbFaunaLuoghiTimer = setInterval(faunaFuoriDaiLuoghi, 5000);
 function faunaCarica() {
   const F = global.__rbFauna;
   let pts = {}; try { pts = JSON.parse(_fs.readFileSync("terra-punti-v8.json", "utf8")); } catch (e) { log("[FAUNA] nessun file punti v8: " + e); }   // [gm_v29] 18/11/2026 v8 = v7 con 41 punti spostati: dentro il confine del gioco (BorderRegionSkyrim), lontani da caverne/rovine/tane, Riften neve solo sopra quota 14000   // [gm_v28] v7 = v6 con 2 punti spostati lontano dagli accampamenti dei giganti (volpe artica Riften 4, alce Riften 2)   // [gm_v27] v6 = punti su terreno percorribile (niente pareti o versanti da scalare), quote vere da Skyrim.esm, lontani da forti e luoghi sicuri
-  if (F.ver !== 10) {   // cambio versione punti: via gli animali nati sui punti vecchi (quote sbagliate), si rifanno tutti
+  if (F.ver !== 11) {   // [david 9/12/2026] 11 = punti nei luoghi protetti scartati (S-06)   // cambio versione punti: via gli animali nati sui punti vecchi (quote sbagliate), si rifanno tutti
     Object.keys(F.actors).forEach(function (id) { try { mpDestroy(Number(id)); } catch (e) { } });
-    F.actors = {}; F.slots = null; F.ver = 10; try { (global.__rbGiganti && global.__rbGiganti.posti || []).forEach(function (sl) { sl.ids = []; }); } catch (e) { } log("[FAUNA] punti v8: animali vecchi rimossi, ricreo tutto");
+    F.actors = {}; F.slots = null; F.ver = 11; try { (global.__rbGiganti && global.__rbGiganti.posti || []).forEach(function (sl) { sl.ids = []; }); } catch (e) { } log("[FAUNA] punti v8: animali vecchi rimossi, ricreo tutto");
   }
   const nuovo = !F.slots; if (!F.slots) F.slots = [];
   const gia = {}; F.slots.forEach(function (sl) { gia[sl.sp] = 1; });
@@ -2191,6 +2274,8 @@ function faunaCarica() {
       (pts[sp][fe] || []).forEach(function (p, i) {
         const vicino = FORTS.filter(function (f) { return Math.hypot(p.x - f.cx, p.y - f.cy) < GREEN_R + (FAUNA_RAGGI[sp] || FAUNA_RAGGIO) + 1500; })[0];   // [gm_v27] sicurezza: mai un'area animale dentro la zona di guerra di un forte orco
         if (vicino) { log("[FAUNA] punto " + sp + "/" + fe + "/" + i + " SCARTATO: troppo vicino a " + vicino.name); return; }
+        const luogo = faunaLuogoVicino(p.x, p.y, (FAUNA_RAGGI[sp] || FAUNA_RAGGIO) + FAUNA_LUOGHI_R);   // [david 9/12/2026] S-06
+        if (luogo) { log("[FAUNA] punto " + sp + "/" + fe + "/" + i + " SCARTATO: la sua area arriva nel luogo " + (luogo.ed || luogo.id.toString(16))); return; }
         F.slots.push({ sp: sp, fe: fe, idx: i, x: p.x, y: p.y, z: p.z, m: p.m || null, n: FAUNA_BRANCO[sp] || 1, ids: [] }); });
     });
   });
@@ -2389,21 +2474,28 @@ function gigAperto(userId, id, usati, aperto) {
   delete global.__rbGigChiusi[id]; gigInviaForzieri();
 }
 
+function gigAncoraRiserva(campo, escluso) {   // [david 9/12/2026] S-02: un oggetto dell'accampamento che esiste (l'altro forziere o un pezzo di decor) per spostare i forzieri con MoveTo
+  const F = global.__rbGigForzieri || {}; let cand = [F[campo + "_fuoco"], F[campo + "_tesoro"]];
+  try { const IDS = JSON.parse(_fs.readFileSync("giganti-decor-ids.json", "utf8")); cand = cand.concat(IDS[campo] || []); } catch (e) { }
+  return cand.filter(function (x) { if (!x || Number(x) === Number(escluso)) return false; try { return !!mp.get(x, "pos"); } catch (e) { return false; } })[0] || null;
+}
 function gigForzieri(motivo, soloCampi) {   // [g41] soloCampi: rifa' il contenuto solo di questi campi (gli altri restano come sono)
   if (!global.__rbGigForzieri) { try { global.__rbGigForzieri = JSON.parse(_fs.readFileSync("giganti-forzieri.json", "utf8")); } catch (e) { global.__rbGigForzieri = {}; } }
   const F = global.__rbGigForzieri; let nuovi = 0, pieni = 0;
   gigCampi().forEach(function (c) {
     (c.forzieri || []).forEach(function (f) {
-      const k = c.id + "_" + f.tipo; let id = F[k];
+      const k = c.id + "_" + f.tipo; let id = F[k]; let appenaCreato = false;
       let pos0 = null; try { pos0 = id ? mp.get(id, "pos") : null; } catch (e) { pos0 = null; }
+      if (id && !pos0) { log("[GIGANTI] forziere " + k + ": l'oggetto " + Number(id).toString(16) + " non esiste piu' (mondo nuovo o file vecchio): lo ricreo"); delete global.__rbGigChiusi[id]; delete F[k]; id = undefined; }   // [david 9/12/2026] S-02: forzieri che non comparivano
       const fuoriPosto = !pos0 || Math.hypot(pos0[0] - f.x, pos0[1] - f.y) > 50 || Math.abs(pos0[2] - (f.z + 5)) > 15;
       if (!pos0 || fuoriPosto) {
         // i riferimenti (non attori) non si spostano con mp.set: si usa Papyrus del server (PlaceAtMe sul gigante del campo, poi SetPosition)
         const forma = function (x) { let d = null; try { d = mp.getDescFromId(x); } catch (e) { } if (!d) d = x.toString(16) + ":Skyrim.esm"; return { type: "form", desc: d }; };
         try { if (id) mp.callPapyrusFunction("method", "ObjectReference", "Disable", forma(id), [false]); } catch (e) { }
-        const ancora = (global.__rbGiganti.posti || []).filter(function (sl) { return sl.campo === c.id; }).map(function (sl) { return sl.ids.find(faunaVivo); }).filter(Boolean)[0];
+        let ancora = (global.__rbGiganti.posti || []).filter(function (sl) { return sl.campo === c.id; }).map(function (sl) { return sl.ids.find(faunaVivo); }).filter(Boolean)[0];
+        if (!ancora) ancora = gigAncoraRiserva(c.id, id);   // [david 9/12/2026] S-02: nessun gigante vivo (accampamento ripulito): ci si appoggia all'altro forziere o al decor del campo
         let nuovo = null;
-        if (!id) { id = mpPlace(GIG_FORZIERE_BASE[f.tipo]); F[k] = id; nuovi++; }   // forziere nuovo (mp.place), poi spostato con MoveTo
+        if (!id) { id = mpPlace(GIG_FORZIERE_BASE[f.tipo]); F[k] = id; nuovi++; appenaCreato = true; }   // forziere nuovo (mp.place), poi spostato con MoveTo
         if (!nuovo && id) {   // piano B: sposto il forziere gia' creato
           try { mp.callPapyrusFunction("method", "ObjectReference", "MoveTo", forma(id), [forma(ancora), f.x - (mp.get(ancora, "pos") || [0])[0], f.y - (mp.get(ancora, "pos") || [0, 0])[1], f.z + 5 - (mp.get(ancora, "pos") || [0, 0, 0])[2], true]); log("[GIGANTI] forziere " + k + ": MoveTo fatto"); } catch (e) { log("[GIGANTI] forziere " + k + " MoveTo fallito: " + e); }
           try { mp.callPapyrusFunction("method", "ObjectReference", "Enable", forma(id), [false]); } catch (e) { }
@@ -2414,7 +2506,8 @@ function gigForzieri(motivo, soloCampi) {   // [g41] soloCampi: rifa' il contenu
           try { mp.callPapyrusFunction("method", "ObjectReference", "SetAngle", forma(id), [0, 0, f.rot || 0]); } catch (e) { }
         }
       }
-      if (soloCampi && !soloCampi[c.id]) return;   // [g41] in questo campo non e' rinato nessuno: forziere lasciato com'e'
+      try { if (id && mp.get(id, "isDisabled") === true) { mp.callPapyrusFunction("method", "ObjectReference", "Enable", { type: "form", desc: mp.getDescFromId(id) || (Number(id).toString(16) + ":Skyrim.esm") }, [false]); log("[GIGANTI] forziere " + k + " era spento: riacceso"); } } catch (e) { }   // [david 9/12/2026] S-02
+      if (soloCampi && !soloCampi[c.id] && !appenaCreato) return;   // [david 9/12/2026] un forziere appena ricreato si riempie subito   // [g41] in questo campo non e' rinato nessuno: forziere lasciato com'e'
       global.__rbGigChiusi[id] = true;   // ogni riempimento lo richiude
       try { mpSet(id, "inventory", { entries: gigTiraForziere(f.tipo) }); pieni++; } catch (e) { log("[GIGANTI] forziere " + k + " errore riempimento " + e); }
     });
@@ -2429,6 +2522,10 @@ function gigForzieri(motivo, soloCampi) {   // [g41] soloCampi: rifa' il contenu
 function gigDecor(rifai) {
   let D = {}; try { D = JSON.parse(_fs.readFileSync("giganti-decor.json", "utf8")); } catch (e) { log("[GIGANTI] nessun giganti-decor.json"); return; }
   let IDS = {}; try { IDS = JSON.parse(_fs.readFileSync("giganti-decor-ids.json", "utf8")); } catch (e) { }
+  // [david 9/12/2026] S-03: quando cambia giganti-decor.json (es. quote corrette) il decor gia' piazzato si rifa' da solo, una volta (firma in giganti-decor-firma.txt)
+  let firmaDecor = 0; try { const s = JSON.stringify(D); for (let i = 0; i < s.length; i++) firmaDecor = (firmaDecor * 31 + s.charCodeAt(i)) | 0; } catch (e) { }
+  let firmaVecchia = null; try { firmaVecchia = String(_fs.readFileSync("giganti-decor-firma.txt", "utf8")).trim(); } catch (e) { }
+  if (firmaVecchia !== String(firmaDecor) && !rifai) { rifai = true; log("[GIGANTI] decor cambiato (giganti-decor.json): lo rifaccio"); }
   const forma = function (x) { let d = null; try { d = mp.getDescFromId(x); } catch (e) { } if (!d) d = x.toString(16) + ":Skyrim.esm"; return { type: "form", desc: d }; };
   const F = global.__rbGigForzieri || {}; const coda = [];
   Object.keys(D).forEach(function (cid) {
@@ -2450,7 +2547,7 @@ function gigDecor(rifai) {
         IDS[q.cid].push(id); ok++;
       } catch (x) { err++; if (err < 5) log("[GIGANTI] decor " + q.e.ed + " errore " + x); }
     }
-    if (i >= coda.length) { clearInterval(t); try { _fs.writeFileSync("giganti-decor-ids.json", JSON.stringify(IDS)); } catch (e) { } log("[GIGANTI] decor piazzato: " + ok + " oggetti, " + err + " errori"); }
+    if (i >= coda.length) { clearInterval(t); try { _fs.writeFileSync("giganti-decor-ids.json", JSON.stringify(IDS)); } catch (e) { } try { _fs.writeFileSync("giganti-decor-firma.txt", String(firmaDecor)); } catch (e) { } log("[GIGANTI] decor piazzato: " + ok + " oggetti, " + err + " errori"); }
   }, 250);
 }
 function gigCiclo(motivo) {
@@ -2519,6 +2616,37 @@ function gigControlla() {
     });
   } catch (e) { log("[GIGANTI] controllo errore " + e); }
 }
+// [david 9/12/2026] S-04: "Accampamento liberato". Quando muore l'ultima creatura di un accampamento, chi e' nei paraggi riceve il messaggio
+// con distanza e direzione dei forzieri. Si riarma quando l'accampamento rinasce (ciclo di 1 ora e mezza).
+const GIG_DIREZIONI = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
+function gigLiberati() {
+  try {
+    const posti = global.__rbGiganti.posti || []; if (!posti.length) return;
+    const S = global.__rbGigLiberi = global.__rbGigLiberi || {};
+    const campi = {}; posti.forEach(function (sl) { const c = campi[sl.campo] || (campi[sl.campo] = { cx: sl.cx, cy: sl.cy, nome: sl.nomeCampo, vivi: 0 }); c.vivi += (sl.ids || []).filter(faunaVivo).length; });
+    const pl = playersList(onlineUsers()).filter(function (p) { return !p.fake && p.world === 0x3c && p.pos; });
+    Object.keys(campi).forEach(function (k) {
+      const c = campi[k];
+      if (c.vivi > 0) { S[k] = "vivo"; return; }
+      if (S[k] !== "vivo") return;   // gia' annunciato, oppure mai visto vivo (avvio del server)
+      S[k] = "libero";
+      const F = global.__rbGigForzieri || {}; let fp = null; try { fp = mp.get(F[k + "_fuoco"] || F[k + "_tesoro"], "pos"); } catch (e) { }
+      const vicini = pl.filter(function (p) { return Math.hypot(p.pos[0] - c.cx, p.pos[1] - c.cy) < GIG_RAGGIO * 1.15 + 1500; });
+      vicini.forEach(function (p) {
+        let testo = "ACCAMPAMENTO LIBERATO! " + (c.nome || "");
+        if (fp) {
+          const dx = fp[0] - p.pos[0], dy = fp[1] - p.pos[1], m = Math.round(Math.hypot(dx, dy) / 70);   // 70 unita' = circa 1 metro
+          const dir = GIG_DIREZIONI[Math.round(((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360) / 45) % 8];   // y = nord, x = est
+          testo += m < 5 ? " - I forzieri sono qui accanto." : " - I forzieri sono a " + m + " m verso " + dir + ".";
+        }
+        if (p.user >= 0) sendTo(p.user, { customPacketType: "rbBanner", text: testo });
+      });
+      log("[GIGANTI] campo " + k + " liberato: messaggio a " + vicini.length + " giocatori");
+    });
+  } catch (e) { log("[GIGANTI] liberati errore " + e); }
+}
+if (global.__rbGigLiberiTimer) clearInterval(global.__rbGigLiberiTimer);
+global.__rbGigLiberiTimer = setInterval(gigLiberati, 2000);
 // chiamata dal pacchetto rbGodHit (colpo di un giocatore): se il colpo viene da lontano, quel gigante/mammut punta chi l'ha colpito
 // loot del gigante (deciso da Davide il 17/11/2026): via la mazza, la zanna di horker e la pelle di mucca. Vale anche per i giganti evocati da console.
 const GIG_LOOT_VIA = { CrGiantClub: 1, HorkerTusk: 1, CowHide: 1 };

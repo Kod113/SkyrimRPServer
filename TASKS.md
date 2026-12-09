@@ -14,15 +14,57 @@ Riassunto e trascrizione: `riunioni/2026-12-05/`. Priorità: **testare quello ch
 
 ---
 
+## Segnalazioni dai test di Giacomo (Discord #test-e-idee-server, 5–6 dicembre 2026)
+
+Appunti dei test in gioco di Giacomo, riordinati per area (aggiunti il 9/12 da david). Non sono ancora task assegnate: le assegnazioni si decidono in riunione. Gli screenshot con le posizioni restano nel canale Discord. Sigle: **S-** = segnalazione. Correzioni del 9/12 e cosa c'era già: `team/david/correzioni-test/README.md`.
+
+### Accampamenti dei giganti (area di Davide, `team/davide/accampamenti-giganti.md`)
+
+| # | Cosa | Dove | Priorità | Stato |
+|---|---|---|---|---|
+| S-01 | **Loot dei forzieri diverso tra giocatori:** due giocatori aprono lo stesso forziere e vedono oggetti diversi | Tutti gli accampamenti | 🔴 Alta | 🧪 Corretto il 9/12 (david), da provare in gioco: dopo lo scasso il forziere lo apre il server |
+| S-02 | **I forzieri non compaiono** dopo aver sconfitto tutti i giganti e i mammut | Accampamento "Crudle Crush Rock" (nome in gioco) | 🔴 Alta | 🧪 Corretto il 9/12 (david), da provare: forzieri mancanti ricreati |
+| S-03 | **Oggetti che volano** negli accampamenti; da sistemare anche una roccia e il focolare | Tutti; roccia e focolare all'accampamento "Luce di Althar" (nome in gioco) | 🟡 Media | 🧪 Corretto il 9/12 (david), da provare: 40 oggetti stavano ~4 m sopra il terreno |
+| S-04 | **Messaggio a fine accampamento** (es. "Campo liberato") ed eventualmente un indicatore che mostri dove sono i forzieri | Tutti gli accampamenti | 🟢 Bassa | 🧪 Fatto il 9/12 (david): messaggio con distanza e direzione dei forzieri |
+| S-05 | **Estetica degli accampamenti:** arricchirli con più elementi | Tutti gli accampamenti | 🟢 Bassa | 🧪 Fatto il 9/12 (david): 8 decorazioni in più per accampamento (fieno, spiedi, mortaio, ossa), da vedere in gioco |
+
+### Spawn di animali e piante (animali: Davide · piante: David, T-008)
+
+| # | Cosa | Dove | Priorità | Stato |
+|---|---|---|---|---|
+| S-06 | **Animali che nascono nei luoghi d'interesse:** orso, tigre dai denti a sciabola e cervo. Mappare questi casi e spostare i punti di spawn | Darkwater Crossing, Fort Amol | 🟡 Media | 🧪 Corretto il 9/12 (david), da provare: punti animali vicino a città, paesi, insediamenti, forti, miniere, stalle, torri, fortezze, baracche e moli scartati; un animale che ci entra torna al suo punto |
+| S-07 | **Bug tra animale predatore e animale preda** | — | 🟡 Media | ✅ Già fatto da Davide il 20/11 (client `[RB-NOLOTTE]`, su `main`): gli animali del sistema non si attaccano tra loro |
+| S-08 | **Piante:** più piante contemporanee nella stessa area di spawn e durata più lunga prima che spariscano | Aree degli ingredienti | 🟡 Media | 🧪 Fatto il 9/12 (david), da provare: il modulo delle piante non era caricato nella gamemode (ora sì, anche dal launcher); piante da 868 a 1.318, rinascita 20 / 40 / 120 minuti (comuni / non comuni / rare) |
+
+### Mondo e luoghi
+
+| # | Cosa | Dove | Priorità | Stato |
+|---|---|---|---|---|
+| S-09 | **Cartelli direzionali:** mappare e togliere o modificare | Tutta la mappa | 🟡 Media | ✅ Rimossi da Alessio (9/12, risposta su Discord) |
+| S-10 | **Oggetti raccoglibili e cadaveri già presenti** negli edifici: controllarli e toglierli, se possibile | Fort Amol (esempio) | 🟡 Media | 🧪 Cadaveri spenti dal 9/12 (david), da provare. Gli oggetti sciolti li nasconde già il client; i rimasti con il Creation Kit (F8) |
+| S-11 | **Oggetti sospesi in aria dentro gli edifici** | Palazzo dei Re, Windhelm (esempio) | 🟡 Media | 🧪 Corretto il 9/12 (david), da provare: negli interni si spengono gli oggetti piccoli rimasti sospesi sopra i contenitori nascosti (comodini, credenze) |
+| S-12 | **Modificare parti di edifici esistenti:** capire se si può (es. Fort Amol occupato, con una porta d'ingresso che si apre e si chiude). Vicino all'idea dello strumento per posizionare modelli (riunione del 5/12) | Fort Amol (esempio) | 🟢 Bassa | ✅ Possibile con il Creation Kit (F8): parti di edifici spostate o nascoste, porte aggiunte |
+| S-13 | **Togliere suoni particolari**, es. l'effetto sonoro dei muri delle parole (muro degli urli) | — | 🟢 Bassa | 🧪 Fatto il 9/12 (david), da provare: il server cerca in Skyrim.esm attivatori e suoni dei muri delle parole e il client li spegne (log `[SUONI]`) |
+| S-14 | **Cavalcature:** provarle in gioco | — | 🟡 Media | ❌ Non fattibile nella gamemode: SkyMP non gestisce le cavalcature (`specs/platform/skymp_funzionalita.md`, riunione del 29/10) |
+
+### Strumenti per gli admin (area di Alessio, `team/alessio/mod-menu/`)
+
+| # | Cosa | Priorità | Stato |
+|---|---|---|---|
+| S-15 | **Teletrasporto su un punto di spawn preciso** (pianta, creatura, animale). Oggi la mappa del menu F7 teletrasporta con un clic, ma non mostra i punti di spawn | 🟡 Media | 🧪 Fatto il 9/12 (david): comando admin `evoca_vai_<animale o ingrediente>_<N>` (es. `evoca_vai_cervo_3`, `evoca_vai_lavender_1`; con 0 dice quanti punti ci sono) |
+| S-16 | **Comando per teletrasportare un giocatore in un luogo** (es. `tp_giocatore_<ID>`). Oggi esistono solo `richiama_<numero>` e *Porta qui*, che lo portano dall'admin | 🟡 Media | 🔄 In corso: Alessio sta creando il comando (9/12). Non toccato per non sovrapporsi |
+
+---
+
 ## Dalla riunione di sabato 21 novembre 2026
 
 Riassunto e trascrizione: `riunioni/2026-11-21/`. Priorità: **rendere tutti operativi** (materiale per lavorare e provare in gioco). Prossima riunione entro due settimane.
 
 | # | Chi | Task | Priorità | Consegna | Stato |
 |---|---|---|---|---|---|
-| T-008 | David | **Zone degli ingredienti:** dove nasce ogni ingrediente, con una lore (es. funghi in caverne buie e umide vicino all'acqua). Lontano da forti degli orchi, accampamenti dei giganti e miniere (in sospeso per l'economia di Davide). Rare e leggendarie: luoghi da scoprire giocando. | 🔴 Alta | Proposta in `team/david/`, poi sul Discord | 🔄 Fatta (27/11): `team/david/spawn_ingredienti.md`, 234 punti in `db/ingredient_spawns.json`, mappe in `team/david/mappe-ingredienti/`, modulo per il server in `team/david/ingredienti-spawn/`. Da installare e provare sul server di Davide |
+| T-008 | David | **Zone degli ingredienti:** dove nasce ogni ingrediente, con una lore (es. funghi in caverne buie e umide vicino all'acqua). Lontano da forti degli orchi, accampamenti dei giganti e miniere (in sospeso per l'economia di Davide). Rare e leggendarie: luoghi da scoprire giocando. | 🔴 Alta | Proposta in `team/david/`, poi sul Discord | 🔄 Fatta (27/11): `team/david/spawn_ingredienti.md`, 234 punti in `db/ingredient_spawns.json`, mappe in `team/david/mappe-ingredienti/`, modulo per il server in `team/david/ingredienti-spawn/`. Da installare e provare sul server di Davide. Dal 9/12 la gamemode lo carica da sola e il launcher lo scarica come modulo (S-08) |
 | T-009 | David | **Launcher più automatico.** | 🟡 Media | Launcher aggiornato su un branch `david/…` | 🔄 v0.2 su `david/launcher-automatico` (27/11): downgrade, SkyMP e SKSE automatici, zip per i giocatori. Da provare su Windows. Provato il 5/12 sui PC di Alessio e Giacomo: entrambi entrano in gioco; da sistemare gamemode non inclusa, gioco impostato in italiano, SKSE e plugin DLL (dettagli in `riunioni/2026-12-05/riassunto.md`) |
-| T-010 | David + Giacomo | **Giacomo operativo:** SkyMP installato e nostra gamemode avviata sul PC di Giacomo, così può giocare e fare da tester (anche in chiamata con condivisione schermo). | 🔴 Alta | Giacomo entra nel suo server; i test vanno in un diario in `team/giacomo/` | 🔄 Quasi fatta (5/12): Giacomo è entrato in gioco con la nostra gamemode, installata a mano. Manca il diario dei test |
+| T-010 | David + Giacomo | **Giacomo operativo:** SkyMP installato e nostra gamemode avviata sul PC di Giacomo, così può giocare e fare da tester (anche in chiamata con condivisione schermo). | 🔴 Alta | Giacomo entra nel suo server; i test vanno in un diario in `team/giacomo/` | 🔄 Quasi fatta (5/12): Giacomo è entrato in gioco con la nostra gamemode, installata a mano. Manca il diario dei test. Primi appunti dei test sul Discord (#test-e-idee-server), riordinati qui sopra (S-01 → S-16) |
 | T-011 | Davide | **Dungeon:** lore, spawn di creature e ricompense per ogni dungeon, più la modalità conquista del luogo da parte di un party. | 🔴 Alta | Documentazione in `team/davide/` | 🔄 In corso (5/12): 9 dungeon su 17 mappati e funzionanti, conquista con chiavi sistemata |
 | T-012 | Giacomo | **Crafting di oggetti non da guerra:** dall'elenco degli oggetti del gioco, scegliere quelli utili da craftare, per categoria (gioielleria, grimaldelli, cibo e bevande della locanda…). Solo oggetti utili. David gli passa l'elenco di partenza. | 🟡 Media | Lista sul Discord per i pareri, poi in `team/giacomo/` | ⏳ Aperta |
 | T-013 | Alessio | **Partire con Claude e GitHub:** GitHub Desktop, repo scaricato e progetto aperto con Claude (con David o Davide). Poi le idee su locanda e job. | 🔴 Alta | Cartella `team/alessio/` aggiornata da lui | 🔄 In parte (5/12): Claude collegato a GitHub, invito da collaboratore inviato, gioco avviato con la gamemode. Manca `team/alessio/` aggiornata da lui |
