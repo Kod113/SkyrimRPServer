@@ -274,6 +274,7 @@ function browserLib(CAT, TASTO) {
         var v = vicino(px, py);
         if (v && v.g && !v.g.io) { send({ op: "vai", a: v.g.a }); stato("Vado da " + v.g.nome + "…"); return; }
         var w = aMondo(px, py);
+        if (!dentroConfine(w[0], w[1])) { stato("Quel punto è fuori dai confini di Skyrim: scegli un punto nella zona chiara."); return; }
         send({ op: "mappa_tp", x: Math.round(w[0]), y: Math.round(w[1]) });
         stato("Teletrasporto…");
       });
@@ -294,6 +295,12 @@ function browserLib(CAT, TASTO) {
   // coordinate: mondo (unita' di gioco) <-> punto della tela
   function aTela(x, y) { var m = MAPPA.meta, s = scalaBase() * vista.z; return [vista.ox + (x / 4096 - m.x0) * m.n * s, vista.oy + (m.y1 + 1 - y / 4096) * m.n * s]; }
   function aMondo(px, py) { var m = MAPPA.meta, s = scalaBase() * vista.z; return [((px - vista.ox) / s / m.n + m.x0) * 4096, (m.y1 + 1 - (py - vista.oy) / s / m.n) * 4096]; }
+  function dentroConfine(x, y) {
+    var p = MAPPA.meta.confine; if (!p || p.length < 3) return true;
+    var su = false;
+    for (var i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) su = !su;
+    return su;
+  }
   function grande(t) { return t >= 1 && t <= 3; }   // citta', paesi e villaggi: nome sempre visibile
   function vicino(px, py) {
     var best = null, bd = 10;
@@ -309,6 +316,13 @@ function browserLib(CAT, TASTO) {
     c.fillStyle = "#1a140c"; c.fillRect(0, 0, cv.width, cv.height);
     c.imageSmoothingEnabled = true;
     c.drawImage(MAPPA.tela, vista.ox, vista.oy, m.w * s, m.h * s);
+    if (m.confine && m.confine.length > 2) {   // fuori dal confine di Skyrim: scuro
+      c.save(); c.beginPath(); c.rect(0, 0, cv.width, cv.height);
+      m.confine.forEach(function (p, i) { var q = aTela(p[0], p[1]); if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); });
+      c.closePath(); c.fillStyle = "rgba(10,8,5,0.62)"; c.fill("evenodd");
+      c.beginPath(); m.confine.forEach(function (p, i) { var q = aTela(p[0], p[1]); if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); });
+      c.closePath(); c.strokeStyle = "rgba(232,201,122,0.7)"; c.lineWidth = 1.5; c.stroke(); c.restore();
+    }
     c.font = "13px Georgia,serif"; c.textAlign = "center";
     MAPPA.segni.forEach(function (sg, i) {
       var nm = MAPPA.nomi[i], g = grande(sg[2]);
