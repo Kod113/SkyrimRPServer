@@ -47,5 +47,4 @@ Controllati tutti i branch su GitHub (anche quelli non uniti), i moduli di Aless
 
 ## Dove arriva
 
-- **Launcher (mondo locale):** appena la PR è unita su `main`, il launcher scarica la gamemode e il modulo delle piante da solo.
-- **Server condiviso di Davide:** serve che Davide aggiorni i file sul suo server (anche `ingredienti-spawn.js` e `ingredienti-spawn.json`).
+Tutto da solo: il launcher Atronach RP, a ogni apertura, scarica da `main` se stesso (anche `config.json`, con il nuovo modulo delle piante) e la gamemode con i suoi moduli. Appena la PR è unita, chiunque apra il launcher ha le correzioni, senza copiare file a mano.
