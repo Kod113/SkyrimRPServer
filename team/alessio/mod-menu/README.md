@@ -17,11 +17,15 @@ Chi non è admin e preme F7 vede solo l'avviso "Il menu admin è riservato agli 
 | Scheda | Cosa si può fare |
 |---|---|
 | **Giocatori** | elenco dei giocatori online (nome, numero, vita, dove sono). Per ognuno: *Vai da lui*, *Porta qui*, *Cura*, *Dai oggetto*, *Espelli* (chiede conferma). In fondo: *Raggiungi il giocatore n.* per teletrasportarti da un giocatore scrivendo il suo numero |
+| **Mappa** | la mappa dell'area di gioco (Rift ed Eastmarch) con i luoghi tenuti dalla gamemode e i giocatori online. **Clic su un punto = ci vai** (finisci sul terreno, o sull'acqua se è un lago). Clic su un giocatore = vai da lui. Rotella per lo zoom, trascina per spostarti, *Centra su di me*, *Tutti i luoghi* per vedere anche grotte, rovine e fortini |
 | **Oggetti** | dare oggetti a sé o a un altro giocatore: catalogo per categoria con ricerca (nomi in italiano letti dal gioco) oppure *ID libero* in esadecimale (es. `f` = oro). Massimo 1000 per volta |
 | **Creature** | evoca le creature della gamemode di Davide vicino a te (massimo 10 per volta). Usa il suo `evoca`, quindi cadaveri, loot e pulizia sono quelli di sempre |
 | **Il mio personaggio** | *Godmode* (la vita torna sempre piena e i colpi fanno 999, come il `godmod` della gamemode), *Noclip* (passi attraverso muri e terreno), *Velocità* dal 50% al 500%, *Nome* e *Aspetto* (menu di creazione del personaggio) **solo per questa sessione** |
 
-**Comando da console:** `raggiungi_<numero>` (per esempio `raggiungi_219972`) ti teletrasporta dal giocatore con quel numero, senza aprire il menu. Solo per gli admin.
+**Comandi da console** (solo per gli admin, senza aprire il menu):
+
+- `raggiungi_<numero>` (per esempio `raggiungi_219972`): ti teletrasporta dal giocatore con quel numero;
+- `richiama_<numero>`: porta da te il giocatore con quel numero.
 
 Aspetto e nome tornano quelli di prima quando esci dal gioco (o se il server si riavvia). C'è anche il pulsante *Torna all'aspetto e al nome di prima*. Godmode, noclip e velocità si spengono quando esci.
 
@@ -35,7 +39,16 @@ Ogni azione viene scritta in `admin-menu-log.txt` nella cartella del server: chi
 | `admin-menu-client-src.js` | Parte di gioco (tasto, finestra del menu, noclip, velocità). Dopo una modifica, o se cambi il tasto, lancia `node admin-menu-client-src.js` |
 | `admin-menu-client.js` | Generato dal file sopra: è il pezzo che il launcher inserisce nel client |
 | `admin-menu.json` | Impostazioni: tasto (`65` = F7), admin in più, limiti |
+| `admin-menu-mappa.json` | (solo sul server, non nel repo) la mappa già pronta: si rifà da sola se cambiano i file del gioco |
 | `admin-menu-oggetti.json` | Catalogo degli oggetti (1719), generato da `team/davide/skymp-server/raccolta-oggetti.txt` |
+
+### La mappa
+
+**Solo l'area di gioco.** Il server usa solo il Rift e l'Eastmarch: la mappa si taglia sul poligono di 78 punti dell'avviso fuori confini della gamemode di Davide (`[RB-CONFINI]`), copiato in `admin-menu.json` (`area_di_gioco`; se lo togli, torna tutta Skyrim). Fuori dall'area è scura e non si può cliccare, e il server rifiuta comunque i punti fuori. I luoghi mostrati sono solo quelli che la gamemode tiene (`keep` di `mappa-config.json`, con gli accampamenti dei giganti spostati di `mv`).
+
+Il server la ricava dai file del gioco che usa già (`loadOrder` di `server-settings.json`): legge le celle esterne di Tamriel (`CELL` e `LAND` di Skyrim.esm, poi le modifiche di Update e dei DLC), cioè l'altezza del terreno, il livello dell'acqua e le texture del terreno (dove c'è neve: `LTEX`/`TXST` con snow, ghiaccio o ghiacciaio), e ne fa un rilievo di 416×316 punti (4 per cella), tagliato intorno al confine di Skyrim (regione `BorderRegionSkyrim`). Fuori dal confine la mappa è scura e non si può cliccare: lì il gioco resta nei caricamenti (provato da Alessio). Se qualcuno è online fuori dal confine, il server lo riporta vicino a Whiterun. Non c'è nessuna immagine della Bethesda nel repo. I colori imitano la mappa di Skyrim: terra grigio-bruna, neve bianca dove il terreno ha la texture della neve (non in base all'altezza), acqua grigio-azzurra. I segnalini sono quelli della mappa del gioco; i nomi li legge il gioco di ogni admin, quindi sono in italiano. La prima volta ci vogliono circa 2 secondi (senza bloccare il server), poi la mappa resta in `admin-menu-mappa.json` finché non cambiano i file `.esm`. Arriva al gioco una volta per sessione, in 8 pacchetti (`rbAdmMappa`).
+
+Quando clicchi, il server rilegge il terreno di quella cella e ti mette un po' sopra il punto più alto dei vertici vicini (o sull'acqua, se è più in alto). Sopra una casa o una roccia potresti finire dentro: in quel caso clicca un punto lì accanto.
 
 Il gioco e il server si parlano con i `customPacket` (`rbAdm` dal gioco, `rbAdmUi` dal server), come il resto della gamemode. Gli *event source* di SkyMP sarebbero stati più comodi (niente da inserire nel client), ma nel nostro client non partono: provato in gioco il 7 dicembre.
 
@@ -52,3 +65,4 @@ Il gioco e il server si parlano con i `customPacket` (`rbAdm` dal gioco, `rbAdmU
 
 - Con un finto server e un browser: tutte le azioni, i controlli admin, il menu e i clic.
 - In gioco (Alessio, 7 dicembre, mondo locale): il menu si apre con F7 e funziona.
+- Mappa (9 dicembre): costruita dai file `.esm` veri di Alessio (11186 celle, 366 segnalini, 1,9 secondi sul suo PC), clic e teletrasporto provati con un finto server e un browser.
