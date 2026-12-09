@@ -168,7 +168,7 @@ function rifiuta(actor) {
 // La prima volta ci vogliono alcuni secondi (lettura senza bloccare il server), poi resta in admin-menu-mappa.json.
 // Quando un admin clicca un punto, il server rilegge l'altezza esatta del terreno in quel punto e lo porta li'.
 const MAPPA_FILE = "admin-menu-mappa.json";
-const MAPPA_VERSIONE = 3;
+const MAPPA_VERSIONE = 4;
 const CAMPIONI = 4;              // punti della mappa per cella (una cella e' 4096 unita', 33x33 vertici)
 const TAMRIEL = 0x3c;
 const zlibM = (function () { try { return require("zlib"); } catch (e) { return null; } })();
@@ -227,7 +227,14 @@ async function costruisciMappa() {
   const celle = {};      // "x,y" -> { f, off, len, c (compresso), acqua, h (campioni) }
   const marker = {};     // id globale del riferimento -> [x, y, tipo]
   const luoghi = {};     // id globale del riferimento -> id globale del luogo (LCTN) che lo usa come segnalino
-  let acquaMondo = 0, confine = null;   // confine: il bordo di Skyrim (regione BorderRegionSkyrim), oltre non si va
+  let acquaMondo = 0, confine = null;
+  const tex = {}, txst = {};   // texture del terreno (LTEX -> nome e TXST) e set di texture (TXST -> e' neve?)
+  const neveDi = function (id) {
+    const t = tex[id];
+    if (!t) return 0;
+    if (t.neve === undefined) t.neve = (/snow|glacier|ice/i.test(t.ed) || txst[t.t]) ? 1 : 0;
+    return t.neve;
+  };   // confine: il bordo di Skyrim (regione BorderRegionSkyrim), oltre non si va
   for (let fi = 0; fi < files.length; fi++) {
     let fh = null;
     try { fh = await fs.promises.open(files[fi], "r"); } catch (e) { log("[MAPPA] non riesco ad aprire " + files[fi] + ": " + e.message); continue; }
@@ -270,6 +277,7 @@ async function costruisciMappa() {
                   const c = celle[k] = celle[k] || { acqua: cella.acqua };
                   c.f = fi; c.off = pos + 24 + ini; c.len = rs; c.c = (rf & 0x40000) ? 1 : 0;
                   c.h = campioni(alt);
+                  c.s = campioni(neveLand(d, globale, neveDi));
                 } else if (rt === "REFR" && gt === 8) {
                   const d = datiRecord(g.slice(ini, ini + rs), rf);
                   if (!d) continue;
@@ -324,6 +332,20 @@ async function costruisciMappa() {
             for (let q = 0; q + 8 <= sr.RPLD.length; q += 8) confine.push([Math.round(sr.RPLD.readFloatLE(q)), Math.round(sr.RPLD.readFloatLE(q + 4))]);
           }
         }
+        else if (label === "LTEX" || label === "TXST") {
+          const g = await leggi(pos + 24, gsz - 24);
+          for (let o = 0; o + 24 <= g.length;) {
+            const rt = g.toString("latin1", o, o + 4), rs = g.readUInt32LE(o + 4), rf = g.readUInt32LE(o + 8), rid = g.readUInt32LE(o + 12);
+            if (rt === "GRUP") { o += 24; continue; }
+            const ini = o + 24; o = ini + rs;
+            if (rt !== label || (rf & 0x20)) continue;
+            const d = datiRecord(g.slice(ini, ini + rs), rf);
+            const sr = d ? sottorecord(d) : {};
+            const ed = sr.EDID ? sr.EDID.toString("latin1").replace(/\0.*$/, "") : "";
+            if (rt === "TXST") txst[globale(rid)] = /snow|glacier|ice/i.test(ed + "|" + (sr.TX00 ? sr.TX00.toString("latin1") : ""));
+            else tex[globale(rid)] = { ed: ed, t: sr.TNAM && sr.TNAM.length >= 4 ? globale(sr.TNAM.readUInt32LE(0)) : 0 };
+          }
+        }
         else if (label === "LCTN") {
           const g = await leggi(pos + 24, gsz - 24);
           for (let o = 0; o + 24 <= g.length;) {
@@ -344,6 +366,35 @@ async function costruisciMappa() {
   }
   return immagineMappa(files, celle, marker, luoghi, confine);
 }
+// quanta neve c'e' su ogni vertice della cella (0-1), dalle texture del terreno del record LAND:
+// BTXT = texture di base di un quarto di cella, ATXT + VTXT = strati sopra con la loro opacita' (17x17 vertici per quarto)
+function neveLand(d, globale, neveDi) {
+  const v = new Float32Array(1089);
+  let strato = null;   // [quarto, neve] dell'ultimo ATXT
+  for (let q = 0, big = 0; q + 6 <= d.length;) {
+    const ft = d.toString("latin1", q, q + 4); let sz = d.readUInt16LE(q + 4);
+    if (big) { sz = big; big = 0; }
+    if (ft === "XXXX") { big = d.readUInt32LE(q + 6); q += 10; continue; }
+    const p = q + 6;
+    if (ft === "BTXT" && sz >= 8) {
+      const qu = d.readUInt8(p + 4), n = neveDi(globale(d.readUInt32LE(p)));
+      for (let r = 0; r < 17; r++) for (let c = 0; c < 17; c++) v[(r + 16 * (qu >> 1)) * 33 + c + 16 * (qu & 1)] = n;
+    } else if (ft === "ATXT" && sz >= 8) {
+      strato = [d.readUInt8(p + 4), neveDi(globale(d.readUInt32LE(p)))];
+    } else if (ft === "VTXT" && strato) {
+      const qu = strato[0], n = strato[1];
+      for (let k = 0; k + 8 <= sz; k += 8) {
+        const pos = d.readUInt16LE(p + k), a = d.readFloatLE(p + k + 4);
+        if (pos > 288 || !(a >= 0)) continue;
+        const i = (Math.floor(pos / 17) + 16 * (qu >> 1)) * 33 + (pos % 17) + 16 * (qu & 1);
+        v[i] = v[i] * (1 - Math.min(1, a)) + n * Math.min(1, a);
+      }
+      strato = null;
+    }
+    q += 6 + sz;
+  }
+  return v;
+}
 // media delle altezze in CAMPIONI x CAMPIONI blocchi della cella (riga 0 = nord, per disegnare)
 function campioni(alt) {
   const n = CAMPIONI, out = [];
@@ -357,7 +408,7 @@ function campioni(alt) {
   }
   return out;
 }
-// Ogni punto della mappa e' un byte: 0 = niente, 1-31 = acqua (piu' alto = piu' profonda), 32-255 = terra: fascia di quota * 16 + ombra
+// Ogni punto della mappa e' un byte: 0 = niente, 1-31 = acqua (piu' alto = piu' profonda), 32-255 = terra: neve (0-13) * 16 + ombra
 function dentro(poli, x, y) {
   if (!poli || poli.length < 3) return true;
   let su = false;
@@ -380,14 +431,11 @@ function immagineMappa(files, celle, marker, luoghi, confine) {
     chiavi = chiavi.filter(function (k) { const p = k.split(","), x = +p[0], y = +p[1]; return x >= x0 && x <= x1 && y >= y0 && y <= y1; });
   }
   const n = CAMPIONI, W = (x1 - x0 + 1) * n, H = (y1 - y0 + 1) * n;
-  const alt = new Float32Array(W * H).fill(NaN), acq = new Float32Array(W * H).fill(NaN);
+  const alt = new Float32Array(W * H).fill(NaN), acq = new Float32Array(W * H).fill(NaN), nev = new Float32Array(W * H);
   chiavi.forEach(function (k) {
     const p = k.split(","), cx = +p[0] - x0, cy = y1 - +p[1], c = celle[k];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = (cy * n + j) * W + cx * n + i; alt[q] = c.h[j * n + i]; acq[q] = c.acqua; }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = (cy * n + j) * W + cx * n + i; alt[q] = c.h[j * n + i]; acq[q] = c.acqua; nev[q] = c.s ? c.s[j * n + i] : 0; }
   });
-  // quota massima di terra (per le fasce)
-  let max = 0;
-  for (let q = 0; q < alt.length; q++) if (alt[q] > acq[q] && alt[q] - acq[q] > max) max = alt[q] - acq[q];
   const passo = 4096 / n, img = Buffer.alloc(W * H);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -401,7 +449,7 @@ function immagineMappa(files, celle, marker, luoghi, confine) {
       const nx = -dx * 2, ny = -dy * 2, nz = 1, l = Math.sqrt(nx * nx + ny * ny + nz * nz);
       const luce = (nx * -0.6 + ny * -0.6 + nz * 0.53) / l / 1.0;   // direzione (-x, -y verso nord-ovest, z)
       const ombra = Math.max(0, Math.min(15, Math.round((luce + 0.15) * 13)));
-      const fascia = Math.max(0, Math.min(13, Math.floor(Math.pow((h - acq[q]) / max, 0.8) * 14)));
+      const fascia = Math.max(0, Math.min(13, Math.round(nev[q] * 13)));   // quanta neve (dalle texture del terreno), come la mappa di Skyrim
       img[q] = 32 + fascia * 16 + ombra;
     }
   }

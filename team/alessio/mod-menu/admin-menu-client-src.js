@@ -349,16 +349,18 @@ function browserLib(CAT, TASTO) {
       c.fillStyle = g.io ? "#ffb0a0" : "#b0e0ff"; c.fillText(g.nome + (g.io ? " (tu)" : ""), p[0], p[1] + 20);
     });
   }
-  // colori: 0 niente, 1-31 acqua (profondita'), 32-255 terra (fascia di quota * 16 + ombra)
-  var QUOTE = [[92, 112, 70], [104, 120, 74], [118, 126, 80], [130, 128, 86], [140, 128, 94], [148, 132, 104], [150, 138, 116], [152, 146, 132], [160, 156, 148], [172, 170, 166], [190, 190, 190], [208, 210, 214], [224, 226, 230], [240, 242, 246]];
+  // colori come la mappa di Skyrim: terra grigio-bruna, neve bianca, acqua grigio-azzurra scura
+  // byte: 0 niente, 1-31 acqua (profondita'), 32-255 terra (neve 0-13 * 16 + ombra)
+  var TERRA = [128, 121, 104], NEVE = [232, 235, 240], QUOTE = [];
+  for (var qi = 0; qi < 14; qi++) { var f = qi / 13; QUOTE.push([TERRA[0] + (NEVE[0] - TERRA[0]) * f, TERRA[1] + (NEVE[1] - TERRA[1]) * f, TERRA[2] + (NEVE[2] - TERRA[2]) * f]); }
   function preparaTela(m) {
     var bin = atob(m.img), w = m.meta.w, h = m.meta.h;
     var t = doc.createElement("canvas"); t.width = w; t.height = h;
     var c = t.getContext("2d"), im = c.createImageData(w, h), px = im.data;
     for (var i = 0; i < w * h; i++) {
       var v = bin.charCodeAt(i), r = 26, g = 20, b = 12;
-      if (v >= 32) { var q = QUOTE[(v - 32) >> 4], o = 0.45 + ((v - 32) & 15) / 15 * 0.8; r = q[0] * o; g = q[1] * o; b = q[2] * o; }
-      else if (v > 0) { var k = (v - 1) / 30; r = 72 - 47 * k; g = 104 - 58 * k; b = 122 - 50 * k; }
+      if (v >= 32) { var q = QUOTE[(v - 32) >> 4], o = 0.5 + ((v - 32) & 15) / 15 * 0.7; r = q[0] * o; g = q[1] * o; b = q[2] * o; }
+      else if (v > 0) { var k = (v - 1) / 30; r = 66 - 30 * k; g = 80 - 34 * k; b = 92 - 34 * k; }
       px[i * 4] = r; px[i * 4 + 1] = g; px[i * 4 + 2] = b; px[i * 4 + 3] = 255;
     }
     c.putImageData(im, 0, 0);
