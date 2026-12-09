@@ -145,6 +145,7 @@ function vista(actor, msg) {
     msg: msg || "",
     io: { pid: pid, nome: nomeOf(actor), god: !!ST.god[pid], noclip: !!ST.noclip[pid], vel: ST.vel[pid] || 100, cambiato: !!sessione()[actor] },
     giocatori: giocatori,
+    mappa: idMappa(MP.dati),   // il gioco butta la mappa che ha gia' se questa e' cambiata
     creature: CREATURE,
     max: { oggetti: CFG.max_oggetti, creature: CFG.max_creature, velMin: CFG.velocita_min, velMax: CFG.velocita_max },
   };
@@ -414,10 +415,12 @@ function immagineMappa(files, celle, marker, luoghi, confine) {
     celle: indice,
   };
 }
+function idMappa(m) { return m ? m.chiave.length + ":" + m.img.length + ":" + MAPPA_VERSIONE : ""; }
 function caricaMappa() {
-  if (MP.dati) return Promise.resolve(MP.dati);
-  if (MP.inCorso) return MP.inCorso;
   const files = loadOrderMappa();
+  if (MP.dati && MP.dati.chiave === chiaveMappa(files)) return Promise.resolve(MP.dati);   // (dopo un aggiornamento di questo file la mappa si rifa')
+  if (MP.inCorso) return MP.inCorso;
+  MP.dati = null;
   const salvata = readJson(MAPPA_FILE, null);
   if (salvata && salvata.chiave === chiaveMappa(files)) { MP.dati = salvata; return Promise.resolve(salvata); }
   const t0 = Date.now();
@@ -461,7 +464,7 @@ const PEZZO = 30000;   // caratteri per pacchetto: la mappa arriva al gioco in p
 function mandaMappa(actor) {
   const u = userOf(actor);
   if (u < 0) return;
-  const m = MP.dati, id = m.chiave.length + ":" + m.img.length;
+  const m = MP.dati, id = idMappa(m);
   const testa = { id: id, meta: m.meta, segni: m.segni };
   const pezzi = Math.ceil(m.img.length / PEZZO);
   try {
@@ -695,6 +698,6 @@ log("[AVVIO] mod-menu admin caricato: tasto " + CFG.tasto_nome + ", " + CREATURE
 
 // la mappa si prepara in sottofondo all'avvio, cosi' e' pronta quando un admin la apre
 // e chi e' online fuori dal confine (per esempio dopo un teletrasporto sbagliato) torna dentro
-setTimeout(function () { caricaMappa().then(function () { online().forEach(riportaDentro); }, function () { }); }, MP.dati ? 2000 : 15000);
+setTimeout(function () { caricaMappa().then(function () { online().forEach(riportaDentro); }, function () { }); }, MP.dati ? 2000 : 8000);
 
 module.exports = { gestisci: gestisci, isAdmin: isAdmin, caricaMappa: caricaMappa, quotaIn: quotaIn };

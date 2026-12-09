@@ -131,6 +131,8 @@ function clientMain(ctx, D) {
       if (u.seq !== S.seq) {
         S.seq = u.seq;
         if (u.admin) {
+          var vm = sp.storage.rbAdmMappa;
+          if (u.mappa && vm && vm.id !== u.mappa) { sp.storage.rbAdmMappa = null; S.mappaId = null; js("window.__rbAdm&&window.__rbAdm.dropMap&&window.__rbAdm.dropMap()"); }
           if (u.io) applica(u.io);
           if (u.msg) nota(u.msg);
           if (S.aperto) js("window.__rbAdm&&window.__rbAdm.show(" + JSON.stringify(u) + ")");
@@ -421,6 +423,7 @@ function browserLib(CAT, TASTO) {
       if (fuoco) { var c2 = doc.getElementById("rbAdmCerca"); if (c2) { c2.focus(); c2.selectionStart = c2.value.length; } }
     },
     hide: function () { if (d) d.style.display = "none"; trascina = null; },
+    dropMap: function () { MAPPA = null; vista.chiesta = 0; },
     setMap: function (m) {
       if (MAPPA && MAPPA.id === m.id) return;
       try { m.tela = preparaTela(m); } catch (e) { stato("Mappa non leggibile: " + e); return; }
