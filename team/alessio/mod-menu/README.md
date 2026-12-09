@@ -22,7 +22,7 @@ Chi non è admin e preme F7 vede solo l'avviso "Il menu admin è riservato agli 
 | **Creature** | evoca le creature della gamemode di Davide vicino a te (massimo 10 per volta). Usa il suo `evoca`, quindi cadaveri, loot e pulizia sono quelli di sempre |
 | **Il mio personaggio** | *Godmode* (la vita torna sempre piena e i colpi fanno 999, come il `godmod` della gamemode), *Noclip* (passi attraverso muri e terreno), *Velocità* dal 50% al 500%, *Nome* e *Aspetto* (menu di creazione del personaggio) **solo per questa sessione** |
 
-**Luoghi sbloccati per gli admin.** Appena un admin entra nel server, la mappa di Skyrim gli mostra tutti i luoghi tenuti, anche quelli che non ha ancora scoperto. È il `sblocca_tutto` della gamemode di Davide acceso da solo: le porte chiuse restano chiuse, e scrivendo `sblocca_tutto` in console si torna alla mappa dei giocatori. Per spegnerlo per tutti: `"sblocca_luoghi_admin": false` in `admin-menu.json`.
+**Luoghi sbloccati per gli admin.** Appena un admin entra nel server, la mappa di Skyrim gli mostra tutti i luoghi tenuti, anche quelli che non ha ancora scoperto. È il `sblocca_tutto` della gamemode di Davide acceso da solo, e in più i luoghi vengono segnati come **già esplorati** (bianchi, come scoperti, quindi anche con il viaggio rapido): il server manda l'elenco (`keep`, `capitali` e `mv` di `mappa-config.json`) e la parte di gioco del menu fa `addToMap(true)` su ognuno. Le porte chiuse restano chiuse, e scrivendo `sblocca_tutto` in console si torna alla mappa dei giocatori. Per spegnerlo per tutti: `"sblocca_luoghi_admin": false` in `admin-menu.json`.
 
 **Comandi da console** (solo per gli admin, senza aprire il menu):
 

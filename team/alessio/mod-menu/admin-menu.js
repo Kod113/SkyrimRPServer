@@ -754,7 +754,11 @@ function sbloccaLuoghi(userId, actor) {
   if (ST.sbloccato[userId]) return;
   ST.sbloccato[userId] = true;
   try { mp.sendCustomPacket(userId, JSON.stringify({ customPacketType: "rbMappaSblocca", on: true })); } catch (e) { log("[LUOGHI] invio fallito: " + e); return; }
-  log("[LUOGHI] sbloccati sulla mappa tutti i luoghi per l'admin " + nomeOf(actor) + " (" + pidOf(actor) + ")");
+  // e li segna come gia' esplorati (bianchi sulla mappa, come scoperti): lo fa la parte di gioco del menu
+  const mc = readJson("mappa-config.json", {});
+  const ids = [].concat(mc.keep || [], mc.capitali || [], (mc.mv || []).map(function (v) { return v && v.id; })).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+  if (ids.length) setTimeout(function () { try { mp.sendCustomPacket(userId, JSON.stringify({ customPacketType: "rbAdmLuoghi", ids: ids })); } catch (e) { } }, 3000);
+  log("[LUOGHI] sbloccati sulla mappa tutti i luoghi per l'admin " + nomeOf(actor) + " (" + pidOf(actor) + "), " + ids.length + " segnati come esplorati");
 }
 
 // anche gli admin gia' in gioco quando il modulo si carica (es. dopo un aggiornamento)
