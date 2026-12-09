@@ -141,6 +141,15 @@ function clientMain(ctx, D) {
         S.attesa = 0;
       }
     }
+    // luoghi da segnare come esplorati (solo admin: li manda il server), 10 per fotogramma
+    var lu = sp.storage.rbAdmLuoghi;
+    if (lu && lu.length && sp.Game.getPlayer()) {
+      for (var li = 0; li < 10 && lu.length; li++) {
+        var lid = lu.shift();
+        try { var rf = sp.ObjectReference.from(sp.Game.getFormEx(lid)); if (rf) rf.addToMap(true); } catch (e) { }
+      }
+      if (!lu.length) { sp.storage.rbAdmLuoghi = null; nota("Mappa: tutti i luoghi segnati come esplorati"); }
+    }
     // la mappa e' arrivata dal server mentre il menu e' aperto
     var mm = sp.storage.rbAdmMappa;
     if (mm && mm.img && mm.id !== S.mappaId && S.aperto) mandaMappaAlMenu(mm);
@@ -476,7 +485,7 @@ function creaClient(cfg, catalogo) {
     "    try {",
     "        sp.on(\"update\", function () {",
     "            if (reg) return;",
-    "            try { emitter().on(\"customPacketMessage\", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === \"rbAdmUi\") sp.storage.rbAdmUi = c.ui; else if (c.customPacketType === \"rbAdmMappa\") pezzoMappa(c); } catch (x) { } }); reg = true; } catch (x) { }",
+    "            try { emitter().on(\"customPacketMessage\", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === \"rbAdmUi\") sp.storage.rbAdmUi = c.ui; else if (c.customPacketType === \"rbAdmMappa\") pezzoMappa(c); else if (c.customPacketType === \"rbAdmLuoghi\") sp.storage.rbAdmLuoghi = (c.ids || []).slice(); } catch (x) { } }); reg = true; } catch (x) { }",
     "        });",
     "        (" + clientMain.toString() + ")(ctx, " + JSON.stringify(D) + ");",
     "    } catch (e) { dbgSend(\"errore all'avvio: \" + (e && e.stack || e)); }",

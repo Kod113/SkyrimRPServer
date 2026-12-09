@@ -8,6 +8,8 @@
   "velocita_min": 50,
   "velocita_max": 500,
   "creature_extra": [],
+  "sblocca_luoghi_admin_nota": "true = appena un admin entra, la mappa di Skyrim gli mostra tutti i luoghi tenuti (come sblocca_tutto, che in console lo spegne). Le porte chiuse restano chiuse.",
+  "sblocca_luoghi_admin": true,
   "area_di_gioco_nota": "Area della mappa usata dal server (Rift ed Eastmarch): stesso poligono di 78 punti dell'avviso fuori confini della gamemode di Davide ([RB-CONFINI] in skymp5-client.js). La mappa del menu mostra e fa cliccare solo qui dentro. Vuoto = tutta Skyrim.",
   "area_di_gioco": [
     [74925, 83751],
