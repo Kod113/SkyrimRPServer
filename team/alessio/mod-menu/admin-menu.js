@@ -33,11 +33,12 @@ function fileOf(n) { return path.join(DIR, n); }
 function readJson(n, def) { try { return JSON.parse(fs.readFileSync(fileOf(n), "utf8")); } catch (e) { return def; } }
 function log(t) { try { fs.appendFileSync(fileOf("admin-menu-log.txt"), new Date().toISOString() + " " + t + "\n"); } catch (e) { } }
 
-const CFG = Object.assign({ tasto: 65, tasto_nome: "F7", admin: [], max_oggetti: 1000, max_creature: 10, velocita_min: 50, velocita_max: 500, creature_extra: [] }, readJson("admin-menu.json", {}));
+const CFG = Object.assign({ tasto: 65, tasto_nome: "F7", admin: [], max_oggetti: 1000, max_creature: 10, velocita_min: 50, velocita_max: 500, creature_extra: [], sblocca_luoghi_admin: true }, readJson("admin-menu.json", {}));
 const CATALOGO = readJson("admin-menu-oggetti.json", { categorie: [] });
 
 // Stato che resta vivo quando SkyMP ricarica la gamemode (si azzera solo al riavvio del server)
 const ST = global.__rbAdm = global.__rbAdm || { god: {}, noclip: {}, vel: {}, utenti: {}, seq: 0 };
+ST.sbloccato = ST.sbloccato || {};   // utenti admin a cui sono gia' stati sbloccati i luoghi sulla mappa in questa connessione
 
 // ------------------------------------------------------------------ giocatori e admin
 function pidOf(actor) { try { const p = mp.get(actor, "profileId"); return typeof p === "number" ? p : -1; } catch (e) { return -1; } }
@@ -553,6 +554,7 @@ function gestisci(actor, req) {
   if (op === "ciao") {
     log("[CLIENT] il codice del menu è partito nel gioco del giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : ""));
     caricaMappa().then(function () { riportaDentro(actor); }, function () { });
+    sbloccaLuoghi(userOf(actor), actor);
     return;
   }
   if (op === "apri") log("[APRI] richiesta dal giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : " (non admin)"));
@@ -724,6 +726,7 @@ global.__rbAdmGodTimer = setInterval(function () {
 
 // ------------------------------------------------------------------ fine sessione: tutto torna normale
 global.__rbAdmDisconnect = function (userId) {
+  delete ST.sbloccato[userId];
   const actor = ST.utenti[userId];
   delete ST.utenti[userId];
   const s = sessione();
@@ -738,6 +741,20 @@ if (!global.__rbAdmDisconnectReg) {
 if (!global.__rbAdmAvviato) {
   global.__rbAdmAvviato = true;
   Object.keys(sessione()).forEach(function (k) { ripristina(Number(k)); });
+}
+
+// ------------------------------------------------------------------ luoghi sbloccati per gli admin
+// Appena un admin entra, la mappa di Skyrim gli mostra tutti i luoghi tenuti, anche quelli non ancora scoperti:
+// e' il comando sblocca_tutto della gamemode di Davide, acceso da solo (rbMappaSblocca). Le porte chiuse restano chiuse.
+// Si spegne scrivendo sblocca_tutto in console. Si disattiva per tutti con "sblocca_luoghi_admin": false in admin-menu.json.
+function sbloccaLuoghi(userId, actor) {
+  if (CFG.sblocca_luoghi_admin === false || userId < 0 || !actor || !isAdmin(actor)) return;
+  global.__rbMappaUnlock = global.__rbMappaUnlock || {};
+  global.__rbMappaUnlock[userId] = true;   // cosi' sblocca_tutto in console lo spegne (e' un interruttore)
+  if (ST.sbloccato[userId]) return;
+  ST.sbloccato[userId] = true;
+  try { mp.sendCustomPacket(userId, JSON.stringify({ customPacketType: "rbMappaSblocca", on: true })); } catch (e) { log("[LUOGHI] invio fallito: " + e); return; }
+  log("[LUOGHI] sbloccati sulla mappa tutti i luoghi per l'admin " + nomeOf(actor) + " (" + pidOf(actor) + ")");
 }
 
 // ------------------------------------------------------------------ collegamento con il gioco
@@ -755,6 +772,9 @@ global.__rbCustomPacket = function (userId, rawContent) {
     return;
   }
   if (_prevAdm) _prevAdm(userId, rawContent);
+  // la gamemode di Davide manda la mappa pulita quando il gioco la chiede (rbMappaHi) e in quel momento spegne sblocca_tutto:
+  // subito dopo, per gli admin, si riaccende
+  if (c && c.customPacketType === "rbMappaHi" && !c.have) { try { sbloccaLuoghi(userId, mp.getUserActor(userId)); } catch (e) { } }
 };
 if (!global.__rbCustomPacketRegistered) {   // se la gamemode non l'ha gia' fatto
   global.__rbCustomPacketRegistered = true;
