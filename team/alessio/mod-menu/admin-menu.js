@@ -757,6 +757,9 @@ function sbloccaLuoghi(userId, actor) {
   log("[LUOGHI] sbloccati sulla mappa tutti i luoghi per l'admin " + nomeOf(actor) + " (" + pidOf(actor) + ")");
 }
 
+// anche gli admin gia' in gioco quando il modulo si carica (es. dopo un aggiornamento)
+setTimeout(function () { online().forEach(function (a) { try { sbloccaLuoghi(userOf(a), a); } catch (e) { } }); }, 3000);
+
 // ------------------------------------------------------------------ collegamento con il gioco
 // Il gioco manda {customPacketType: "rbAdm", req} (codice del menu dentro skymp5-client.js, inserito dal launcher:
 // vedi admin-menu-client.js). Gli event source di SkyMP nel nostro client non partono, per questo si usano i customPacket
