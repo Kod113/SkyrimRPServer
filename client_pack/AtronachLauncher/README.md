@@ -1,4 +1,4 @@
-# Launcher Atronach RP (prototipo, v0.4.2)
+# Launcher Atronach RP (prototipo, v0.4.3)
 
 Specifica completa: `specs/platform/launcher.md`.
 
@@ -20,7 +20,7 @@ Serve solo **Skyrim Special Edition installato da Steam**.
 3. Premi **SISTEMA TUTTO**. Il launcher, dall'alto in basso:
    - blocca gli aggiornamenti automatici di Skyrim (chiude Steam un attimo, chiedendo prima);
    - se Skyrim è alla 1.7.x, lo riporta alla **1.6.1170** con la console di Steam: il giocatore fa solo **Ctrl+V e Invio** 3 volte, il launcher gli dice quando;
-   - se Skyrim su Steam non è in **inglese**, si ferma e chiede di cambiare lingua (Proprietà → Lingua → English): i file del downgrade sono solo inglesi e mescolati con un'altra lingua il gioco si chiude appena parte. Dopo il downgrade mette `sLanguage=ENGLISH` e le voci inglesi in `Skyrim.ini` (copia in `%APPDATA%\AtronachRP\Skyrim.ini.prima-del-launcher`);
+   - se Skyrim su Steam non è in **inglese**, si ferma e chiede di cambiare lingua (Proprietà → Lingua → English): i file del downgrade sono solo inglesi e mescolati con un'altra lingua il gioco si chiude appena parte. Il gioco resta comunque in italiano (vedi sotto, *Gioco in italiano*);
    - toglie la spunta "Esegui come amministratore" da Steam, Skyrim e SKSE;
    - scarica e installa **SKSE 2.2.6** e il **client SkyMP** dello stesso server che usiamo (`jqntn-2026-10-05`);
    - imposta il server e dà al giocatore un **numero di giocatore** (da comunicare allo staff);
@@ -32,6 +32,7 @@ Serve solo **Skyrim Special Edition installato da Steam**.
 **Moduli della gamemode (v0.4.1).** In `gamemode.moduli` di `config.json` si elencano cartelle del repo da aggiungere alla gamemode di Davide senza toccarla (oggi `team/alessio/mod-menu`, il mod-menu admin). Il launcher le scarica insieme alla gamemode (stesso controllo dei commit e degli hash; un file con lo stesso nome di uno della gamemode blocca l'aggiornamento) e avvia il mondo da `atronach-avvio.js`, che scrive lui e che carica `gamemode.js` e poi il file `avvio` di ogni modulo. SkyMP ricarica da solo solo il file da cui parte: per questo quando cambia un file il launcher riscrive `atronach-avvio.js`. Se un modulo ha una parte di gioco (`client`), il launcher la inserisce nel client della gamemode subito prima di `var FormView = /** @class */` e installa nella cartella di Skyrim la copia con i moduli (`%APPDATA%\AtronachRP\skymp5-client.con-moduli.js`).
 
 **Creation Kit (v0.4.2).** Secondo modulo: `team/alessio/creation-kit`, il menu admin (F8) per aggiungere, spostare, ruotare, scalare, nascondere ed eliminare gli oggetti della mappa. Le modifiche stanno in `creation-kit-mondo.json` nel mondo del giocatore, che è nello `stato_del_mondo` (un aggiornamento non lo sovrascrive). La sua parte di gioco va nel client di tutti i giocatori, non solo degli admin: è quella che applica a ognuno le modifiche alla mappa.
+**Gioco in italiano (v0.4.3).** I testi di tutte le lingue (nomi di oggetti, menu, impostazioni, dialoghi scritti) sono già nei file del gioco alla 1.6.1170, anche dopo il downgrade con i depot inglesi: il depot della lingua italiana (489835) contiene solo le voci (`Skyrim - Voices_it0.bsa`) e `Skyrim_Default.ini`. Quindi il launcher, dopo il downgrade e a ogni GIOCA, scrive in `Skyrim.ini` la lingua dei testi `lingua.testi` di `config.json` (`ITALIAN`) e le voci `lingua.voci` (`en`; un'altra lingua solo se il suo archivio delle voci è nella cartella del gioco). Nessuna traduzione fatta da noi: sono i file ufficiali. Se `Skyrim.ini` manca lo crea da `Skyrim_Default.ini`, come fa il gioco; la prima copia dell'originale resta in `%APPDATA%\AtronachRP\Skyrim.ini.prima-del-launcher`. Il report per lo staff contiene anche `Skyrim.ini`.
 4. Quando hanno tutti la spunta verde il pulsante diventa **GIOCA**. Ogni riga ha anche il suo pulsante, per sistemare un passo alla volta.
 
 In basso a sinistra: **Guida**, **Discord** (solo se in `config.json` c'è il link), **Report per lo staff** e **Icona sul Desktop** (la rifà se il giocatore l'ha cancellata).

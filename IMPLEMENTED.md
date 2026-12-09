@@ -17,6 +17,10 @@
 
 ---
 
+## 2026-12-09
+
+- `[setup]` Launcher Atronach RP v0.4.3: **gioco in italiano** per tutti (testi, oggetti, menu, impostazioni) con i file ufficiali del gioco, senza traduzioni nostre. Le stringhe italiane ci sono già dopo il downgrade inglese (il depot italiano 489835 ha solo le voci): il launcher scrive `sLanguage=ITALIAN` in `Skyrim.ini` dopo il downgrade e a ogni GIOCA (vale anche per chi ha già fatto il downgrade), voci inglesi. Lingua in `lingua` di `config.json`. Provata la modifica di `Skyrim.ini` con PowerShell 7 su Linux e in gioco sul PC di Alessio (zip di prova 0.4.3): menu, impostazioni e oggetti in italiano. — alessio
+
 ## 2026-12-07
 
 - `[mod]` **Creation Kit in gioco** (`team/alessio/creation-kit/`): menu solo per gli admin su F8, separato dal mod-menu. Aggiunge oggetti dal catalogo letto dai file `.esm` di Skyrim e DLC (edifici, arredamento, props, luci, natura...), e seleziona qualsiasi oggetto della mappa (mirino, "davanti a me" o elenco degli oggetti vicini) per spostarlo, ruotarlo, scalarlo, nasconderlo, eliminarlo, duplicarlo o ripristinarlo com'era. Pannello laterale con levette da trascinare e tasti: l'oggetto si muove dal vivo e si salva da solo; modalità volo per staccarsi dal personaggio con il pannello aperto; nomi degli oggetti e del catalogo tradotti in italiano (`creation-kit-nomi.js`); annulla delle ultime modifiche. Le modifiche valgono per tutti e restano al riavvio (`creation-kit-mondo.json`, nello stato del mondo del launcher). Oggetti nuovi creati dal server (`mp.place` + Papyrus `SetAngle`/`MoveTo`, come il decor dei giganti); originali nascosti con `isDisabled` e spostati/scalati dalla parte di gioco per ogni giocatore. Launcher v0.4.2: secondo modulo della gamemode. Provato con un finto server, un finto gioco e un browser; in gioco provata la prima versione (apertura, aggiungi, sposta, elimina). — alessio
