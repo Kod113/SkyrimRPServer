@@ -16,17 +16,17 @@ Riassunto e trascrizione: `riunioni/2026-12-05/`. Priorità: **testare quello ch
 
 ## Segnalazioni dai test di Giacomo (Discord #test-e-idee-server, 5–6 dicembre 2026)
 
-Appunti dei test in gioco di Giacomo, riordinati per area (aggiunti il 9/12 da david). Non sono ancora task assegnate: le assegnazioni si decidono in riunione. Gli screenshot con le posizioni restano nel canale Discord. Sigle: **S-** = segnalazione.
+Appunti dei test in gioco di Giacomo, riordinati per area (aggiunti il 9/12 da david). Non sono ancora task assegnate: le assegnazioni si decidono in riunione. Gli screenshot con le posizioni restano nel canale Discord. Sigle: **S-** = segnalazione. Correzioni del 9/12 e cosa c'era già: `team/david/correzioni-test/README.md`.
 
 ### Accampamenti dei giganti (area di Davide, `team/davide/accampamenti-giganti.md`)
 
 | # | Cosa | Dove | Priorità | Stato |
 |---|---|---|---|---|
-| S-01 | **Loot dei forzieri diverso tra giocatori:** due giocatori aprono lo stesso forziere e vedono oggetti diversi | Tutti gli accampamenti | 🔴 Alta | ⏳ Aperta |
-| S-02 | **I forzieri non compaiono** dopo aver sconfitto tutti i giganti e i mammut | Accampamento "Crudle Crush Rock" (nome in gioco) | 🔴 Alta | ⏳ Aperta |
-| S-03 | **Oggetti che volano** negli accampamenti; da sistemare anche una roccia e il focolare | Tutti; roccia e focolare all'accampamento "Luce di Althar" (nome in gioco) | 🟡 Media | ⏳ Aperta |
-| S-04 | **Messaggio a fine accampamento** (es. "Campo liberato") ed eventualmente un indicatore che mostri dove sono i forzieri | Tutti gli accampamenti | 🟢 Bassa | 💡 Idea |
-| S-05 | **Estetica degli accampamenti:** arricchirli con più elementi | Tutti gli accampamenti | 🟢 Bassa | 💡 Idea |
+| S-01 | **Loot dei forzieri diverso tra giocatori:** due giocatori aprono lo stesso forziere e vedono oggetti diversi | Tutti gli accampamenti | 🔴 Alta | 🧪 Corretto il 9/12 (david), da provare in gioco: dopo lo scasso il forziere lo apre il server |
+| S-02 | **I forzieri non compaiono** dopo aver sconfitto tutti i giganti e i mammut | Accampamento "Crudle Crush Rock" (nome in gioco) | 🔴 Alta | 🧪 Corretto il 9/12 (david), da provare: forzieri mancanti ricreati |
+| S-03 | **Oggetti che volano** negli accampamenti; da sistemare anche una roccia e il focolare | Tutti; roccia e focolare all'accampamento "Luce di Althar" (nome in gioco) | 🟡 Media | 🧪 Corretto il 9/12 (david), da provare: 40 oggetti stavano ~4 m sopra il terreno |
+| S-04 | **Messaggio a fine accampamento** (es. "Campo liberato") ed eventualmente un indicatore che mostri dove sono i forzieri | Tutti gli accampamenti | 🟢 Bassa | 🧪 Fatto il 9/12 (david): messaggio con distanza e direzione dei forzieri |
+| S-05 | **Estetica degli accampamenti:** arricchirli con più elementi | Tutti gli accampamenti | 🟢 Bassa | 💡 Idea. Si fa in gioco con il Creation Kit (F8) |
 
 ### Spawn di animali e piante (animali: Davide · piante: David, T-008)
 
@@ -41,10 +41,10 @@ Appunti dei test in gioco di Giacomo, riordinati per area (aggiunti il 9/12 da d
 | # | Cosa | Dove | Priorità | Stato |
 |---|---|---|---|---|
 | S-09 | **Cartelli direzionali:** mappare e togliere o modificare | Tutta la mappa | 🟡 Media | ✅ Rimossi da Alessio (9/12, risposta su Discord) |
-| S-10 | **Oggetti raccoglibili e cadaveri già presenti** negli edifici: controllarli e toglierli, se possibile | Fort Amol (esempio) | 🟡 Media | ⏳ Aperta |
-| S-11 | **Oggetti sospesi in aria dentro gli edifici** | Palazzo dei Re, Windhelm (esempio) | 🟡 Media | ⏳ Aperta |
-| S-12 | **Modificare parti di edifici esistenti:** capire se si può (es. Fort Amol occupato, con una porta d'ingresso che si apre e si chiude). Vicino all'idea dello strumento per posizionare modelli (riunione del 5/12) | Fort Amol (esempio) | 🟢 Bassa | 🔎 Da verificare |
-| S-13 | **Togliere suoni particolari**, es. l'effetto sonoro dei muri delle parole (muro degli urli) | — | 🟢 Bassa | ⏳ Aperta |
+| S-10 | **Oggetti raccoglibili e cadaveri già presenti** negli edifici: controllarli e toglierli, se possibile | Fort Amol (esempio) | 🟡 Media | 🧪 Cadaveri spenti dal 9/12 (david), da provare. Gli oggetti sciolti li nasconde già il client; i rimasti con il Creation Kit (F8) |
+| S-11 | **Oggetti sospesi in aria dentro gli edifici** | Palazzo dei Re, Windhelm (esempio) | 🟡 Media | ⏳ Aperta. Si fa in gioco con il Creation Kit (F8): mira all'oggetto, poi sposta o elimina |
+| S-12 | **Modificare parti di edifici esistenti:** capire se si può (es. Fort Amol occupato, con una porta d'ingresso che si apre e si chiude). Vicino all'idea dello strumento per posizionare modelli (riunione del 5/12) | Fort Amol (esempio) | 🟢 Bassa | ✅ Possibile con il Creation Kit (F8): parti di edifici spostate o nascoste, porte aggiunte |
+| S-13 | **Togliere suoni particolari**, es. l'effetto sonoro dei muri delle parole (muro degli urli) | — | 🟢 Bassa | ⏳ Aperta. Da provare con il Creation Kit (F8, scheda *Vicini*): nascondere l'oggetto che fa il suono |
 | S-14 | **Cavalcature:** provarle in gioco | — | 🟡 Media | 🧪 Da testare |
 
 ### Strumenti per gli admin (area di Alessio, `team/alessio/mod-menu/`)

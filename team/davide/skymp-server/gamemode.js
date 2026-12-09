@@ -2389,21 +2389,28 @@ function gigAperto(userId, id, usati, aperto) {
   delete global.__rbGigChiusi[id]; gigInviaForzieri();
 }
 
+function gigAncoraRiserva(campo, escluso) {   // [david 9/12/2026] S-02: un oggetto dell'accampamento che esiste (l'altro forziere o un pezzo di decor) per spostare i forzieri con MoveTo
+  const F = global.__rbGigForzieri || {}; let cand = [F[campo + "_fuoco"], F[campo + "_tesoro"]];
+  try { const IDS = JSON.parse(_fs.readFileSync("giganti-decor-ids.json", "utf8")); cand = cand.concat(IDS[campo] || []); } catch (e) { }
+  return cand.filter(function (x) { if (!x || Number(x) === Number(escluso)) return false; try { return !!mp.get(x, "pos"); } catch (e) { return false; } })[0] || null;
+}
 function gigForzieri(motivo, soloCampi) {   // [g41] soloCampi: rifa' il contenuto solo di questi campi (gli altri restano come sono)
   if (!global.__rbGigForzieri) { try { global.__rbGigForzieri = JSON.parse(_fs.readFileSync("giganti-forzieri.json", "utf8")); } catch (e) { global.__rbGigForzieri = {}; } }
   const F = global.__rbGigForzieri; let nuovi = 0, pieni = 0;
   gigCampi().forEach(function (c) {
     (c.forzieri || []).forEach(function (f) {
-      const k = c.id + "_" + f.tipo; let id = F[k];
+      const k = c.id + "_" + f.tipo; let id = F[k]; let appenaCreato = false;
       let pos0 = null; try { pos0 = id ? mp.get(id, "pos") : null; } catch (e) { pos0 = null; }
+      if (id && !pos0) { log("[GIGANTI] forziere " + k + ": l'oggetto " + Number(id).toString(16) + " non esiste piu' (mondo nuovo o file vecchio): lo ricreo"); delete global.__rbGigChiusi[id]; delete F[k]; id = undefined; }   // [david 9/12/2026] S-02: forzieri che non comparivano
       const fuoriPosto = !pos0 || Math.hypot(pos0[0] - f.x, pos0[1] - f.y) > 50 || Math.abs(pos0[2] - (f.z + 5)) > 15;
       if (!pos0 || fuoriPosto) {
         // i riferimenti (non attori) non si spostano con mp.set: si usa Papyrus del server (PlaceAtMe sul gigante del campo, poi SetPosition)
         const forma = function (x) { let d = null; try { d = mp.getDescFromId(x); } catch (e) { } if (!d) d = x.toString(16) + ":Skyrim.esm"; return { type: "form", desc: d }; };
         try { if (id) mp.callPapyrusFunction("method", "ObjectReference", "Disable", forma(id), [false]); } catch (e) { }
-        const ancora = (global.__rbGiganti.posti || []).filter(function (sl) { return sl.campo === c.id; }).map(function (sl) { return sl.ids.find(faunaVivo); }).filter(Boolean)[0];
+        let ancora = (global.__rbGiganti.posti || []).filter(function (sl) { return sl.campo === c.id; }).map(function (sl) { return sl.ids.find(faunaVivo); }).filter(Boolean)[0];
+        if (!ancora) ancora = gigAncoraRiserva(c.id, id);   // [david 9/12/2026] S-02: nessun gigante vivo (accampamento ripulito): ci si appoggia all'altro forziere o al decor del campo
         let nuovo = null;
-        if (!id) { id = mpPlace(GIG_FORZIERE_BASE[f.tipo]); F[k] = id; nuovi++; }   // forziere nuovo (mp.place), poi spostato con MoveTo
+        if (!id) { id = mpPlace(GIG_FORZIERE_BASE[f.tipo]); F[k] = id; nuovi++; appenaCreato = true; }   // forziere nuovo (mp.place), poi spostato con MoveTo
         if (!nuovo && id) {   // piano B: sposto il forziere gia' creato
           try { mp.callPapyrusFunction("method", "ObjectReference", "MoveTo", forma(id), [forma(ancora), f.x - (mp.get(ancora, "pos") || [0])[0], f.y - (mp.get(ancora, "pos") || [0, 0])[1], f.z + 5 - (mp.get(ancora, "pos") || [0, 0, 0])[2], true]); log("[GIGANTI] forziere " + k + ": MoveTo fatto"); } catch (e) { log("[GIGANTI] forziere " + k + " MoveTo fallito: " + e); }
           try { mp.callPapyrusFunction("method", "ObjectReference", "Enable", forma(id), [false]); } catch (e) { }
@@ -2414,7 +2421,8 @@ function gigForzieri(motivo, soloCampi) {   // [g41] soloCampi: rifa' il contenu
           try { mp.callPapyrusFunction("method", "ObjectReference", "SetAngle", forma(id), [0, 0, f.rot || 0]); } catch (e) { }
         }
       }
-      if (soloCampi && !soloCampi[c.id]) return;   // [g41] in questo campo non e' rinato nessuno: forziere lasciato com'e'
+      try { if (id && mp.get(id, "isDisabled") === true) { mp.callPapyrusFunction("method", "ObjectReference", "Enable", { type: "form", desc: mp.getDescFromId(id) || (Number(id).toString(16) + ":Skyrim.esm") }, [false]); log("[GIGANTI] forziere " + k + " era spento: riacceso"); } } catch (e) { }   // [david 9/12/2026] S-02
+      if (soloCampi && !soloCampi[c.id] && !appenaCreato) return;   // [david 9/12/2026] un forziere appena ricreato si riempie subito   // [g41] in questo campo non e' rinato nessuno: forziere lasciato com'e'
       global.__rbGigChiusi[id] = true;   // ogni riempimento lo richiude
       try { mpSet(id, "inventory", { entries: gigTiraForziere(f.tipo) }); pieni++; } catch (e) { log("[GIGANTI] forziere " + k + " errore riempimento " + e); }
     });
@@ -2429,6 +2437,10 @@ function gigForzieri(motivo, soloCampi) {   // [g41] soloCampi: rifa' il contenu
 function gigDecor(rifai) {
   let D = {}; try { D = JSON.parse(_fs.readFileSync("giganti-decor.json", "utf8")); } catch (e) { log("[GIGANTI] nessun giganti-decor.json"); return; }
   let IDS = {}; try { IDS = JSON.parse(_fs.readFileSync("giganti-decor-ids.json", "utf8")); } catch (e) { }
+  // [david 9/12/2026] S-03: quando cambia giganti-decor.json (es. quote corrette) il decor gia' piazzato si rifa' da solo, una volta (firma in giganti-decor-firma.txt)
+  let firmaDecor = 0; try { const s = JSON.stringify(D); for (let i = 0; i < s.length; i++) firmaDecor = (firmaDecor * 31 + s.charCodeAt(i)) | 0; } catch (e) { }
+  let firmaVecchia = null; try { firmaVecchia = String(_fs.readFileSync("giganti-decor-firma.txt", "utf8")).trim(); } catch (e) { }
+  if (firmaVecchia !== String(firmaDecor) && !rifai) { rifai = true; log("[GIGANTI] decor cambiato (giganti-decor.json): lo rifaccio"); }
   const forma = function (x) { let d = null; try { d = mp.getDescFromId(x); } catch (e) { } if (!d) d = x.toString(16) + ":Skyrim.esm"; return { type: "form", desc: d }; };
   const F = global.__rbGigForzieri || {}; const coda = [];
   Object.keys(D).forEach(function (cid) {
@@ -2450,7 +2462,7 @@ function gigDecor(rifai) {
         IDS[q.cid].push(id); ok++;
       } catch (x) { err++; if (err < 5) log("[GIGANTI] decor " + q.e.ed + " errore " + x); }
     }
-    if (i >= coda.length) { clearInterval(t); try { _fs.writeFileSync("giganti-decor-ids.json", JSON.stringify(IDS)); } catch (e) { } log("[GIGANTI] decor piazzato: " + ok + " oggetti, " + err + " errori"); }
+    if (i >= coda.length) { clearInterval(t); try { _fs.writeFileSync("giganti-decor-ids.json", JSON.stringify(IDS)); } catch (e) { } try { _fs.writeFileSync("giganti-decor-firma.txt", String(firmaDecor)); } catch (e) { } log("[GIGANTI] decor piazzato: " + ok + " oggetti, " + err + " errori"); }
   }, 250);
 }
 function gigCiclo(motivo) {
@@ -2519,6 +2531,37 @@ function gigControlla() {
     });
   } catch (e) { log("[GIGANTI] controllo errore " + e); }
 }
+// [david 9/12/2026] S-04: "Accampamento liberato". Quando muore l'ultima creatura di un accampamento, chi e' nei paraggi riceve il messaggio
+// con distanza e direzione dei forzieri. Si riarma quando l'accampamento rinasce (ciclo di 1 ora e mezza).
+const GIG_DIREZIONI = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ovest", "ovest", "nord-ovest"];
+function gigLiberati() {
+  try {
+    const posti = global.__rbGiganti.posti || []; if (!posti.length) return;
+    const S = global.__rbGigLiberi = global.__rbGigLiberi || {};
+    const campi = {}; posti.forEach(function (sl) { const c = campi[sl.campo] || (campi[sl.campo] = { cx: sl.cx, cy: sl.cy, nome: sl.nomeCampo, vivi: 0 }); c.vivi += (sl.ids || []).filter(faunaVivo).length; });
+    const pl = playersList(onlineUsers()).filter(function (p) { return !p.fake && p.world === 0x3c && p.pos; });
+    Object.keys(campi).forEach(function (k) {
+      const c = campi[k];
+      if (c.vivi > 0) { S[k] = "vivo"; return; }
+      if (S[k] !== "vivo") return;   // gia' annunciato, oppure mai visto vivo (avvio del server)
+      S[k] = "libero";
+      const F = global.__rbGigForzieri || {}; let fp = null; try { fp = mp.get(F[k + "_fuoco"] || F[k + "_tesoro"], "pos"); } catch (e) { }
+      const vicini = pl.filter(function (p) { return Math.hypot(p.pos[0] - c.cx, p.pos[1] - c.cy) < GIG_RAGGIO * 1.15 + 1500; });
+      vicini.forEach(function (p) {
+        let testo = "ACCAMPAMENTO LIBERATO! " + (c.nome || "");
+        if (fp) {
+          const dx = fp[0] - p.pos[0], dy = fp[1] - p.pos[1], m = Math.round(Math.hypot(dx, dy) / 70);   // 70 unita' = circa 1 metro
+          const dir = GIG_DIREZIONI[Math.round(((Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360) / 45) % 8];   // y = nord, x = est
+          testo += m < 5 ? " - I forzieri sono qui accanto." : " - I forzieri sono a " + m + " m verso " + dir + ".";
+        }
+        if (p.user >= 0) sendTo(p.user, { customPacketType: "rbBanner", text: testo });
+      });
+      log("[GIGANTI] campo " + k + " liberato: messaggio a " + vicini.length + " giocatori");
+    });
+  } catch (e) { log("[GIGANTI] liberati errore " + e); }
+}
+if (global.__rbGigLiberiTimer) clearInterval(global.__rbGigLiberiTimer);
+global.__rbGigLiberiTimer = setInterval(gigLiberati, 2000);
 // chiamata dal pacchetto rbGodHit (colpo di un giocatore): se il colpo viene da lontano, quel gigante/mammut punta chi l'ha colpito
 // loot del gigante (deciso da Davide il 17/11/2026): via la mazza, la zanna di horker e la pelle di mucca. Vale anche per i giganti evocati da console.
 const GIG_LOOT_VIA = { CrGiantClub: 1, HorkerTusk: 1, CowHide: 1 };

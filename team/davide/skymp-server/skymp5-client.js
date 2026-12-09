@@ -10732,6 +10732,56 @@ var getScreenResolution = function () {
             } catch (e) { }
         });
     } catch (e) { }
+    // ===== [RB-CORREZIONI-TEST] (david, 9/12/2026) segnalazioni dei test di Giacomo, canale Discord #test-e-idee-server =====
+    // S-01: forziere dei giganti appena scassinato. Il gioco lo apre da solo "in locale", con il contenuto inventato dal tuo gioco
+    // (diverso per ogni giocatore): la finestra finta si chiude (Esc) e il forziere lo apre il server, con il bottino vero (uguale per tutti).
+    // Stesso sistema di Davide per le ceste dei dungeon (RB-DUNGEON 24/11, branch davide/dungeon-elmo-rotto-scambio): le ceste con .dg restano a lui.
+    var corrScasso = null, corrRiapri = null;
+    try {
+        sp.on("menuOpen", function (ev) {
+            try { if (ev.name !== "Lockpicking Menu") return; var cr = sp.Game.getCurrentCrosshairRef(); corrScasso = cr ? cr.getFormID() : null; } catch (x) { corrScasso = null; }
+        });
+        sp.on("menuClose", function (ev) {
+            try {
+                if (ev.name !== "Lockpicking Menu" || !corrScasso) return;
+                var lid = corrScasso; corrScasso = null;
+                var G = globalThis.__rbGigChiusiLocal || {}, e = G[lid]; if (!e || e.dg) return;
+                var r = sp.ObjectReference.from(sp.Game.getFormEx(lid)); if (!r || r.isLocked()) return;   // scasso non riuscito
+                r.blockActivation(true);
+                corrRiapri = { rid: e.rid, t: Date.now(), esc: 0 };
+            } catch (x) { }
+        });
+        sp.on("update", function () {
+            try {
+                var R = corrRiapri; if (!R) return; var now = Date.now();
+                if (now - R.t > 5000) { corrRiapri = null; return; }
+                if (sp.Ui.isMenuOpen("ContainerMenu")) { if (now - R.esc > 400) { R.esc = now; sp.Input.tapKey(1); } return; }   // 1 = Esc
+                if (now - R.t < 600 || (R.esc && now - R.esc < 300)) return;
+                corrRiapri = null;
+                var me = (0, _worldViewMisc__WEBPACK_IMPORTED_MODULE_12__.localIdToRemoteId)(0x14);
+                emitter().emit("sendMessage", { message: { t: 6, data: { caster: me, target: R.rid, isSecondActivation: false } }, reliability: "reliable" });   // 6 = attivazione
+                send({ customPacketType: "rbDbg", text: "[GIGANTI] forziere " + R.rid.toString(16) + " scassinato: aperto dal server" + (R.esc ? " (chiusa la finestra finta del gioco)" : "") });
+            } catch (x) { corrRiapri = null; }
+        });
+    } catch (eC) { }
+    // S-10: cadaveri gia' presenti nella mappa di Skyrim (es. Forte Amol). SkyMP li lascia apposta ("Keep vanilla pre-placed bodies"
+    // in WorldCleanerService): qui si spengono. I personaggi creati dal server (id da 0x05000000 in su: giocatori, mostri, banditi) non si toccano.
+    var corrCadLast = 0, corrCadN = 0;
+    try {
+        sp.on("update", function () {
+            try {
+                var now = Date.now(); if (now - corrCadLast < 500) return; corrCadLast = now;
+                var pl = sp.Game.getPlayer(); if (!pl) return; var px = pl.getPositionX(), py = pl.getPositionY(), pz = pl.getPositionZ();
+                for (var k = 0; k < 8; k++) {
+                    var ac = sp.Game.findRandomActor(px, py, pz, 8192); if (!ac) break;
+                    var id = ac.getFormID(); if (id >= 0x05000000 || id === 0x14) continue;
+                    if (ac.isDisabled() || !ac.isDead()) continue;
+                    ac.disable(false); corrCadN++;
+                    if (corrCadN <= 20) send({ customPacketType: "rbDbg", text: "[CADAVERI] spento il cadavere " + id.toString(16) + " (totale " + corrCadN + ")" });
+                }
+            } catch (x) { }
+        });
+    } catch (eD) { }
     // ===== [RB-ORCHI-AI] pattuglia e attacco degli orchi del forte (lo fa solo il gioco che "guida" l'orco: storage.hosted) =====
     var fortS = {}, aiMem = {}, xmForm = null;
     var faunaS = null, faunaMem = {};
