@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.4.2'
+$Versione = '0.4.3'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -411,16 +411,43 @@ function Get-SteamLanguage {
   return $null
 }
 
-# Dopo il downgrade il gioco è in inglese: Skyrim.ini deve cercare testi e voci inglesi.
-function Set-SkyrimIniInglese {
-  $ini = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\Skyrim.ini'
-  if (-not (Test-Path $ini)) { return }
-  $t = Get-Content $ini -Raw
-  $n = $t -replace '(?m)^sLanguage=.*$', 'sLanguage=ENGLISH' -replace 'Skyrim - Voices_\w+0\.bsa', 'Skyrim - Voices_en0.bsa'
+# Lingua dei testi del gioco. I file di testo di tutte le lingue (Strings, traduzioni dell'interfaccia) sono già
+# nei file del gioco alla 1.6.1170, anche dopo il downgrade inglese: il depot della lingua italiana (489835) contiene
+# solo le voci (Skyrim - Voices_it0.bsa) e Skyrim_Default.ini. Basta quindi dire a Skyrim.ini quale lingua leggere:
+# testi da config.json (lingua.testi, es. ITALIAN) e voci dei file che ci sono davvero (lingua.voci, es. en).
+# Se Skyrim.ini non c'è ancora (gioco mai avviato) lo crea come fa il gioco, copiando Skyrim_Default.ini.
+function Get-SkyrimIniPath { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'My Games\Skyrim Special Edition\Skyrim.ini' }
+
+function Get-LinguaTesti { if ($Cfg.lingua -and $Cfg.lingua.testi) { ([string]$Cfg.lingua.testi).ToUpper() } else { 'ENGLISH' } }
+
+function Get-LinguaVoci {
+  $v = if ($Cfg.lingua -and $Cfg.lingua.voci) { ([string]$Cfg.lingua.voci).ToLower() } else { 'en' }
+  # le voci di una lingua si usano solo se il loro archivio è davvero nella cartella del gioco
+  if ($v -ne 'en' -and $script:Skyrim -and -not (Test-Path (Join-Path $script:Skyrim "Data\Skyrim - Voices_${v}0.bsa"))) { return 'en' }
+  return $v
+}
+
+function Set-SkyrimIniLingua {
+  $ini = Get-SkyrimIniPath
+  if (-not (Test-Path $ini)) {
+    $def = if ($script:Skyrim) { Join-Path $script:Skyrim 'Skyrim_Default.ini' } else { $null }
+    if (-not $def -or -not (Test-Path $def)) { return }
+    New-Item -ItemType Directory -Force -Path (Split-Path $ini) | Out-Null
+    Copy-Item $def $ini
+    Write-Log 'Skyrim.ini creato da Skyrim_Default.ini'
+  }
+  $testi = Get-LinguaTesti
+  $voci = Get-LinguaVoci
+  $t = [System.IO.File]::ReadAllText($ini)
+  if ($t -match '(?mi)^sLanguage=') { $n = $t -replace '(?mi)^sLanguage=[^\r\n]*', "sLanguage=$testi" }
+  elseif ($t -match '(?mi)^\[General\][^\r\n]*') { $n = $t -replace '(?mi)^(\[General\][^\r\n]*)', "`$1`r`nsLanguage=$testi" }
+  else { $n = $t.TrimEnd() + "`r`n[General]`r`nsLanguage=$testi`r`n" }
+  $n = $n -replace 'Skyrim - Voices_\w+0\.bsa', "Skyrim - Voices_${voci}0.bsa"
   if ($n -ne $t) {
-    Copy-Item $ini (Join-Path $AppDir 'Skyrim.ini.prima-del-launcher') -Force
+    $copia = Join-Path $AppDir 'Skyrim.ini.prima-del-launcher'
+    if (-not (Test-Path $copia)) { Copy-Item $ini $copia -Force }
     [System.IO.File]::WriteAllText($ini, $n)
-    Write-Log 'Skyrim.ini: lingua inglese (testi e voci)'
+    Write-Log "Skyrim.ini: testi $testi, voci $voci"
   }
 }
 
@@ -440,7 +467,7 @@ function Invoke-Downgrade {
     Show-Info ("Skyrim è in lingua '$lingua' su Steam, ma il downgrade alla $($Cfg.versione_skyrim) ha solo i file inglesi: " +
       "mescolati con quelli della tua lingua, il gioco si chiude appena parte.`n`n" +
       "Su Steam: tasto destro su Skyrim Special Edition > Proprietà > Lingua > English. Aspetta che Steam finisca di scaricare, " +
-      "poi premi di nuovo SISTEMA TUTTO.") 'Prima serve la lingua inglese'
+      "poi premi di nuovo SISTEMA TUTTO.`n`nIl gioco resterà in italiano: i testi italiani sono già nei file del gioco e li imposto io.") 'Prima serve la lingua inglese'
     return
   }
 
@@ -493,7 +520,7 @@ function Invoke-Downgrade {
   $v = Get-SkyrimVersion
   if ($v -like "$($Cfg.versione_skyrim)*") {
     Write-Log "Downgrade riuscito: $v"
-    try { Set-SkyrimIniInglese } catch { Write-Log "Set-SkyrimIniInglese: $($_.Exception.Message)" }
+    try { Set-SkyrimIniLingua } catch { Write-Log "Set-SkyrimIniLingua: $($_.Exception.Message)" }
     Set-Status 'Libero lo spazio dei file scaricati…' 'Downgrade di Skyrim'
     Remove-Item $content -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($d in $depots) { $State.PSObject.Properties.Remove("depot_$($d.depot)") }
@@ -1255,6 +1282,8 @@ function Start-Game {
     try { Set-ClientPulito } catch { Write-Log "Set-ClientPulito: $($_.Exception.Message)" }
     try { Move-PluginSkseEstranei } catch { Write-Log "Move-PluginSkseEstranei: $($_.Exception.Message)" }
     try { Install-GamemodeClient } catch { Write-Log "Client del gamemode non installato: $($_.Exception.Message)" }
+    # lingua dei testi (italiano) a ogni avvio: vale anche per chi ha fatto il downgrade con un launcher vecchio
+    try { Set-SkyrimIniLingua } catch { Write-Log "Set-SkyrimIniLingua: $($_.Exception.Message)" }
 
     Set-Status 'Avvio il gioco…'
     Write-Log 'Avvio skse64_loader'
@@ -1291,6 +1320,7 @@ function New-Report {
   foreach ($c in $Checks) { $r = & $c.Test; $lines += "[$(if ($r.Ok) {'OK'} else {'NO'})] $($c.Name): $($r.Detail)" }
   $lines | Set-Content (Join-Path $dir 'controlli.txt') -Encoding UTF8
   if (Test-Path $LogPath) { Copy-Item $LogPath $dir }
+  if (Test-Path (Get-SkyrimIniPath)) { Copy-Item (Get-SkyrimIniPath) $dir }
   if ($script:Skyrim -and (Test-Path (Get-SettingsPath))) { Copy-Item (Get-SettingsPath) $dir }
   $ms = Join-Path (Get-ServerDir) 'server-settings.json'
   if (Test-Path $ms) { Copy-Item $ms (Join-Path $dir 'mondo-server-settings.json') }
