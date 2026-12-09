@@ -168,7 +168,7 @@ function rifiuta(actor) {
 // La prima volta ci vogliono alcuni secondi (lettura senza bloccare il server), poi resta in admin-menu-mappa.json.
 // Quando un admin clicca un punto, il server rilegge l'altezza esatta del terreno in quel punto e lo porta li'.
 const MAPPA_FILE = "admin-menu-mappa.json";
-const MAPPA_VERSIONE = 2;
+const MAPPA_VERSIONE = 3;
 const CAMPIONI = 4;              // punti della mappa per cella (una cella e' 4096 unita', 33x33 vertici)
 const TAMRIEL = 0x3c;
 const zlibM = (function () { try { return require("zlib"); } catch (e) { return null; } })();
@@ -182,8 +182,9 @@ function loadOrderMappa() {
     return path.join(DIR, s.dataDir || "data", p);
   });
 }
+function areaGioco() { const a = CFG.area_di_gioco; return Array.isArray(a) && a.length >= 3 ? a : null; }
 function chiaveMappa(files) {
-  return MAPPA_VERSIONE + "|" + files.map(function (f) { try { const st = fs.statSync(f); return path.basename(f).toLowerCase() + ":" + st.size + ":" + Math.round(st.mtimeMs); } catch (e) { return path.basename(f).toLowerCase() + ":?"; } }).join("|");
+  return MAPPA_VERSIONE + "|area" + JSON.stringify(areaGioco() || []).length + "|" + files.map(function (f) { try { const st = fs.statSync(f); return path.basename(f).toLowerCase() + ":" + st.size + ":" + Math.round(st.mtimeMs); } catch (e) { return path.basename(f).toLowerCase() + ":?"; } }).join("|");
 }
 // sottorecord di un record (gia' decompresso): {TIPO: Buffer}
 function sottorecord(d) {
@@ -371,9 +372,10 @@ function immagineMappa(files, celle, marker, luoghi, confine) {
   if (!chiavi.length) throw new Error("nei file del gioco non ho trovato le celle di Tamriel");
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   chiavi.forEach(function (k) { const p = k.split(","), x = +p[0], y = +p[1]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
-  if (confine && confine.length >= 3) {   // la mappa si taglia intorno al confine di Skyrim (piu' 2 celle)
+  const taglio = areaGioco() || confine;
+  if (taglio && taglio.length >= 3) {   // la mappa si taglia intorno all'area di gioco (o al confine di Skyrim), piu' 2 celle
     let a = Infinity, b = -Infinity, c = Infinity, e = -Infinity;
-    confine.forEach(function (p) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); e = Math.max(e, p[1]); });
+    taglio.forEach(function (p) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); c = Math.min(c, p[1]); e = Math.max(e, p[1]); });
     x0 = Math.max(x0, Math.floor(a / 4096) - 2); x1 = Math.min(x1, Math.floor(b / 4096) + 2); y0 = Math.max(y0, Math.floor(c / 4096) - 2); y1 = Math.min(y1, Math.floor(e / 4096) + 2);
     chiavi = chiavi.filter(function (k) { const p = k.split(","), x = +p[0], y = +p[1]; return x >= x0 && x <= x1 && y >= y0 && y <= y1; });
   }
@@ -409,13 +411,17 @@ function immagineMappa(files, celle, marker, luoghi, confine) {
   chiavi.forEach(function (k) { const c = celle[k]; indice[k] = [c.f, c.off, c.len, c.c, Math.round(c.acqua)]; });
   return {
     chiave: chiaveMappa(files), files: files,
-    meta: { x0: x0, y1: y1, n: n, w: W, h: H, confine: confine },
+    meta: { x0: x0, y1: y1, n: n, w: W, h: H, confine: confine, area: areaGioco() },
     img: img.toString("base64"),
     segni: segni,
     celle: indice,
   };
 }
-function idMappa(m) { return m ? m.chiave.length + ":" + m.img.length + ":" + MAPPA_VERSIONE : ""; }
+function idMappa(m) {
+  if (!m) return "";
+  let k = 0; try { k = fs.statSync(fileOf("mappa-config.json")).size; } catch (e) { }
+  return m.chiave.length + ":" + m.img.length + ":" + MAPPA_VERSIONE + ":" + k;
+}
 function caricaMappa() {
   const files = loadOrderMappa();
   if (MP.dati && MP.dati.chiave === chiaveMappa(files)) return Promise.resolve(MP.dati);   // (dopo un aggiornamento di questo file la mappa si rifa')
@@ -460,12 +466,24 @@ function riportaDentro(actor) {
   log("[RIENTRO] " + nomeOf(actor) + " (" + pidOf(actor) + ") era fuori dal confine in " + ld.pos.map(Math.round).join(", ") + ": riportato vicino a Whiterun");
   return true;
 }
+// i luoghi sulla mappa: solo quelli che la gamemode di Davide tiene (mappa-config.json: keep, e mv = marcatori spostati)
+function segniDelServer(m) {
+  const mc = readJson("mappa-config.json", null);
+  const area = m.meta.area;
+  let segni = m.segni.filter(function (s) { return dentro(area, s[0], s[1]); });
+  if (mc && Array.isArray(mc.keep) && mc.keep.length) {
+    const tieni = {}; mc.keep.forEach(function (i) { tieni[i] = 1; });
+    const sposta = {}; (mc.mv || []).forEach(function (v) { if (v && v.id) { tieni[v.id] = 1; sposta[v.id] = v; } });
+    segni = m.segni.filter(function (s) { return tieni[s[3]]; }).map(function (s) { const v = sposta[s[3]]; return v ? [Math.round(v.x), Math.round(v.y), s[2], s[3], s[4]] : s; });
+  }
+  return segni;
+}
 const PEZZO = 30000;   // caratteri per pacchetto: la mappa arriva al gioco in piu' pezzi
 function mandaMappa(actor) {
   const u = userOf(actor);
   if (u < 0) return;
   const m = MP.dati, id = idMappa(m);
-  const testa = { id: id, meta: m.meta, segni: m.segni };
+  const testa = { id: id, meta: m.meta, segni: segniDelServer(m) };
   const pezzi = Math.ceil(m.img.length / PEZZO);
   try {
     mp.sendCustomPacket(u, JSON.stringify({ customPacketType: "rbAdmMappa", parte: -1, di: pezzi, id: id, testa: testa }));
@@ -515,6 +533,7 @@ function gestisci(actor, req) {
     caricaMappa().then(function () {
       const z = quotaIn(x, y);
       if (!dentro(MP.dati.meta.confine, x, y)) { manda(actor, "Quel punto è fuori dai confini di Skyrim: lì il gioco non ti fa andare."); return; }
+      if (!dentro(MP.dati.meta.area, x, y)) { manda(actor, "Quel punto è fuori dall'area di gioco (Rift ed Eastmarch)."); return; }
       if (z === null) { manda(actor, "In quel punto non c'è terreno."); return; }
       const prima = luogoOf(actor);
       mp.set(actor, "locationalData", { cellOrWorldDesc: "3c:Skyrim.esm", pos: [Math.round(x), Math.round(y), Math.round(z + 60)], rot: (prima && prima.rot) || [0, 0, 0] });
