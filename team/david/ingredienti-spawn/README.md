@@ -10,6 +10,8 @@ Spiegazione completa: `team/david/spawn_ingredienti.md`.
 
 Non tocca il codice esistente: si aggiunge con una riga, e le nostre piante passano prima del blocco `[RACCOLTA]`, che resta com'è per le piante del gioco originale.
 
+> **Dal 9/12/2026 è già installato:** `gamemode.js` contiene la riga di caricamento (subito dopo `[RACCOLTA]`) e il launcher scarica questa cartella come modulo (`client_pack/AtronachLauncher/config.json` → `gamemode.moduli`). Versione dei dati 0.2.0: 1.318 piante, rinascita 20 / 40 / 120 minuti (segnalazione S-08). I passi qui sotto servono solo per un server installato a mano.
+
 ## Installazione (Davide, sul server)
 
 1. Copia `ingredienti-spawn.js` e `ingredienti-spawn.json` nella cartella del server (accanto a `gamemode.js`).

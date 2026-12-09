@@ -34,15 +34,15 @@ DB = os.path.join(ROOT, "team", "david", "db")
 DAVIDE = os.path.join(ROOT, "team", "davide", "skymp-server")
 OUT_MAPS = os.path.join(ROOT, "team", "david", "mappe-ingredienti")
 OUT_SRV = os.path.join(ROOT, "team", "david", "ingredienti-spawn")
-VERSION = "0.1.0"
-DATE = "2026-11-27"
+VERSION = "0.2.0"   # 9/12/2026 (david): piu' piante per punto e rinascita piu' rapida, segnalazione S-08 dei test di Giacomo
+DATE = "2026-12-09"
 random.seed(20261127)
 
 # ------------------------------------------------------------------ regole per rarità
 RARITY = {
-    "comune":      {"plants": 4, "respawn_min": 30,  "public": True,  "spacing_same": 3500},
-    "non_comune":  {"plants": 3, "respawn_min": 60,  "public": True,  "spacing_same": 5000},
-    "rara":        {"plants": 2, "respawn_min": 180, "public": False, "spacing_same": 8000},
+    "comune":      {"plants": 6, "respawn_min": 20,  "public": True,  "spacing_same": 3500},
+    "non_comune":  {"plants": 5, "respawn_min": 40,  "public": True,  "spacing_same": 5000},
+    "rara":        {"plants": 3, "respawn_min": 120, "public": False, "spacing_same": 8000},
     "leggendaria": {"plants": 1, "respawn_min": 0,   "public": False, "spacing_same": 20000},  # 0 = solo al riavvio
 }
 CLUSTER_RADIUS = 450      # le piante di un punto stanno entro 450 unità dal centro

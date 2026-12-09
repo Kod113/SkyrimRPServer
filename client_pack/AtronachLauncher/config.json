@@ -91,6 +91,10 @@
         "cartella": "team/alessio/creation-kit",
         "avvio": "creation-kit.js",
         "client": "creation-kit-client.js"
+      },
+      {
+        "nome": "Spawn degli ingredienti",
+        "cartella": "team/david/ingredienti-spawn"
       }
     ]
   },
