@@ -1087,13 +1087,28 @@ function Install-GamemodeServer {
   Write-AvvioGamemode $dir ($n -gt 0)
   if ($Cfg.gamemode.admin_locale -and $State.profileId) {
     $ap = Join-Path $dir 'admins.json'
-    $ids = @()
-    if (Test-Path $ap) { try { $ids = @(Get-Content $ap -Raw | ConvertFrom-Json) } catch { $ids = @() } }
-    if ([int]$State.profileId -notin $ids) {
-      $ids += [int]$State.profileId
-      [System.IO.File]::WriteAllText($ap, (ConvertTo-Json -InputObject @($ids) -Compress), (New-Object System.Text.UTF8Encoding($false)))
-      Write-Log "Nel tuo mondo sei admin (numero $($State.profileId))"
+    $prima = ''; $ids = @()
+    if (Test-Path $ap) { $prima = ([string](Get-Content $ap -Raw)).Trim(); try { $ids = @(Get-NumeriAdmin ($prima | ConvertFrom-Json)) } catch { $ids = @(Get-NumeriAdmin $prima) } }
+    $ids = @($ids | Select-Object -Unique)
+    if ([int]$State.profileId -notin $ids) { $ids += [int]$State.profileId; Write-Log "Nel tuo mondo sei admin (numero $($State.profileId))" }
+    $json = '[' + ($ids -join ',') + ']'
+    if ($json -ne $prima) {
+      if ($prima) { Write-Log "admins.json riscritto: $json (prima: $prima)" }
+      [System.IO.File]::WriteAllText($ap, $json, (New-Object System.Text.UTF8Encoding($false)))
     }
+  }
+}
+
+# I numeri degli admin da admins.json, sempre come elenco semplice di numeri. Con PowerShell 5.1 la vecchia lettura
+# (@(... | ConvertFrom-Json)) metteva l'elenco dentro un altro elenco: il numero del giocatore sembrava mancare e a ogni
+# avvio il file si annidava di più ({"value":[...],"Count":2}), e gli admin aggiunti (es. Giacomo) non valevano più.
+# Qui si prendono tutti i numeri a qualsiasi livello, così anche un file già rovinato torna a posto.
+function Get-NumeriAdmin($x) {
+  foreach ($v in @($x)) {
+    if ($null -eq $v) { continue }
+    if ($v -is [System.Collections.IList]) { Get-NumeriAdmin $v; continue }
+    if ($v -is [System.Management.Automation.PSCustomObject]) { if ($v.PSObject.Properties['value']) { Get-NumeriAdmin $v.value }; continue }
+    foreach ($t in ([string]$v -split '[^0-9]+')) { if ($t) { [int]$t } }
   }
 }
 

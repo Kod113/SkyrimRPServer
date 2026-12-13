@@ -89,6 +89,8 @@ Creati dal server nella sua cartella (non sono nel repo):
 
 ## Limiti noti
 
+- **Le porte aggiunte non si aprono.** Quando si apre una porta SkyMP cerca dove porta nella scheda dell'oggetto dentro il file del gioco; un oggetto creato dal server non ce l'ha e il server si spegneva di colpo (13/12, con una porta di Riften aggiunta: mondo chiuso, mod-menu e Creation Kit spariti a tutti). Ora chi attiva una porta aggiunta riceve l'avviso "è una decorazione, non si apre" e il server non va avanti (`[PORTA]` nel log). Le porte originali della mappa, anche spostate, funzionano come prima.
+
 - L'elenco degli oggetti vicini guarda solo la cella in cui sei (circa 58 metri di lato all'aperto).
 - Terreno, acqua e montagne della mappa lontana (LOD) non sono oggetti: non si modificano.
 - Le parti di Davide che nascondono oggetti (piante, ingredienti, contenitori originali: `[RB-NASCONDI]`) continuano a farlo anche se qui li rimetti visibili.

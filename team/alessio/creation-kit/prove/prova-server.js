@@ -73,6 +73,7 @@ function invia(actor, req) { ev.customPacket(F[actor].user, JSON.stringify({ cus
 function ultimo(u, tipo) { for (let i = pacchetti.length - 1; i >= 0; i--) { const x = pacchetti[i]; if (x.u === u && x.p.customPacketType === "rbCkUi" && (!tipo || x.p.ui.tipo === tipo)) return x.p.ui; } return null; }
 function mondo(u) { return pacchetti.filter(function (x) { return x.u === u && x.p.customPacketType === "rbCkMondo"; }); }
 
+const attivati = []; mp.onActivate = function (t, c) { attivati.push(t); return true; };   // il controllo della gamemode
 const ck = require(SRC);
 let ok = 0; function prova(nome, fn) { fn(); ok++; console.log("ok  " + nome); }
 
@@ -172,6 +173,19 @@ setTimeout(function () {
   const s = JSON.parse(fs.readFileSync(path.join(dir, "creation-kit-mondo.json"), "utf8"));
   assert.strictEqual(Object.keys(s.oggetti).length, Object.keys(ck.MONDO.oggetti).length);
   console.log("ok  salvataggio su file (" + Object.keys(s.oggetti).length + " modifiche)");
-  console.log("\nTutte le prove passate (" + (ok) + ").");
+  prova("porta aggiunta: non si apre (spegnerebbe SkyMP), il resto passa al controllo della gamemode", function () {
+  const porta = 0xff0009aa; F[porta] = { pos: [1000, 2000, 300], angle: [0, 0, 0], cell: "3c:Skyrim.esm", base: 0x4001 };
+  ck.MONDO.oggetti[porta] = { id: porta, nuovo: true, base: 0x4001, ed: "RiftenDoorLoad01MinUseDoor", tipo: "DOOR" };
+  pacchetti.length = 0; attivati.length = 0;
+  assert.strictEqual(mp.onActivate(porta, ADMIN), false);
+  assert.ok(pacchetti.some(function (x) { return x.u === 0 && x.p.customPacketType === "rbNotify"; }));
+  assert.deepStrictEqual(attivati, []);
+  assert.strictEqual(mp.onActivate(0x5000, ADMIN), true); assert.deepStrictEqual(attivati, [0x5000]);
+  delete require.cache[SRC]; require(SRC);   // il modulo si ricarica: niente doppio aggancio
+  attivati.length = 0; assert.strictEqual(mp.onActivate(0x5000, ADMIN), true); assert.deepStrictEqual(attivati, [0x5000]);
+  assert.strictEqual(mp.onActivate(porta, PLAYER), false);
+  delete ck.MONDO.oggetti[porta];
+});
+console.log("\nTutte le prove passate (" + (ok) + ").");
   process.exit(0);
 }, 800);
