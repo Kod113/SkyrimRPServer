@@ -12,6 +12,8 @@ Solo gli admin. Il menu si apre solo se il server risponde che sei admin, e il s
 
 Chi non è admin e preme F7 vede solo l'avviso "Il menu admin è riservato agli admin".
 
+Se il gioco non è collegato al server (per esempio dopo aver caricato un salvataggio di Skyrim con un client vecchio), F7 lo dice invece di restare muto. Dopo un ricollegamento (calo di rete, o il ritorno nel mondo del launcher ≥ 0.4.5 dopo un salvataggio caricato per sbaglio) la parte di gioco risaluta il server, che rimanda i luoghi sbloccati.
+
 ## Cosa fa
 
 | Scheda | Cosa si può fare |

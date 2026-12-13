@@ -17,6 +17,10 @@
 
 ---
 
+## 2026-12-13
+
+- `[setup]` Launcher Atronach RP v0.4.5: **salvataggio caricato per sbaglio**. Caricando un salvataggio di Skyrim dentro SkyMP (anche con F9, il caricamento rapido) il client base passava in giocatore singolo e chiudeva il collegamento al server: da lì mod-menu (F7), Creation Kit (F8) e gamemode non rispondevano più fino al riavvio del gioco (successo ad Alessio). Ora il launcher sostituisce quel pezzo del client (`[RB-SALVATAGGIO]`): il gioco ricarica un mondo pulito nello stesso punto (niente perk, incantesimi o missioni del salvataggio) e si ricollega, e il server rimette il personaggio dov'era. Mod-menu e Creation Kit risalutano il server dopo ogni ricollegamento e, se il gioco non è collegato, F7 e F8 lo dicono invece di restare muti. Provato con PowerShell 7 su Linux sul client vero di Davide e con un finto gioco; in gioco: da provare. — alessio
+
 ## 2026-12-09
 
 - `[mod]` Mod-menu admin: **luoghi sbloccati per gli admin**. Appena un admin entra, la mappa di Skyrim gli mostra tutti i luoghi tenuti già segnati come esplorati (bianchi, con il viaggio rapido; `addToMap(true)` dalla parte di gioco del menu): il modulo accende da solo il `sblocca_tutto` della gamemode di Davide (pacchetto `rbMappaSblocca`, subito dopo l'invio della mappa pulita). Le porte chiuse restano chiuse, `sblocca_tutto` in console lo spegne, e `sblocca_luoghi_admin` in `admin-menu.json` lo disattiva per tutti. Il codice di Davide non cambia. Provato con un finto server e in gioco (luoghi visibili) sul PC di Alessio. — alessio

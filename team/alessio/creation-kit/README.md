@@ -8,6 +8,8 @@ Le modifiche valgono **per tutti i giocatori** e **restano dopo il riavvio** del
 
 Solo gli admin, gli stessi del mod-menu: il proprietario (giocatore n. 1), i numeri in `admins.json`, in `"admin"` di `admin-menu.json` e in `"admin"` di `creation-kit.json`. Il server ricontrolla ogni richiesta. Chi non è admin e preme F8 vede solo "Il Creation Kit è riservato agli admin".
 
+Se il gioco non è collegato al server (per esempio dopo aver caricato un salvataggio di Skyrim con un client vecchio), F8 lo dice invece di restare muto. Dopo un ricollegamento (calo di rete, o il ritorno nel mondo del launcher ≥ 0.4.5 dopo un salvataggio caricato per sbaglio) la parte di gioco risaluta il server, che rimanda tutte le modifiche alla mappa.
+
 ## Come si usa
 
 **Guarda un oggetto e premi F8:** si apre un pannello a destra dello schermo con quell'oggetto già pronto da modificare. Il gioco resta visibile, così vedi l'oggetto muoversi mentre lo sistemi.
@@ -95,6 +97,6 @@ Creati dal server nella sua cartella (non sono nel repo):
 ## Prove
 
 - Con un finto server: 14 prove (catalogo da un finto `.esm`, admin, aggiungi, sposta, nascondi, ripristina, duplica, elimina, annulla, giocatore che entra, salvataggio).
-- Con un finto gioco: 13 prove (modifiche applicate a tutti, appoggia al suolo, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, statici spostati con `moveRefrToPosition`, volo e ritorno al pannello con F8, oggetti vicini).
+- Con un finto gioco: 15 prove (modifiche applicate a tutti, appoggia al suolo, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, statici spostati con `moveRefrToPosition`, volo e ritorno al pannello con F8, oggetti vicini).
 - Con un browser: levette trascinate, tastiera, scala, valori esatti, salvataggio automatico, tutte le schede.
 - In gioco (Alessio, mondo locale): apertura con F8, aggiungi, sposta ed elimina funzionano (prima versione). Il nuovo pannello: **da provare**.

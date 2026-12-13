@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.4.3'
+$Versione = '0.4.5'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -993,18 +993,78 @@ function Install-GamemodeClient {
 # della gamemode subito prima di "var FormView = /** @class */", accanto ai blocchi [RB-...] di Davide: lì il codice può
 # usare skyrimPlatform e i customPacket come il resto della gamemode. Il file nel repo e quello scaricato non cambiano:
 # il client con i moduli si prepara in %APPDATA%\AtronachRP\skymp5-client.con-moduli.js e si copia da lì.
+# Nella stessa copia si corregge anche il caricamento dei salvataggi (Repair-ClientSalvataggio, qui sotto).
 function Get-ClientConModuli($src) {
   $parti = @(foreach ($m in @($Cfg.gamemode.moduli)) { if ($m -and $m.client) { $f = Join-Path $GamemodeDir ([string]$m.client); if (Test-Path $f) { $f } else { Write-Log "Modulo $($m.nome): manca $($m.client), il client parte senza" } } })
-  if (-not $parti.Count) { return $src }
   $utf8 = New-Object System.Text.UTF8Encoding($false)
-  $testo = [System.IO.File]::ReadAllText($src, $utf8)
+  $testo = Repair-ClientSalvataggio ([System.IO.File]::ReadAllText($src, $utf8))
   $segno = "`nvar FormView = /** @class */ (function () {"
   $i = $testo.IndexOf($segno)
-  if ($i -lt 0) { Write-Log 'Nel client della gamemode non trovo il punto dove inserire i moduli: il client parte senza'; return $src }
-  $aggiunta = (@($parti | ForEach-Object { [System.IO.File]::ReadAllText($_, $utf8) }) -join "`n")
+  if ($parti.Count -and $i -lt 0) { Write-Log 'Nel client della gamemode non trovo il punto dove inserire i moduli: il client parte senza' }
+  elseif ($parti.Count) {
+    $aggiunta = (@($parti | ForEach-Object { [System.IO.File]::ReadAllText($_, $utf8) }) -join "`n")
+    $testo = $testo.Substring(0, $i + 1) + $aggiunta + "`n" + $testo.Substring($i + 1)
+  }
   $out = Join-Path $AppDir 'skymp5-client.con-moduli.js'
-  [System.IO.File]::WriteAllText($out, $testo.Substring(0, $i + 1) + $aggiunta + "`n" + $testo.Substring($i + 1), $utf8)
+  [System.IO.File]::WriteAllText($out, $testo, $utf8)
   return $out
+}
+
+# Salvataggi caricati per sbaglio (v0.4.5). Se in SkyMP si carica un salvataggio di Skyrim (anche con F9, il caricamento
+# rapido, accanto a F7 e F8), il client base passa in "giocatore singolo": chiude il collegamento al server, e mod-menu,
+# Creation Kit e il resto della gamemode non rispondono più finché non si riavvia il gioco. Nel client che installiamo
+# quel pezzo (SinglePlayerService.onGameLoad) diventa [RB-SALVATAGGIO]: si scollega, ricarica un mondo pulito nello
+# stesso punto (così perk, incantesimi, livelli e missioni del salvataggio non arrivano nel server) e si ricollega;
+# il server rimette il personaggio dov'era, con il suo inventario e il suo aspetto, come dopo un calo di rete.
+# Se il client di SkyMP cambia e il pezzo non si trova, il client resta com'è (e il launcher lo scrive nel log).
+function Repair-ClientSalvataggio([string]$testo) {
+  if ($testo.Contains('[RB-SALVATAGGIO]')) { return $testo }
+  $re = [regex]@'
+this\.sp\.Debug\.messageBox\('Save has been loaded in multiplayer[^']*'\);\s*this\.controller\.lookupListener\(([\w$]+)\.NetworkingService\)\.close\(\);\s*this\._isSinglePlayer = true;\s*this\.sp\.Game\.setInChargen\(false, false, false\);
+'@.Trim()
+  if (-not $re.IsMatch($testo)) { Write-Log 'Client SkyMP: non trovo il pezzo dei salvataggi caricati, resta quello di SkyMP (giocatore singolo)'; return $testo }
+  $js = @'
+// [RB-SALVATAGGIO] launcher Atronach RP: un salvataggio caricato per sbaglio non fa passare in giocatore singolo.
+            var rbSelf = this, rbSp = this.sp, rbNet = this.controller.lookupListener(${1}.NetworkingService);
+            if (this._rbRitorno) {   // il mondo pulito e' caricato: ci si ricollega e il server rimette il personaggio dov'era
+                this._rbRitorno = false;
+                var rbOra = Date.now() + 1500, rbFatto = false;
+                this.controller.on("tick", function () {
+                    if (rbFatto || Date.now() < rbOra) return;
+                    rbFatto = true;
+                    try { rbNet.reconnect(); } catch (rbE) { }
+                    try { rbSp.Debug.messageBox("Hai caricato un salvataggio di Skyrim: su Atronach RP non si usano. Ti riporto nel mondo del server, aspetta qualche secondo."); } catch (rbE) { }
+                });
+                return;
+            }
+            try { rbNet.close(); } catch (rbE) { }
+            var rbScade = Date.now() + 20000, rbFermo = false;
+            function rbSingolo() {   // non si riesce a ricaricare: come prima (giocatore singolo), ma con un avviso chiaro
+                rbSelf._rbRitorno = false;
+                rbSelf._isSinglePlayer = true;
+                try { rbSp.Game.setInChargen(false, false, false); } catch (rbE2) { }
+                try { rbSp.Debug.messageBox("Hai caricato un salvataggio di Skyrim e il gioco si e' scollegato dal server. Chiudi Skyrim e rientra dal launcher."); } catch (rbE2) { }
+            }
+            this.controller.on("tick", function () {   // se il mondo pulito non arriva entro 20 secondi
+                if (rbFermo || !rbSelf._rbRitorno || Date.now() < rbScade) return;
+                rbFermo = true; rbSingolo();
+            });
+            this.controller.once("tick", function () {
+                try {
+                    var pl = rbSp.Game.getPlayer();
+                    var ws = pl.getWorldSpace(), cl = pl.getParentCell();
+                    var woc = ws ? ws.getFormID() : (cl ? cl.getFormID() : 0x3c);
+                    var lo = [];
+                    for (var i = 0; i < rbSp.Game.getModCount(); ++i) lo.push(rbSp.Game.getModName(i));
+                    rbSelf._rbRitorno = true;
+                    rbSp.loadGame([pl.getPositionX(), pl.getPositionY(), pl.getPositionZ()], [pl.getAngleX(), pl.getAngleY(), pl.getAngleZ()], woc, undefined, lo, { hours: 12, minutes: 0, seconds: 0 });
+                }
+                catch (rbE) { rbFermo = true; rbSingolo(); }
+            });
+            return;
+'@.Trim()
+  Write-Log 'Client SkyMP: un salvataggio caricato per sbaglio riporta nel mondo del server'
+  return $re.Replace($testo, $js.Replace("`r`n", "`n"), 1)
 }
 
 # La gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file dello "stato del mondo"

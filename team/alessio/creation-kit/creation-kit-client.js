@@ -3,11 +3,12 @@
     var sp = skyrimPlatform__WEBPACK_IMPORTED_MODULE_0__;
     var emitter = function () { return _services_spApiInteractor__WEBPACK_IMPORTED_MODULE_13__.SpApiInteractor.getControllerInstance().emitter; };
     var misc = function () { return _worldViewMisc__WEBPACK_IMPORTED_MODULE_12__; };
-    var reg = false, coda = [];   // pacchetti del server per il Creation Kit (non in sp.storage: li' un push puo' perdersi)
+    var reg = false, nConn = 0, coda = [];   // pacchetti del server per il Creation Kit (non in sp.storage: li' un push puo' perdersi)
     var invia = function (o) { emitter().emit("sendMessage", { message: { t: 1, contentJsonDump: JSON.stringify(o) }, reliability: "reliable" }); };
     var dbgSend = function (t) { try { invia({ customPacketType: "rbDbg", text: "[CREATION KIT] " + t }); } catch (e) { } };
     var ctx = {
         sp: sp, dbg: dbgSend, coda: coda,
+        conn: function () { return nConn; }, connesso: function () { return sp.mpClientPlugin.isConnected(); },
         sendEvent: function (req) { try { invia({ customPacketType: "rbCk", req: req }); } catch (e) { } },
         toLocal: function (id) { try { return misc().remoteIdToLocalId(id) || 0; } catch (e) { return 0; } },
         toRemote: function (id) { try { return misc().localIdToRemoteId(id) || 0; } catch (e) { return 0; } }
@@ -15,7 +16,7 @@
     try {
         sp.on("update", function () {
             if (reg) return;
-            try { emitter().on("customPacketMessage", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === "rbCkMondo" || c.customPacketType === "rbCkUi") coda.push({ t: c.customPacketType, d: c }); } catch (x) { } }); reg = true; } catch (x) { }
+            try { emitter().on("customPacketMessage", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === "rbCkMondo" || c.customPacketType === "rbCkUi") coda.push({ t: c.customPacketType, d: c }); } catch (x) { } }); emitter().on("connectionAccepted", function () { nConn++; }); reg = true; } catch (x) { }
         });
         (function clientMain(ctx, D) {
   var sp = ctx.sp;
@@ -401,8 +402,14 @@
     if (!vivo()) return;
     try { aggiorna(); } catch (e) { if (errori++ < 5) dbg("errore: " + (e && e.stack || e)); }
   });
+  var conn = ctx.conn ? ctx.conn() : 0;
+  function scollegato() { try { return !!ctx.connesso && !ctx.connesso(); } catch (e) { return false; } }
   function aggiorna() {
     var now = Date.now();
+    // dopo un ricollegamento (es. un salvataggio caricato per sbaglio, o un calo di rete) il server ha un giocatore nuovo:
+    // si risaluta, cosi' rimanda tutte le modifiche alla mappa
+    var c = ctx.conn ? ctx.conn() : 0;
+    if (c !== conn) { conn = c; S.ciao = 0; S.avvio = now; S.attesa = 0; S.avvisato = false; if (S.aperto) chiudi(); }
     if (S.ciao < 1 && now - S.avvio > 6000) { S.ciao++; manda({ op: "ciao" }); dbg("pronto (tasto " + D.tasto + ")"); }
     // pacchetti del server
     var q = ctx.coda;
@@ -412,7 +419,9 @@
     }
     // tasto del menu (quando il menu e' aperto il tasto lo legge il browser)
     var giu = premuto(D.tasto);
-    if (giu && !S.giu && !S.aperto && !occupato() && now - S.attesa > 1500) {
+    if (giu && !S.giu && !S.aperto && !occupato() && now - S.attesa > 1500 && scollegato()) {
+      nota("Creation Kit: non sei collegato al server. Se hai caricato un salvataggio, chiudi Skyrim e rientra dal launcher.");
+    } else if (giu && !S.giu && !S.aperto && !occupato() && now - S.attesa > 1500) {
       S.attesa = now; S.avvisato = false;
       manda({ op: "apri" });
       dbg("tasto premuto: chiedo il menu al server");

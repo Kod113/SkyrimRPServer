@@ -35,9 +35,11 @@ const sp = {
   Debug: { notification: () => { } },
   browser: { executeJavaScript: (c) => js.push(c), setVisible: () => { }, setFocused: () => { }, isFocused: () => true },
 };
-let mirino = 0;
+let mirino = 0, nConn = 0, collegato = true;
+const note = []; sp.Debug.notification = (t) => note.push(t);
 const ctx = {
   sp: sp, coda: [], sendEvent: (o) => inviati.push(o), dbg: (t) => { if (/errore/.test(t)) throw new Error("dbg: " + t); },
+  conn: () => nConn, connesso: () => collegato,
   toLocal: (id) => remoti[id] || 0,
   toRemote: (loc) => { for (const k in remoti) if (remoti[k] === loc) return Number(k); return 0; },
 };
@@ -161,6 +163,18 @@ prova("nascondi l'oggetto selezionato", function () {
   msg({ op: "scegli", id: 0x5000 });
   msg({ op: "nascondi" });
   assert.ok(inviati.some((x) => x.op === "nascondi" && x.id === 0x5000 && x.prima));
+});
+prova("salvataggio caricato per sbaglio: da scollegato F8 lo dice invece di restare muto", function () {
+  collegato = false; inviati.length = 0; note.length = 0; frame(1, 2000);
+  premi(66);
+  assert.ok(!inviati.some((x) => x.op === "apri"));
+  assert.ok(note.some((t) => /non sei collegato/.test(t)));
+});
+prova("dopo il ricollegamento risaluta il server (che rimanda le modifiche alla mappa) e F8 torna a funzionare", function () {
+  collegato = true; nConn++; inviati.length = 0;
+  frame(1); assert.ok(!inviati.some((x) => x.op === "ciao"), "aspetta qualche secondo");
+  frame(1, 7000); assert.strictEqual(inviati.filter((x) => x.op === "ciao").length, 1);
+  premi(66); assert.ok(inviati.some((x) => x.op === "apri"));
 });
 Date.now = realNow;
 console.log("\nTutte le prove passate (" + ok + ").");
