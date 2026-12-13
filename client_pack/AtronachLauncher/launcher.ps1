@@ -997,7 +997,7 @@ function Install-GamemodeClient {
 function Get-ClientConModuli($src) {
   $parti = @(foreach ($m in @($Cfg.gamemode.moduli)) { if ($m -and $m.client) { $f = Join-Path $GamemodeDir ([string]$m.client); if (Test-Path $f) { $f } else { Write-Log "Modulo $($m.nome): manca $($m.client), il client parte senza" } } })
   $utf8 = New-Object System.Text.UTF8Encoding($false)
-  $testo = Repair-ClientParla (Repair-ClientSalvataggio ([System.IO.File]::ReadAllText($src, $utf8)))
+  $testo = Repair-ClientBauli (Repair-ClientParla (Repair-ClientSalvataggio ([System.IO.File]::ReadAllText($src, $utf8))))
   $segno = "`nvar FormView = /** @class */ (function () {"
   $i = $testo.IndexOf($segno)
   if ($parti.Count -and $i -lt 0) { Write-Log 'Nel client della gamemode non trovo il punto dove inserire i moduli: il client parte senza' }
@@ -1111,6 +1111,20 @@ function Repair-ClientParla([string]$testo) {
   return $re.Replace($testo, $js, 1)
 }
 
+# Bauli bloccati (v0.4.5). In SkyMP un baule lo può aprire un giocatore alla volta: il server lo "occupa" per chi lo
+# apre e lo libera quando il suo gioco, chiusa la finestra del baule, manda la seconda attivazione. Il client base aspetta
+# per sempre che la finestra si apra: se non si apre (attivazione persa, finestra chiusa subito) il baule resta occupato
+# e l'altro giocatore non lo apre finché il primo non si allontana. Con [RB-BAULI] dopo 3 secondi senza finestra si
+# manda comunque la seconda attivazione e il baule si libera.
+function Repair-ClientBauli([string]$testo) {
+  if ($testo.Contains('[RB-BAULI]')) { return $testo }
+  $vecchio = 'if (!!functionChecker()) return [3 /*break*/, 3];'
+  $i = $testo.IndexOf($vecchio)
+  if ($i -lt 0 -or $testo.IndexOf($vecchio, $i + 1) -ge 0) { Write-Log 'Client SkyMP: non trovo l''attesa della finestra dei bauli, resta com''è'; return $testo }
+  $nuovo = 'if (!!functionChecker() || (event.rbT0 = event.rbT0 || Date.now(), Date.now() - event.rbT0 > 3000)) return [3 /*break*/, 3];   // [RB-BAULI] launcher Atronach RP: senza finestra dopo 3 s si libera il baule'
+  return $testo.Substring(0, $i) + $nuovo + $testo.Substring($i + $vecchio.Length)
+}
+
 # I numeri degli admin da admins.json, sempre come elenco semplice di numeri. Con PowerShell 5.1 la vecchia lettura
 # (@(... | ConvertFrom-Json)) metteva l'elenco dentro un altro elenco: il numero del giocatore sembrava mancare e a ogni
 # avvio il file si annidava di più ({"value":[...],"Count":2}), e gli admin aggiunti (es. Giacomo) non valevano più.
@@ -1167,7 +1181,13 @@ function Start-Mondo {
   Write-MondoSettings
   $node = Get-NodePath
   $titolo = "$($Cfg.mondo_locale.nome) - server: chiudi questa finestra per spegnere il mondo"
-  Start-Process cmd.exe -ArgumentList "/c title $titolo & `"$node`" dist_back\skymp5-server.js" -WorkingDirectory (Get-ServerDir) -WindowStyle Minimized
+  # Quello che il server scrive nella sua finestra va anche in mondo-console.log (v0.4.5): lì SkyMP dice perché rifiuta
+  # un'azione (es. "occupant is another object and is nearby" quando un baule è già aperto da un altro), e finisce nel report.
+  $clog = Join-Path (Get-ServerDir) 'mondo-console.log'
+  if ((Test-Path $clog) -and (Get-Item $clog).Length -gt 5MB) { Move-Item $clog "$clog.vecchio" -Force }
+  $cmdServer = "`$host.UI.RawUI.WindowTitle = '$($titolo -replace "'", "''")'; & '$($node -replace "'", "''")' dist_back/skymp5-server.js 2>&1 | ForEach-Object { `"`$_`" -replace '^System\.Management\.Automation\.RemoteException$', '' } | Tee-Object -FilePath mondo-console.log -Append"
+  $cod = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($cmdServer))   # codificato: niente problemi di virgolette
+  Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $cod) -WorkingDirectory (Get-ServerDir) -WindowStyle Minimized
   Write-Log 'Server del mondo avviato'
   # Se Windows non ha Get-NetUDPEndpoint non posso controllare la porta: aspetto e basta.
   if (-not (Get-Command Get-NetUDPEndpoint -ErrorAction SilentlyContinue)) { Set-Status 'Accendo il tuo mondo…'; Wait-Seconds 15; return $true }
@@ -1411,6 +1431,9 @@ function New-Report {
   if ($script:Skyrim -and (Test-Path (Get-SettingsPath))) { Copy-Item (Get-SettingsPath) $dir }
   $ms = Join-Path (Get-ServerDir) 'server-settings.json'
   if (Test-Path $ms) { Copy-Item $ms (Join-Path $dir 'mondo-server-settings.json') }
+  $mc = Join-Path (Get-ServerDir) 'mondo-console.log'
+  if (Test-Path $mc) { Get-Content $mc -Tail 3000 -ErrorAction SilentlyContinue | Set-Content (Join-Path $dir 'mondo-console-fine.txt') -Encoding UTF8 }
+  foreach ($f in 'creation-kit-log.txt', 'admin-menu-log.txt') { $p = Join-Path (Get-ServerDir) $f; if (Test-Path $p) { Get-Content $p -Tail 1000 -ErrorAction SilentlyContinue | Set-Content (Join-Path $dir $f) -Encoding UTF8 } }
   $steamLog = Join-Path (Get-SteamPath) 'logs\console_log.txt'
   if (Test-Path $steamLog) { Get-Content $steamLog -Tail 300 -ErrorAction SilentlyContinue | Set-Content (Join-Path $dir 'steam_console_log_fine.txt') -Encoding UTF8 }
   # Log: prima i più recenti (SKSE, SkyrimPlatform, SkyMP), al massimo 40. Prima prendeva i primi 30 in ordine
