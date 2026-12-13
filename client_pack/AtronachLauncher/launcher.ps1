@@ -993,11 +993,11 @@ function Install-GamemodeClient {
 # della gamemode subito prima di "var FormView = /** @class */", accanto ai blocchi [RB-...] di Davide: lì il codice può
 # usare skyrimPlatform e i customPacket come il resto della gamemode. Il file nel repo e quello scaricato non cambiano:
 # il client con i moduli si prepara in %APPDATA%\AtronachRP\skymp5-client.con-moduli.js e si copia da lì.
-# Nella stessa copia si corregge anche il caricamento dei salvataggi (Repair-ClientSalvataggio, qui sotto).
+# Nella stessa copia si correggono anche il caricamento dei salvataggi e la scritta "E Parla" (Repair-Client..., qui sotto).
 function Get-ClientConModuli($src) {
   $parti = @(foreach ($m in @($Cfg.gamemode.moduli)) { if ($m -and $m.client) { $f = Join-Path $GamemodeDir ([string]$m.client); if (Test-Path $f) { $f } else { Write-Log "Modulo $($m.nome): manca $($m.client), il client parte senza" } } })
   $utf8 = New-Object System.Text.UTF8Encoding($false)
-  $testo = Repair-ClientSalvataggio ([System.IO.File]::ReadAllText($src, $utf8))
+  $testo = Repair-ClientParla (Repair-ClientSalvataggio ([System.IO.File]::ReadAllText($src, $utf8)))
   $segno = "`nvar FormView = /** @class */ (function () {"
   $i = $testo.IndexOf($segno)
   if ($parti.Count -and $i -lt 0) { Write-Log 'Nel client della gamemode non trovo il punto dove inserire i moduli: il client parte senza' }
@@ -1097,6 +1097,18 @@ function Install-GamemodeServer {
       [System.IO.File]::WriteAllText($ap, $json, (New-Object System.Text.UTF8Encoding($false)))
     }
   }
+}
+
+# "E Parla" sugli altri giocatori (v0.4.5). SkyMP blocca già l'attivazione dei personaggi degli altri, ma il gioco ne
+# mostra comunque la scritta "E Parla": la parola viene dall'impostazione del gioco sTalk. Nel nostro mondo non ci sono
+# personaggi con cui parlare, quindi nel client che installiamo ([RB-PARLA]) sTalk diventa vuota all'avvio.
+# Se il pezzo del client non si trova, il client resta com'è (e il launcher lo scrive nel log).
+function Repair-ClientParla([string]$testo) {
+  if ($testo.Contains('[RB-PARLA]')) { return $testo }
+  $re = [regex]'(([\w$]+)\.Game\.setGameSettingInt\("iDeathDropWeaponChance", 0\);)'
+  if (-not $re.IsMatch($testo)) { Write-Log 'Client SkyMP: non trovo dove togliere la scritta "E Parla", resta com''è'; return $testo }
+  $js = '${1} try { ${2}.Game.setGameSettingString("sTalk", ""); } catch (rbE) { }   // [RB-PARLA] launcher Atronach RP: niente "E Parla" sugli altri giocatori'
+  return $re.Replace($testo, $js, 1)
 }
 
 # I numeri degli admin da admins.json, sempre come elenco semplice di numeri. Con PowerShell 5.1 la vecchia lettura

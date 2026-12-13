@@ -21,7 +21,7 @@ function clientMain(ctx, D) {
   function vivo() { return sp.storage.rbCkTok === tok; }
   var S = {
     aperto: false, attesa: 0, avvisato: false, giu: false, coda: [], M: {}, chiavi: [], ci: 0, sporco: true, noi: {}, bloccati: {},
-    sel: null, inizio: null, inModifica: null, attendo: null, lampeggia: null, libOk: false, ciao: 0, avvio: Date.now(), volo: false, libero: false, logRot: 0, hT: 0, h: null,
+    rinf: {}, sel: null, inizio: null, inModifica: null, attendo: null, lampeggia: null, libOk: false, ciao: 0, avvio: Date.now(), volo: false, libero: false, logRot: 0, hT: 0, h: null,
   };
   function js(code) { try { sp.browser.executeJavaScript(code); } catch (e) { } }
   function nota(t) { try { sp.Debug.notification(String(t)); } catch (e) { } }
@@ -62,12 +62,14 @@ function clientMain(ctx, D) {
     if (loc && !S.bloccati[loc]) { S.bloccati[loc] = 1; try { r.setMotionType(4, true); } catch (x) { } }
   }
   function metti(r, t) {
+    var mosso = false;
     try {
       blocca(r);
       var c = trasf(r);
       var gira = diffAng(c.rot[0], t.rot[0]) > 0.3 || diffAng(c.rot[1], t.rot[1]) > 0.3 || diffAng(c.rot[2], t.rot[2]) > 0.3;
       var sposta = Math.abs(c.pos[0] - t.pos[0]) > 0.5 || Math.abs(c.pos[1] - t.pos[1]) > 0.5 || Math.abs(c.pos[2] - t.pos[2]) > 0.5;
       if (gira || sposta) {
+        mosso = true;
         var fatto = false;
         try {
           var ws = r.getWorldSpace(), cell = ws ? null : r.getParentCell();
@@ -85,6 +87,32 @@ function clientMain(ctx, D) {
       }
       if (t.scala && Math.abs(c.scala - t.scala) > 0.002) r.setScale(t.scala);
     } catch (e) { }
+    return mosso;
+  }
+  // Collisione dopo uno spostamento. Il gioco sposta il modello ma lascia la collisione (quella su cui si cammina e che
+  // si "mira" con E) dove l'oggetto stava prima, finche' non lo ricarica: chi aveva spostato una scaletta ci passava
+  // attraverso mentre gli altri ci salivano, e i contenitori a volte non si aprivano. Spegnere e riaccendere l'oggetto lo
+  // ricarica al posto giusto. Si fa quando ha smesso di muoversi, al massimo 3 volte in 30 secondi per oggetto.
+  function rinfresca(id, tra) {
+    var q = S.rinf[id], now = Date.now();
+    if (q && q.fase >= 0) { q.t = now + (tra || 400); return; }
+    var conto = (q && now - q.da < 30000) ? q.n : 0;
+    if (conto >= 3) return;
+    S.rinf[id] = { t: now + (tra || 400), fase: 0, n: conto + 1, da: q && now - q.da < 30000 ? q.da : now };
+  }
+  function rinfrescaAvanti(now) {
+    for (var k in S.rinf) {
+      var q = S.rinf[k]; if (q.fase < 0 || now < q.t) continue;
+      var id = Number(k);
+      if (S.inModifica === id || (S.appoggio && S.appoggio.id === id)) { q.t = now + 400; continue; }
+      var r = refDi(id, id >= 0xff000000);
+      if (!r) { q.fase = -1; continue; }
+      var e = S.M[id];
+      try {
+        if (q.fase === 0) { if (r.isDisabled()) { q.fase = -1; continue; } r.disable(false); q.fase = 1; q.t = now + 120; }
+        else { if (!(e && e.h)) r.enable(false); q.fase = -1; }
+      } catch (x) { q.fase = -1; }
+    }
   }
   function giocatore() { try { return sp.Game.getPlayer(); } catch (e) { return null; } }
   function avanti(pl) { var a = pl.getAngleZ() * Math.PI / 180; return [Math.sin(a), Math.cos(a)]; }
@@ -106,13 +134,13 @@ function clientMain(ctx, D) {
     if (e.p && e.r) { try { if (r.is3DLoaded()) metti(r, { pos: e.p, rot: e.r, scala: e.s || 1 }); } catch (x) { } }
   }
   function applica(e) {
-    if (S.inModifica === e.i) return;   // lo sta modificando questo admin: non lo rimetto dov'era
     var r = refDi(e.i, !!e.n); if (!r) return;
+    if (S.inModifica === e.i && !e.h) return;   // lo sta modificando questo admin: non lo rimetto dov'era (nascosto invece si')
     if (e.h) { try { if (!r.isDisabled()) { r.disable(false); } S.noi[e.i] = 1; } catch (x) { } return; }
     try { if (S.noi[e.i] && r.isDisabled()) r.enable(false); delete S.noi[e.i]; } catch (x) { }
     var carico = false; try { carico = r.is3DLoaded(); } catch (x) { }
     if (!carico) return;
-    if (e.p && e.r) metti(r, { pos: e.p, rot: e.r, scala: e.s || 1 });
+    if (e.p && e.r && metti(r, { pos: e.p, rot: e.r, scala: e.s || 1 })) rinfresca(e.i);
   }
   function giro() {
     if (S.sporco) { S.chiavi = Object.keys(S.M); S.ci = 0; S.sporco = false; }
@@ -238,6 +266,7 @@ function clientMain(ctx, D) {
     S.sporco = true;
     S.inizio = { pos: c.pos, rot: c.rot, scala: c.scala };
     S.inModifica = null; ultimaAnteprima = null;
+    rinfresca(id, 600);
   }
   function salvaSeServe() { if (ultimaAnteprima && S.sel && ultimaAnteprima.id === S.sel.id) salva(ultimaAnteprima); }
 
@@ -350,6 +379,9 @@ function clientMain(ctx, D) {
     }
     if (op === "nascondi" || op === "mostra" || op === "elimina" || op === "ripristina") {
       if (!S.sel) return;
+      // il pannello dice su quale oggetto si clicca: se nel frattempo e' cambiato (es. F8 riaperto guardando un altro
+      // oggetto) non si tocca quello nuovo
+      if (m.id && Number(m.id) !== S.sel.id) { stato("L'oggetto selezionato è cambiato: controlla quale è e riprova."); return; }
       salvaSeServe();
       var rr = selRef(), pr = rr ? trasfArr(trasf(rr)) : null;
       manda({ op: op, id: S.sel.id, prima: pr ? { pos: pr.pos, rot: pr.rot, scala: pr.scala, base: S.sel.base } : { base: S.sel.base } });
@@ -449,6 +481,7 @@ function clientMain(ctx, D) {
       else if (now - S.attendo.t > 10000) { S.attendo = null; stato("L'oggetto è stato aggiunto ma non lo vedo ancora: selezionalo da 'Vicini'."); }
     }
     if (S.appoggio) appoggioAvanti(now);
+    rinfrescaAvanti(now);
     if (S.lampeggia && now - S.lampeggia.t > 220) {
       var L = S.lampeggia; L.t = now;
       try { if (L.n % 2 === 0) L.r.disable(false); else L.r.enable(false); } catch (e) { }
@@ -722,7 +755,7 @@ function browserLib(INFO) {
     var p = el.querySelector(".pomo"); if (p) p.style.transform = "translate(" + (x * (rx - 12)) + "px," + (y * (ry - 12)) + "px)";
   }
   // puntatore disegnato dal menu nel punto esatto dove il browser riceve il mouse (quello di Skyrim puo' essere spostato)
-  var punt = null, giuMouse = false, rinviato = false;
+  var punt = null, giuMouse = false, rinviato = false, selT = 0;   // selT: quando e' cambiato l'oggetto selezionato
   function puntatore(ev) {
     if (!d || d.style.display === "none") return;
     if (!punt) { punt = doc.createElement("div"); punt.id = "rbCkPunt"; doc.body.appendChild(punt); }
@@ -752,9 +785,11 @@ function browserLib(INFO) {
     if (op === "cerca") { V.q = val("rbCkQ"); cerca(0); return; }
     if (op === "vicini") { V.raggio = Number(val("rbCkRaggio")) || INFO.raggio; send({ op: "vicini", raggio: V.raggio }); stato("Cerco gli oggetti vicini…"); return; }
     if (op === "modVicine" || op === "modTutte") { send({ op: "modifiche", tutte: op === "modTutte" }); return; }
+    var suOggetto = op === "nascondi" || op === "mostra" || op === "elimina" || op === "ripristina";
+    if (suOggetto && Date.now() - selT < 800) { stato("Hai appena cambiato oggetto: controlla quale è selezionato e riprova."); return; }
     if (op === "elimina" || op === "ripristina") { if (ds.conferma !== "1") { ds.conferma = "1"; t.textContent = "Sicuro? Clicca ancora"; return; } }
     salvaOra();
-    send({ op: op });
+    send(suOggetto ? { op: op, id: V.sel ? V.sel.id : 0 } : { op: op });
     if (op !== "chiudi" && op !== "volo" && op !== "libero") stato("…");
   }
   function input(ev) {
@@ -820,11 +855,12 @@ function browserLib(INFO) {
       if (u.tipo === "locale") {
         var stesso = V.sel && V.sel.id === u.sel.id;
         if (!stesso || u.forza || !staModificando(u.sel.id)) T = nuovoT(u.sel);
-        if (!stesso) { V.ogg = null; daSalvare = false; daInviare = false; }
+        if (!stesso) { V.ogg = null; daSalvare = false; daInviare = false; selT = Date.now(); }
         V.sel = u.sel; tab = "modifica";
       }
       if (u.tipo === "selezione" || u.tipo === "piazzato") {
         if (u.ogg) {
+          if (!V.sel || V.sel.id !== u.ogg.id) selT = Date.now();
           V.ogg = u.ogg;
           if (u.locale) {
             if (!staModificando(u.ogg.id) || !V.sel || V.sel.id !== u.ogg.id) T = nuovoT(u.locale);

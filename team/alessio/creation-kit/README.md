@@ -89,6 +89,11 @@ Creati dal server nella sua cartella (non sono nel repo):
 
 ## Limiti noti
 
+- **Nascondi non vale per le strutture.** Muri, pavimenti, scale, ponti, soffitti, blocchi delle rovine, stanze e corridoi dei dungeon, case (`STRUTTURA` in `creation-kit.js`, riconosciuti dal nome tecnico) non si nascondono: si cadrebbe nel vuoto. Nemmeno marcatori e trigger, che usano missioni e trappole. Si possono spostare. Gli oggetti di scena (piante, fieno, casse, cartelli, tavoli, rovine piccole, rampicanti) sì. Per spegnere il controllo: `"proteggi_strutture": false` in `creation-kit.json`.
+- **Nascondi parte solo sull'oggetto mostrato nel pannello.** Il pulsante manda l'id dell'oggetto che vedi; se nel frattempo è cambiato (per esempio F8 riaperto guardando un altro oggetto) non fa niente, e per 0,8 secondi dopo un cambio di oggetto i pulsanti Nascondi/Mostra/Elimina/Rimetti non scattano.
+- **Collisione dopo uno spostamento.** Il gioco sposta il modello ma lascia la collisione dov'era: chi aveva spostato una scaletta ci passava attraverso e i contenitori a volte non si aprivano con E. Ora, quando un oggetto ha smesso di muoversi, la parte di gioco lo spegne e lo riaccende una volta (al massimo 3 volte in 30 secondi), così la collisione va al posto nuovo.
+- **Oggetti della mappa che il server non conosce.** Statici, alberi e la maggior parte dei pezzi di scena esistono solo nei file del gioco: il server non può spegnerli (`Form ... doesn't exist` nel log, non è un errore grave) e li nasconde la parte di gioco di ogni giocatore. Chi non ha il client del launcher li vede ancora.
+
 - **Le porte aggiunte non si aprono.** Quando si apre una porta SkyMP cerca dove porta nella scheda dell'oggetto dentro il file del gioco; un oggetto creato dal server non ce l'ha e il server si spegneva di colpo (13/12, con una porta di Riften aggiunta: mondo chiuso, mod-menu e Creation Kit spariti a tutti). Ora chi attiva una porta aggiunta riceve l'avviso "è una decorazione, non si apre" e il server non va avanti (`[PORTA]` nel log). Le porte originali della mappa, anche spostate, funzionano come prima.
 
 - L'elenco degli oggetti vicini guarda solo la cella in cui sei (circa 58 metri di lato all'aperto).

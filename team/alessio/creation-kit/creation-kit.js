@@ -59,6 +59,7 @@ const CFG_DEF = {
   annulla_max: 50,               // quante modifiche si possono annullare (per admin)
   sposta_dopo_piazzato: true,    // dopo "Aggiungi" parte subito lo spostamento con il tastierino
   blocca_raccolta_oggetti: true, // gli oggetti piccoli piazzati (MISC) non si possono raccogliere: sono decorazioni
+  proteggi_strutture: true,      // Nascondi non vale per muri, pavimenti, scale, ponti, pezzi dei dungeon, marcatori e trigger
 };
 const CFG = Object.assign({}, CFG_DEF, readJson("creation-kit.json", {}));
 
@@ -361,6 +362,32 @@ function vista(actor, m) {
     cfg: { distanza: CFG.distanza_piazza, raggio: CFG.raggio_vicini, scalaMin: CFG.scala_min, scalaMax: CFG.scala_max, sposta: !!CFG.sposta_dopo_piazzato },
   };
 }
+// ------------------------------------------------------------------ cosa non si nasconde
+// Nascondi e' per gli oggetti di scena (piante, casse, fieno, cartelli, tavoli, rovine piccole...). I pezzi che reggono il
+// mondo (muri, pavimenti, scale, ponti, soffitti, blocchi delle rovine, stanze e corridoi dei dungeon) non si nascondono:
+// si cade nel vuoto (13/12: blocchi del pavimento di un dungeon nascosti). Nemmeno marcatori e trigger: li usano gli
+// script di missioni e trappole, e nel gioco non si vedono comunque. Spostarli resta possibile.
+const STRUTTURA = /wall|floor|flr|ceil|stair|step|bridge|roof|pillar|column|platform|foundation|hall|corridor|tunnel|ramp|walkway|balcon|block|beam|support|arch|doorway|doorframe|entrance|tower|room|rm[a-z0-9]|plank|deck|dock|scaffold|gate|castle|house|shack|tent/i;
+const SCENA = /vine|ivy|moss|rubble|debris|cobweb|spiderweb|banner|rug|carpet|hay|straw|scatter|leaves|clutter|sign|sack|crate|barrel|basket/i;
+function baseDiRef(id) {
+  try { const b = mp.get(id, "baseId"); if (b) return b; } catch (e) { }
+  try {
+    const rr = mp.lookupEspmRecordById(id), rec = rr && rr.record;
+    const nf = rec && rec.fields && rec.fields.find(function (f) { return f.type === "NAME"; });
+    if (nf && nf.data) return ((nf.data[0] | (nf.data[1] << 8) | (nf.data[2] << 16) | (nf.data[3] << 24)) >>> 0);
+  } catch (e) { }
+  return 0;
+}
+function nonSiNasconde(id, base) {
+  if (!CFG.proteggi_strutture || isNuovo(id)) return "";
+  const ib = infoBase(Number(base) || baseDiRef(id));
+  const ed = String(ib.ed || "");
+  if (/marker|trigger/i.test(ed)) return "è un marcatore o un trigger: lo usano missioni e trappole, e nel gioco non si vede comunque";
+  if (ib.cat === "natura" || ib.cat === "arredo" || ib.cat === "decor" || ib.cat === "piccoli" || ib.cat === "contenitori" || ib.cat === "luci") return "";
+  if (STRUTTURA.test(ed) && !SCENA.test(ed)) return "è un pezzo di struttura (muro, pavimento, scala, ponte...): nascosto si cadrebbe nel vuoto. Puoi spostarlo";
+  return "";
+}
+
 function infoOggetto(id, extra) {
   const e = MONDO.oggetti[id];
   const base = Number((extra && extra.base) || (e && e.base) || 0);
@@ -543,6 +570,10 @@ function gestisci(actor, req) {
   if (op === "nascondi" || op === "mostra") {
     if (!id) { msg(actor, "Nessun oggetto."); return; }
     const e0 = MONDO.oggetti[id];
+    if (op === "nascondi") {
+      const no = nonSiNasconde(id, (e0 && e0.base) || (req.prima && req.prima.base));
+      if (no) { log("[NASCONDI] rifiutato " + chi + " id " + hex(id) + ": " + no); msg(actor, "Questo non si nasconde: " + no + "."); return; }
+    }
     const p = (req.prima && vec(req.prima.pos, 1e7)) || (e0 && e0.pos) || posOf(id);
     if (!p) { msg(actor, "Non trovo l'oggetto."); return; }
     const r = trasforma(actor, id, null, null, null, op === "nascondi", Object.assign({}, req.prima || {}, { pos: p, rot: (req.prima && req.prima.rot) || (e0 && e0.rot) }), chi);

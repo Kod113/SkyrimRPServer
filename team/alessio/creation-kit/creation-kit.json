@@ -11,5 +11,6 @@
   "scala_max": 10,
   "annulla_max": 50,
   "sposta_dopo_piazzato": true,
-  "blocca_raccolta_oggetti": true
+  "blocca_raccolta_oggetti": true,
+  "proteggi_strutture": true
 }

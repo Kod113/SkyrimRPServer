@@ -125,11 +125,14 @@ prova("originale della mappa: sposta, ricorda com'era", function () {
   assert.strictEqual(e.ed, "WRHouse01");
   assert.deepStrictEqual(F[0x5000].pos, [1100, 2100, 500]);
 });
-prova("nascondi e annulla", function () {
+prova("nascondi e annulla (un piatto; la casa invece non si nasconde)", function () {
   invia(ADMIN, { op: "nascondi", id: 0x5000 });
-  assert.strictEqual(F[0x5000].disabled, true); assert.strictEqual(ck.MONDO.oggetti[0x5000].nascosto, true);
+  assert.ok(!F[0x5000].disabled); assert.ok(/struttura/.test(ultimo(0).msg));
+  F[0x5001] = { pos: [1100, 2150, 300], angle: [0, 0, 0], cell: "3c:Skyrim.esm", base: 0x3001, espm: true };
+  invia(ADMIN, { op: "nascondi", id: 0x5001, prima: { pos: [1100, 2150, 300], rot: [0, 0, 0], base: 0x3001 } });
+  assert.strictEqual(F[0x5001].disabled, true); assert.strictEqual(ck.MONDO.oggetti[0x5001].nascosto, true);
   invia(ADMIN, { op: "annulla" });
-  assert.strictEqual(F[0x5000].disabled, false); assert.strictEqual(ck.MONDO.oggetti[0x5000].nascosto, false);
+  assert.strictEqual(F[0x5001].disabled, false); assert.strictEqual(ck.MONDO.oggetti[0x5001], undefined);
 });
 prova("ripristina l'originale, poi annulla il ripristino", function () {
   invia(ADMIN, { op: "ripristina", id: 0x5000 });
@@ -185,6 +188,21 @@ setTimeout(function () {
   attivati.length = 0; assert.strictEqual(mp.onActivate(0x5000, ADMIN), true); assert.deepStrictEqual(attivati, [0x5000]);
   assert.strictEqual(mp.onActivate(porta, PLAYER), false);
   delete ck.MONDO.oggetti[porta];
+});
+prova("nascondi: muri, pavimenti e marcatori della mappa no (si cadrebbe nel vuoto), gli oggetti di scena si'", function () {
+  const vecchio = mp.lookupEspmRecordById;
+  const ED = { 0x7001: ["STAT", "ImpStoneBlock06"], 0x7002: ["STAT", "HayBale01"], 0x7003: ["STAT", "XMarkerHeading"], 0x7004: ["STAT", "NorVineFloor01"] };
+  mp.lookupEspmRecordById = function (id) { const x = ED[id]; return x ? { record: { type: x[0], editorId: x[1] } } : vecchio(id); };
+  [0x8001, 0x8002, 0x8003, 0x8004].forEach(function (r, i) { F[r] = { pos: [1000 + i, 2000, 300], angle: [0, 0, 0], cell: "3c:Skyrim.esm", base: 0x7001 + i }; });
+  invia(ADMIN, { op: "nascondi", id: 0x8001, prima: { pos: [1000, 2000, 300], rot: [0, 0, 0], base: 0x7001 } });
+  assert.ok(!F[0x8001].disabled); assert.ok(/struttura/.test(ultimo(0).msg));
+  invia(ADMIN, { op: "nascondi", id: 0x8003, prima: { pos: [1002, 2000, 300], rot: [0, 0, 0], base: 0x7003 } });
+  assert.ok(!F[0x8003].disabled); assert.ok(/marcatore/.test(ultimo(0).msg));
+  invia(ADMIN, { op: "nascondi", id: 0x8002, prima: { pos: [1001, 2000, 300], rot: [0, 0, 0], base: 0x7002 } });
+  assert.strictEqual(F[0x8002].disabled, true, JSON.stringify(ultimo(0)));
+  invia(ADMIN, { op: "nascondi", id: 0x8004, prima: { pos: [1003, 2000, 300], rot: [0, 0, 0], base: 0x7004 } });
+  assert.strictEqual(F[0x8004].disabled, true);
+  mp.lookupEspmRecordById = vecchio;
 });
 console.log("\nTutte le prove passate (" + (ok) + ").");
   process.exit(0);
