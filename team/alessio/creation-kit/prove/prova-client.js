@@ -195,5 +195,21 @@ prova("nascondi: se l'oggetto selezionato e' cambiato (F8 riaperto su un altro) 
   msg({ op: "nascondi", id: 0x5000 });
   assert.ok(inviati.some((x) => x.op === "nascondi" && x.id === 0x5000));
 });
+prova("contenitore aggiunto: si appoggia da solo al suolo, anche se la moneta all'inizio non si sposta", function () {
+  remoti[0xff000c00] = 0xff800003;
+  const baule = nuovoRef(0xff800003, 0x2002, [250, 0, 400], [0, 0, 0], { nome: "Baule", tipo: 28 });
+  // la prima volta la moneta resta ai piedi del giocatore (come nel gioco vero)
+  const vecchioPlace = refApi(player).placeAtMe; let primo = true;
+  sp.Game.getPlayer = () => { const r = refApi(player); r.placeAtMe = () => { const c = refApi(nuovoRef(0xff8000ff, 0xf, player.pos, [0, 0, 0], { sonda: true })); const sp0 = c.setPosition; c.setPosition = (x, y, z) => { if (primo) { primo = false; return; } R[0xff8000ff].pos = [x, y, z]; }; return c; }; return r; };
+  inviati.length = 0;
+  pacchetto("rbCkUi", { ui: { tipo: "piazzato", ogg: { id: 0xff000c00, base: 0x2002, tipo: "CONT", nuovo: true }, msg: "Aggiunto" } });
+  frame(6);
+  const sonda = R[0xff8000ff]; assert.ok(sonda, "moneta creata");
+  assert.deepStrictEqual(sonda.pos.slice(0, 2), [250, 0], "rimessa sopra il baule");
+  sonda.pos = [250, 0, 900]; frame(2); sonda.pos = [250, 0, 12]; frame(10);
+  assert.strictEqual(baule.pos[2], 12, "appoggiato al suolo");
+  assert.ok(inviati.some((x) => x.op === "trasforma" && x.pos[2] === 12));
+  sp.Game.getPlayer = () => refApi(player);
+});
 Date.now = realNow;
 console.log("\nTutte le prove passate (" + ok + ").");

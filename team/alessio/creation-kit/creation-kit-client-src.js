@@ -275,6 +275,7 @@ function clientMain(ctx, D) {
   // sopra l'oggetto, che intanto nascondo un attimo cosi' la moneta non ci si ferma sopra. Dove si ferma la moneta c'e' il
   // suolo (terreno, roccia, pavimento...). Poi l'oggetto torna visibile con la base a quell'altezza.
   var SONDA = 0xf;   // moneta d'oro
+  var APPOGGIA_DA_SOLI = { CONT: 1, FURN: 1, MISC: 1, LIGH: 1, ALCH: 1, WEAP: 1, ARMO: 1, BOOK: 1, INGR: 1, SLGM: 1, KEYM: 1, AMMO: 1, SCRL: 1 };
   function appoggia() {
     if (S.appoggio) return;
     if (!S.sel) return;
@@ -289,13 +290,20 @@ function clientMain(ctx, D) {
     S.inModifica = S.sel.id;   // il giro non lo rimette visibile mentre misuro
     S.lampeggia = null;
     try { r.disable(false); } catch (e) { }
-    S.appoggio = { id: S.sel.id, r: r, sonda: sonda, t: t, inizio: Date.now(), ultimaZ: z0, ferma: 0, controllo: 0 };
+    S.appoggio = { id: S.sel.id, r: r, sonda: sonda, t: t, inizio: Date.now(), ultimaZ: z0, z0: z0, ferma: 0, controllo: 0, riprova: 0 };
     stato("Misuro il terreno sotto l'oggetto…");
   }
   function appoggioAvanti(now) {
     var A = S.appoggio;
     if (now - A.controllo < 100) return;
     A.controllo = now;
+    // La moneta appena creata a volte non si lascia spostare subito (resta ai piedi del giocatore e "trova" il suolo li':
+    // contenitori lasciati a mezz'aria). Finche' non e' sopra l'oggetto la rimetto li', poi si misura.
+    var sx = A.t.pos[0], sy = A.t.pos[1]; try { sx = A.sonda.getPositionX(); sy = A.sonda.getPositionY(); } catch (e) { }
+    if (Math.abs(sx - A.t.pos[0]) > 40 || Math.abs(sy - A.t.pos[1]) > 40) {
+      if (++A.riprova <= 20) { try { A.sonda.setPosition(A.t.pos[0], A.t.pos[1], A.z0); } catch (e) { } A.inizio = now; A.ultimaZ = A.z0; A.ferma = 0; return; }
+      A.inizio = now - 7000; A.ferma = 0;   // non si sposta: si rinuncia
+    }
     var z = A.ultimaZ; try { z = A.sonda.getPositionZ(); } catch (e) { }
     if (Math.abs(z - A.ultimaZ) < 0.5 && now - A.inizio > 400) A.ferma++; else A.ferma = 0;
     A.ultimaZ = z;
@@ -412,7 +420,7 @@ function clientMain(ctx, D) {
         if (r && carico) { u.locale = infoLocale(r); if (!S.inizio) S.inizio = { pos: u.locale.pos, rot: u.locale.rot, scala: u.locale.scala }; }
       }
     }
-    if (u.tipo === "piazzato" && u.ogg) S.attendo = { id: u.ogg.id, t: Date.now() };
+    if (u.tipo === "piazzato" && u.ogg) S.attendo = { id: u.ogg.id, t: Date.now(), tipo: u.ogg.tipo || "" };
     if (u.tipo === "eliminato" && S.sel && S.sel.id === u.id) { S.sel = null; S.inizio = null; S.inModifica = null; }
     if (u.msg && !S.aperto) nota("Creation Kit: " + u.msg);
     ui(u);
@@ -477,9 +485,16 @@ function clientMain(ctx, D) {
     // oggetto appena aggiunto: appena compare nel gioco diventa quello selezionato
     if (S.attendo) {
       var ra = refDi(S.attendo.id, true), carico = false; try { carico = ra && ra.is3DLoaded(); } catch (e) { }
-      if (carico) { S.attendo = null; scegliRef(ra, true); }
+      if (carico) {
+        // contenitori, mobili e oggetti piccoli compaiono all'altezza dei tuoi piedi: se davanti il terreno scende restano
+        // a mezz'aria. Si appoggiano da soli al suolo appena compaiono (gli edifici no: li sistemi tu).
+        var giu = APPOGGIA_DA_SOLI[S.attendo.tipo];
+        S.attendo = null;
+        if (scegliRef(ra, true) && giu) S.autoAppoggio = now + 300;
+      }
       else if (now - S.attendo.t > 10000) { S.attendo = null; stato("L'oggetto è stato aggiunto ma non lo vedo ancora: selezionalo da 'Vicini'."); }
     }
+    if (S.autoAppoggio && now >= S.autoAppoggio) { S.autoAppoggio = 0; appoggia(); }
     if (S.appoggio) appoggioAvanti(now);
     rinfrescaAvanti(now);
     if (S.lampeggia && now - S.lampeggia.t > 220) {
