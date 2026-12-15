@@ -14,7 +14,8 @@ function refApi(o) {
     getFormID: () => o.id, getPositionX: () => o.pos[0], getPositionY: () => o.pos[1], getPositionZ: () => o.pos[2],
     getAngleX: () => o.ang[0], getAngleY: () => o.ang[1], getAngleZ: () => o.ang[2], getScale: () => o.scala,
     setPosition: (x, y, z) => { o.pos = [x, y, z]; }, setAngle: (x, y, z) => { o.ang = [x, y, z]; }, setScale: (s) => { o.scala = s; },
-    isDisabled: () => o.dis, disable: () => { o.dis = true; }, enable: () => { o.dis = false; }, is3DLoaded: () => o.carico && !o.dis,
+    isDisabled: () => o.dis, disable: () => { o.dis = true; o.spenti = (o.spenti || 0) + 1; }, enable: () => { o.dis = false; }, is3DLoaded: () => o.carico && !o.dis,
+    stopTranslation: () => { o.fermato = (o.fermato || 0) + 1; }, applyHavokImpulse: () => { },
     setMotionType: (t) => { o.moto = t; }, getBaseObject: () => ({ getFormID: () => o.base, getName: () => o.nome, getType: () => o.tipo || 34 }),
     getDistance: (r) => Math.hypot(r.getPositionX() - o.pos[0], r.getPositionY() - o.pos[1]),
     getParentCell: () => cella,
@@ -37,11 +38,12 @@ const sp = {
 };
 let mirino = 0;
 const ctx = {
-  sp: sp, coda: [], sendEvent: (o) => inviati.push(o), dbg: (t) => { if (/errore/.test(t)) throw new Error("dbg: " + t); },
+  sp: sp, coda: [], sendEvent: (o) => inviati.push(o), dbg: (t) => { registro.push(t); if (/errore/.test(t)) throw new Error("dbg: " + t); },
   toLocal: (id) => remoti[id] || 0,
   toRemote: (loc) => { for (const k in remoti) if (remoti[k] === loc) return Number(k); return 0; },
 };
-const D = { tasto: 66, distanza: 250, raggio: 1500, scalaMin: 0.1, scalaMax: 10, info: { tasto: "F8", js: 119, raggio: 1500 }, lib: "function(){}" };
+const D = { tasto: 66, distanza: 250, raggio: 1500, suolo: true, scalaMin: 0.1, scalaMax: 10, info: { tasto: "F8", js: 119, raggio: 1500 }, lib: "function(){}" };
+const registro = [];
 clientMain(ctx, D);
 let t = Date.now(); const realNow = Date.now; Date.now = () => t;
 function frame(n, ms) { for (let i = 0; i < (n || 1); i++) { t += (ms || 110); handlers.update.forEach((f) => f()); } }
@@ -67,20 +69,40 @@ prova("se il gioco rimette l'oggetto al suo posto, viene rimesso dove l'avete la
   tavolo.ang = [0, 0, 0]; tavolo.scala = 1; frame(2);
   assert.strictEqual(tavolo.scala, 2); assert.deepStrictEqual(tavolo.ang, [0, 0, 30]);
 });
-prova("F8 guardando un oggetto: lo seleziona e chiede il menu", function () {
-  mirino = 0x5000; inviati.length = 0;
+prova("F8 guardando un oggetto: lo seleziona (senza farlo lampeggiare) e chiede il menu", function () {
+  mirino = 0x5000; inviati.length = 0; casa.spenti = 0;
   premi(66);
   assert.ok(inviati.some((x) => x.op === "seleziona" && x.id === 0x5000)); assert.ok(inviati.some((x) => x.op === "apri"));
+  frame(10); assert.strictEqual(casa.spenti, 0, "l'oggetto guardato non sparisce, nemmeno per un attimo"); assert.strictEqual(casa.dis, false);
   mirino = 0;
   js.length = 0;
   pacchetto("rbCkUi", { ui: { tipo: "vista", admin: true, cat: [], recenti: [] } }); frame(1);
   assert.ok(js.some((c) => c.indexOf("__rbCk.show()") >= 0), "il menu si apre quando il server risponde");
   premi(66);   // F8 di nuovo: chiude
 });
-prova("aggiungi: l'oggetto va davanti a te, girato verso di te", function () {
+prova("aggiungi: l'oggetto va davanti a te, girato verso di te, con la base sul suolo misurato", function () {
   player.ang = [0, 0, 90]; inviati.length = 0;
   handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "piazza", base: 0x1001 })] })); frame(1);
-  const p = inviati.find((x) => x.op === "piazza"); assert.deepStrictEqual(p.pos, [250, 0, 0]); assert.deepStrictEqual(p.rot, [0, 0, 270]);
+  const sonda = R[0xff8000ff]; assert.ok(sonda, "moneta per misurare il suolo");
+  assert.deepStrictEqual(sonda.pos, [250, 0, 220], "parte sopra il punto davanti a te");
+  assert.ok(!inviati.some((x) => x.op === "piazza"), "aspetta la misura");
+  sonda.pos = [250, 0, 100]; frame(1); sonda.pos = [250, 0, -35.5]; frame(5);
+  const p = inviati.find((x) => x.op === "piazza"); assert.ok(p);
+  assert.deepStrictEqual(p.pos, [250, 0, -35.5], "piazzato sul suolo, non all'altezza dei piedi"); assert.deepStrictEqual(p.rot, [0, 0, 270]); assert.strictEqual(p.suolo, 1);
+  assert.ok(!R[0xff8000ff], "moneta tolta");
+});
+prova("aggiungi: se sotto non c'e' niente (la moneta cade nel vuoto) usa la tua altezza", function () {
+  inviati.length = 0;
+  handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "piazza", base: 0x1001 })] })); frame(1);
+  const sonda = R[0xff8000ff]; sonda.pos = [250, 0, -1000]; frame(1); sonda.pos = [250, 0, -4000]; frame(1);
+  const p = inviati.find((x) => x.op === "piazza"); assert.ok(p); assert.deepStrictEqual(p.pos, [250, 0, 0]); assert.strictEqual(p.suolo, 0);
+});
+prova("aggiungi su un pendio: la moneta rotola via, vale il punto piu' basso toccato sopra il punto", function () {
+  inviati.length = 0;
+  handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "piazza", base: 0x1001 })] })); frame(1);
+  const sonda = R[0xff8000ff]; sonda.pos = [250, 0, 80]; frame(1); sonda.pos = [250, 3, 12]; frame(1);
+  sonda.pos = [300, 40, -60]; frame(1); sonda.pos = [340, 70, -120]; frame(5);
+  const p = inviati.find((x) => x.op === "piazza"); assert.ok(p); assert.strictEqual(p.pos[2], 12);
 });
 function msg(o) { handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify(o)] })); frame(1); }
 prova("oggetto aggiunto: appena compare diventa quello selezionato (senza tastierino)", function () {
@@ -150,7 +172,7 @@ prova("appoggia al suolo: una moneta cade sotto l'oggetto (nascosto intanto) e l
   casa.pos = [100, 200, 300]; casa.dis = false; inviati.length = 0;
   msg({ op: "appoggia" });
   const sonda = R[0xff8000ff]; assert.ok(sonda, "moneta creata"); assert.strictEqual(casa.dis, true, "l'oggetto e' nascosto mentre misuro");
-  assert.deepStrictEqual(sonda.pos.slice(0, 2), [100, 200]); assert.ok(sonda.pos[2] > 1000);
+  assert.deepStrictEqual(sonda.pos, [100, 200, 520], "parte poco sopra l'oggetto (non dal cielo: niente tetti)");
   sonda.pos = [100, 200, 600]; frame(2); sonda.pos = [100, 200, 42.3]; frame(8);
   assert.ok(!R[0xff8000ff], "moneta tolta"); assert.strictEqual(casa.dis, false, "l'oggetto torna visibile");
   assert.strictEqual(casa.pos[2], 42.3);
@@ -161,6 +183,46 @@ prova("nascondi l'oggetto selezionato", function () {
   msg({ op: "scegli", id: 0x5000 });
   msg({ op: "nascondi" });
   assert.ok(inviati.some((x) => x.op === "nascondi" && x.id === 0x5000 && x.prima));
+});
+prova("baule (contenitore) spostato: quando smetti di muoverlo viene ridisegnato nel posto nuovo; gli statici no", function () {
+  remoti[0xff000c00] = 0xff800003; const baule = nuovoRef(0xff800003, 0x10ee0c, [500, 0, 0], [0, 0, 0], { tipo: 28, nome: "Baule" });
+  pacchetto("rbCkMondo", { lista: [{ i: 0xff000c00, p: [500, 0, 0], r: [0, 0, 0], s: 1, h: 0, n: 1, b: 0x10ee0c }] }); frame(2);
+  msg({ op: "scegli", id: 0xff000c00 }); frame(10);
+  baule.spenti = 0; casa.spenti = 0;
+  msg({ op: "anteprima", pos: [520, 0, 0], rot: [0, 0, 10], scala: 1 }); msg({ op: "anteprima", pos: [540, 0, 0], rot: [0, 0, 20], scala: 1 });
+  assert.strictEqual(baule.spenti, 0, "non lampeggia mentre lo trascini");
+  assert.strictEqual(baule.fermato, 1, "fermato (una volta sola) un eventuale scivolamento di SkyMP");
+  msg({ op: "salva", pos: [540, 0, 0], rot: [0, 0, 20], scala: 1 }); frame(8);
+  assert.strictEqual(baule.spenti, 1, "ridisegnato una volta"); assert.strictEqual(baule.dis, false, "e di nuovo visibile");
+  assert.deepStrictEqual(baule.pos, [540, 0, 0]);
+  msg({ op: "scegli", id: 0x5000 }); frame(10); casa.spenti = 0;   // scelto dall'elenco: lampeggia apposta, poi niente
+  msg({ op: "anteprima", pos: [7, 6, 7], rot: [0, 0, 12], scala: 1 }); msg({ op: "salva", pos: [7, 6, 7], rot: [0, 0, 12], scala: 1 }); frame(8);
+  assert.strictEqual(casa.spenti, 0, "la casa (statico) non lampeggia");
+});
+prova("registro di controllo dopo lo spostamento di un oggetto nuovo", function () {
+  frame(20);
+  assert.ok(registro.some((t) => /oggetto ff000c00 dopo lo spostamento: locale ff800003 base 10ee0c tipo 28 pos 540,0,0/.test(t)), registro.slice(-3).join(" | "));
+});
+prova("copia fantasma del baule (senza collegamento col server): viene tolta; l'oggetto vero no", function () {
+  const fant = nuovoRef(0xff800004, 0x10ee0c, [500, 0, 0], [0, 0, 0], { tipo: 28 });
+  registro.length = 0; frame(1, 16000); frame(25);
+  assert.ok(!R[0xff800004], "fantasma tolto"); assert.ok(R[0xff800003] && !R[0xff800003].dis, "il baule vero resta");
+  assert.ok(registro.some((t) => /copia fantasma tolta: base 10ee0c, copia locale ff800004/.test(t)));
+});
+prova("oggetto nuovo eliminato: la copia nel gioco viene spenta anche se SkyMP l'ha gia' dimenticata", function () {
+  delete remoti[0xff000c00];   // SkyMP ha gia' tolto il collegamento
+  pacchetto("rbCkMondo", { lista: [{ i: 0xff000c00, x: 1, d: 1 }] }); frame(2);
+  assert.ok(!R[0xff800003], "copia locale tolta");
+});
+prova("oggetto nuovo rimasto spento nel gioco (SkyMP non l'ha acceso): dopo 8 secondi lo accendo", function () {
+  remoti[0xff000d00] = 0xff800005; const b2 = nuovoRef(0xff800005, 0x10ee0c, [600, 0, 0], [0, 0, 0], { tipo: 28, dis: true });
+  pacchetto("rbCkMondo", { lista: [{ i: 0xff000d00, p: [600, 0, 0], r: [0, 0, 0], s: 1, h: 0, n: 1 }] }); frame(3);
+  assert.strictEqual(b2.dis, true, "non subito");
+  frame(1, 9000); frame(3);
+  assert.strictEqual(b2.dis, false, "acceso");
+  pacchetto("rbCkMondo", { lista: [{ i: 0xff000d00, p: [600, 0, 0], r: [0, 0, 0], s: 1, h: 1, n: 1 }] }); frame(3);
+  assert.strictEqual(b2.dis, true, "se e' nascosto per tutti resta spento");
+  frame(1, 9000); frame(3); assert.strictEqual(b2.dis, true);
 });
 Date.now = realNow;
 console.log("\nTutte le prove passate (" + ok + ").");

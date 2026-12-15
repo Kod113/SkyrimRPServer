@@ -59,6 +59,7 @@ const CFG_DEF = {
   annulla_max: 50,               // quante modifiche si possono annullare (per admin)
   sposta_dopo_piazzato: true,    // dopo "Aggiungi" parte subito lo spostamento con il tastierino
   blocca_raccolta_oggetti: true, // gli oggetti piccoli piazzati (MISC) non si possono raccogliere: sono decorazioni
+  appoggia_al_suolo_piazzando: true, // l'oggetto nuovo compare con la base sul suolo (misurato nel gioco), non all'altezza dei tuoi piedi
 };
 const CFG = Object.assign({}, CFG_DEF, readJson("creation-kit.json", {}));
 
@@ -159,6 +160,7 @@ function muoviOriginale(id, pos, rot) {
 // ------------------------------------------------------------------ sincronizzazione con i giocatori
 function perClient(e) {
   const o = { i: e.id, p: e.pos, r: e.rot, s: e.scala, h: e.nascosto ? 1 : 0, n: e.nuovo ? 1 : 0 };
+  if (e.nuovo && e.base) o.b = e.base;   // la base serve al gioco per riconoscere le copie fantasma dell'oggetto
   return o;
 }
 function mandaA(u, obj) { try { mp.sendCustomPacket(u, JSON.stringify(obj)); } catch (e) { } }
@@ -509,7 +511,8 @@ function gestisci(actor, req) {
     const e = piazza(actor, base, pos, rot, scala, chi);
     ricordaAnnulla(actor, e.id, null, "aggiunto " + (e.ed || hex(base)));
     recente(actor, infoBase(base));
-    log("[PIAZZA] " + chi + " aggiunge " + (e.ed || "?") + " [0x" + hex(base) + "] id " + hex(e.id) + " a " + e.pos.map(Math.round).join(",") + " (" + e.cella + ")");
+    const suolo = op !== "piazza" || req.suolo === undefined ? "" : (req.suolo ? ", suolo misurato" : ", suolo non trovato: altezza dell'admin");
+    log("[PIAZZA] " + chi + " aggiunge " + (e.ed || "?") + " [0x" + hex(base) + "] id " + hex(e.id) + " a " + e.pos.map(Math.round).join(",") + " (" + e.cella + suolo + ")");
     mandaUi(actor, { tipo: "piazzato", ogg: infoOggetto(e.id), msg: (op === "duplica" ? "Duplicato: " : "Aggiunto: ") + (e.ed || "0x" + hex(base)) + ".", recenti: ST.recenti[pidOf(actor)], annullabili: ST.annulla[pidOf(actor)].length, sposta: !!CFG.sposta_dopo_piazzato });
     return;
   }

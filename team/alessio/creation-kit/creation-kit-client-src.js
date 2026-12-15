@@ -22,7 +22,9 @@ function clientMain(ctx, D) {
   var S = {
     aperto: false, attesa: 0, avvisato: false, giu: false, coda: [], M: {}, chiavi: [], ci: 0, sporco: true, noi: {}, bloccati: {},
     sel: null, inizio: null, inModifica: null, attendo: null, lampeggia: null, libOk: false, ciao: 0, avvio: Date.now(), volo: false, libero: false, logRot: 0, hT: 0, h: null,
+    misure: [], piazzando: null, ridisegna: {}, ridisegnati: {}, loc: {}, basi: {}, spento: {}, fantT: 0, diag: [], nDiag: 0, nSalvati: {},
   };
+  function hex(n) { return (Number(n) >>> 0).toString(16); }
   function js(code) { try { sp.browser.executeJavaScript(code); } catch (e) { } }
   function nota(t) { try { sp.Debug.notification(String(t)); } catch (e) { } }
   function manda(o) { try { ctx.sendEvent(o); } catch (e) { } }
@@ -39,8 +41,10 @@ function clientMain(ctx, D) {
 
   // ------------------------------------------------------------------ oggetti: id del server <-> oggetto nel gioco
   function refDi(id, nuovo) {
-    var loc = (nuovo || id >= 0xff000000) ? ctx.toLocal(id) : id;
+    var dalServer = nuovo || id >= 0xff000000;
+    var loc = dalServer ? ctx.toLocal(id) : id;
     if (!loc) return null;
+    if (dalServer) S.loc[id] = loc;   // ricordato: quando il server lo elimina SkyMP lo dimentica subito, noi no
     var f = null; try { f = sp.Game.getFormEx(loc); } catch (e) { }
     if (!f) return null;
     var r = null; try { r = sp.ObjectReference.from(f); } catch (e) { }
@@ -59,7 +63,11 @@ function clientMain(ctx, D) {
   // raddrizzano da soli: prima di muoverli li rendo "fermi" (motion type keyframed), come quelli gia' modificati.
   function blocca(r) {
     var loc = 0; try { loc = r.getFormID(); } catch (x) { }
-    if (loc && !S.bloccati[loc]) { S.bloccati[loc] = 1; try { r.setMotionType(4, true); } catch (x) { } }
+    if (loc && !S.bloccati[loc]) {
+      S.bloccati[loc] = 1;
+      try { r.stopTranslation(); } catch (x) { }   // un eventuale scivolamento avviato da SkyMP riporterebbe il modello dov'era
+      try { r.setMotionType(4, true); } catch (x) { }
+    }
   }
   function metti(r, t) {
     try {
@@ -77,6 +85,7 @@ function clientMain(ctx, D) {
         // spostamento del motore cambia la posizione ma non gira il modello.
         if (gira) { try { r.setAngle(t.rot[0], t.rot[1], t.rot[2]); } catch (e) { } }
         if (!fatto && sposta) r.setPosition(t.pos[0], t.pos[1], t.pos[2]);
+        programmaRidisegno(r);
         if (gira && S.logRot < 6) {   // nel registro: per capire se il gioco gira davvero l'oggetto
           S.logRot++;
           var d2 = trasf(r);
@@ -85,6 +94,41 @@ function clientMain(ctx, D) {
       }
       if (t.scala && Math.abs(c.scala - t.scala) > 0.002) r.setScale(t.scala);
     } catch (e) { }
+  }
+  // Ridisegno: contenitori (bauli), porte, mobili, attivatori... dopo lo spostamento possono restare disegnati dove erano
+  // (il gioco aggiorna i dati ma non il modello): quando smetti di muoverli li spengo e riaccendo un attimo, cosi' il gioco
+  // li ricarica nel posto nuovo. Gli statici (case, muri, rocce) si ridisegnano gia' da soli e non lampeggiano.
+  var SI_RIDISEGNANO = { 34: 1 };   // 34 = statico
+  function locDi(r) { try { return r.getFormID(); } catch (e) { return 0; } }
+  function tipoDi(r) { try { var b = r.getBaseObject(); return b ? b.getType() : 0; } catch (e) { return 0; } }
+  function programmaRidisegno(r, ritardo) {
+    var loc = locDi(r);
+    if (!loc || SI_RIDISEGNANO[tipoDi(r)]) return;
+    var x = S.ridisegna[loc];
+    if (x && x.fase === 1) { x.ancora = true; return; }   // e' spento proprio ora: lo ridisegno di nuovo dopo
+    S.ridisegna[loc] = { r: r, fase: 0, t: Date.now() + (ritardo || 400) };   // 400 ms dopo l'ultimo spostamento (non mentre trascini)
+  }
+  function inUso(loc) {   // l'oggetto lo sta spegnendo/accendendo qualcos'altro (misura del suolo, lampeggio)
+    return (S.appoggio && S.appoggio.loc === loc) || (S.lampeggia && locDi(S.lampeggia.r) === loc);
+  }
+  function ridisegni(now) {
+    for (var k in S.ridisegna) {
+      var x = S.ridisegna[k], loc = Number(k);
+      if (now < x.t) continue;
+      if (x.fase === 1) {
+        try { x.r.enable(false); } catch (e) { }
+        if (x.ancora) { x.ancora = false; x.fase = 0; x.t = now + 400; } else delete S.ridisegna[k];
+        continue;
+      }
+      if (inUso(loc)) { x.t = now + 300; continue; }
+      var fatti = (S.ridisegnati[k] || []).filter(function (t) { return now - t < 10000; });
+      S.ridisegnati[k] = fatti;
+      if (fatti.length >= 3) { delete S.ridisegna[k]; continue; }   // non piu' di 3 volte ogni 10 secondi
+      var spento = true; try { spento = x.r.isDisabled(); } catch (e) { }
+      if (spento) { delete S.ridisegna[k]; continue; }   // nascosto (o non c'e' piu'): non lo riaccendo
+      try { x.r.disable(false); } catch (e) { }
+      fatti.push(now); x.fase = 1; x.t = now + 150;
+    }
   }
   function giocatore() { try { return sp.Game.getPlayer(); } catch (e) { return null; } }
   function avanti(pl) { var a = pl.getAngleZ() * Math.PI / 180; return [Math.sin(a), Math.cos(a)]; }
@@ -99,7 +143,7 @@ function clientMain(ctx, D) {
     S.sporco = true;
   }
   function unaVolta(e) {   // oggetto tolto dall'elenco: torna com'era (originale) o e' stato eliminato (nuovo)
-    if (e.d) return;
+    if (e.d) { togliCopiaLocale(e.i); return; }
     var r = refDi(e.i, false); if (!r) return;
     try { if ((S.noi[e.i] || e.eraNascosto) && r.isDisabled()) r.enable(false); } catch (x) { }
     delete S.noi[e.i];
@@ -110,6 +154,7 @@ function clientMain(ctx, D) {
     var r = refDi(e.i, !!e.n); if (!r) return;
     if (e.h) { try { if (!r.isDisabled()) { r.disable(false); } S.noi[e.i] = 1; } catch (x) { } return; }
     try { if (S.noi[e.i] && r.isDisabled()) r.enable(false); delete S.noi[e.i]; } catch (x) { }
+    if (e.n) accendiSeBloccato(e, r);
     var carico = false; try { carico = r.is3DLoaded(); } catch (x) { }
     if (!carico) return;
     if (e.p && e.r) metti(r, { pos: e.p, rot: e.r, scala: e.s || 1 });
@@ -122,6 +167,102 @@ function clientMain(ctx, D) {
       var e = S.M[S.chiavi[S.ci++]];
       if (e) { try { applica(e); } catch (x) { } }
     }
+  }
+
+  // ------------------------------------------------------------------ oggetti creati dal server: copie rimaste nel gioco
+  function refLocale(loc) { var f = null; try { f = sp.Game.getFormEx(loc); } catch (e) { } if (!f) return null; try { return sp.ObjectReference.from(f); } catch (e) { return null; } }
+  // oggetto eliminato dal server: SkyMP cancella la sua copia nel gioco, ma un oggetto "persistente" puo' restare visibile
+  // finche' la zona non si ricarica. Lo spengo io, con l'ID locale che mi ero segnato.
+  function togliCopiaLocale(id) {
+    var loc = S.loc[id] || ctx.toLocal(id);
+    delete S.loc[id]; delete S.basi[id]; delete S.spento[id];
+    if (!loc) return;
+    var r = refLocale(loc); if (!r) return;
+    try { r.disable(false); } catch (e) { }
+    try { r.delete(); } catch (e) { }
+  }
+  // oggetto nuovo (non nascosto) che nel gioco resta spento: SkyMP non ha finito di farlo comparire. Dopo 8 secondi lo accendo io.
+  function accendiSeBloccato(e, r) {
+    var spento = false; try { spento = r.isDisabled(); } catch (x) { return; }
+    if (!spento) { delete S.spento[e.i]; return; }
+    var loc = locDi(r);
+    if (inUso(loc) || S.ridisegna[loc]) return;
+    var now = Date.now();
+    if (!S.spento[e.i]) { S.spento[e.i] = now; return; }
+    if (now - S.spento[e.i] < 8000) return;
+    delete S.spento[e.i];
+    try { r.enable(false); } catch (x) { }
+    dbg("oggetto " + hex(e.i) + " (locale " + hex(loc) + ") era rimasto spento nel gioco: acceso");
+  }
+  // Copie "fantasma": se SkyMP ricrea nel gioco un oggetto del server, la copia vecchia puo' restare visibile, ferma dove era
+  // comparsa, senza collegamento col server (non si apre, non si sposta). Ogni 2 secondi cerco, vicino agli oggetti creati
+  // col Creation Kit, copie con la stessa base che il server non conosce, e le tolgo.
+  function copieVicine(base, p, raggio) {
+    var out = [], pl = giocatore(), cell = null; try { cell = pl.getParentCell(); } catch (e) { }
+    if (!cell) return out;
+    var ty = 0; try { var bf = sp.Game.getFormEx(base); ty = bf ? bf.getType() : 0; } catch (e) { }
+    var n = 0; try { n = cell.getNumRefs(ty); } catch (e) { }
+    if (n > 8000) n = 8000;
+    for (var i = 0; i < n; i++) {
+      var r = null; try { r = cell.getNthRef(i, ty); } catch (e) { }
+      if (!r) continue;
+      try {
+        var b = r.getBaseObject(); if (!b || b.getFormID() !== base) continue;
+        var x = r.getPositionX(), y = r.getPositionY(), z = r.getPositionZ();
+        if (Math.abs(x - p[0]) > raggio || Math.abs(y - p[1]) > raggio) continue;
+        out.push({ r: r, loc: r.getFormID(), x: x, y: y, z: z, dis: r.isDisabled() });
+      } catch (e) { }
+    }
+    return out;
+  }
+  function baseDi(e) {
+    if (e.b) return e.b;
+    if (S.basi[e.i]) return S.basi[e.i];
+    var r = refDi(e.i, true), b = 0; try { b = r ? r.getBaseObject().getFormID() : 0; } catch (x) { }
+    if (b) S.basi[e.i] = b;
+    return b;
+  }
+  function fantasmi(now) {
+    if (now - S.fantT < 2000 || now - S.avvio < 15000) return;
+    S.fantT = now;
+    var pl = giocatore(); if (!pl) return;
+    var px = pl.getPositionX(), py = pl.getPositionY(), visti = {};
+    for (var k in S.M) {
+      var e = S.M[k];
+      if (!e || !e.n || !e.p || Math.abs(e.p[0] - px) > 6000 || Math.abs(e.p[1] - py) > 6000) continue;
+      var mio = ctx.toLocal(e.i); if (!mio) continue;   // SkyMP non l'ha ancora creato qui (o non risponde): niente confronto
+      var base = baseDi(e); if (!base || base === SONDA) continue;
+      var copie = copieVicine(base, e.p, 3000);
+      for (var c = 0; c < copie.length; c++) {
+        var o = copie[c];
+        if (visti[o.loc] || o.loc === mio || o.loc < 0xff000000 || o.dis) continue;
+        visti[o.loc] = 1;
+        if (ctx.toRemote(o.loc)) continue;   // e' un altro oggetto del server
+        if (inUso(o.loc)) continue;
+        try { o.r.disable(false); } catch (x) { }
+        try { o.r.delete(); } catch (x) { }
+        dbg("copia fantasma tolta: base " + hex(base) + ", copia locale " + hex(o.loc) + " ferma a " + [o.x, o.y, o.z].map(Math.round).join(",") + " (l'oggetto vero e' " + hex(e.i) + ", locale " + hex(mio) + ")");
+      }
+    }
+  }
+  // Registro di controllo (creation-kit-log.txt): per gli oggetti creati, dove sono nel gioco e quante copie ci sono vicino
+  function diagnosi(id, quando) {
+    if (S.nDiag >= 40) return;
+    S.nDiag++;
+    var loc = ctx.toLocal(id), r = loc ? refLocale(loc) : null, e = S.M[id], t = "oggetto " + hex(id) + " " + quando + ": ";
+    if (!r) { dbg(t + "non c'e' nel gioco (locale " + hex(loc) + ")"); return; }
+    var info = "";
+    try { info = "locale " + hex(loc) + " base " + hex(r.getBaseObject().getFormID()) + " tipo " + tipoDi(r) + " pos " + trasf(r).pos.map(Math.round).join(",") + " rot " + trasf(r).rot.map(Math.round).join(",") + (r.isDisabled() ? " SPENTO" : "") + (r.is3DLoaded() ? "" : " (modello non caricato)"); } catch (x) { info = "errore " + x; }
+    if (e && e.p) info += " | salvato " + e.p.map(Math.round).join(",");
+    var copie = []; try { copie = copieVicine(r.getBaseObject().getFormID(), trasf(r).pos, 3000); } catch (x) { }
+    info += " | copie con la stessa base vicino: " + copie.length + (copie.length ? " (" + copie.map(function (o) { return hex(o.loc) + (o.loc === loc ? "=questo" : (ctx.toRemote(o.loc) ? "=server " + hex(ctx.toRemote(o.loc)) : "=SENZA SERVER")) + (o.dis ? " spento" : "") + " a " + [o.x, o.y, o.z].map(Math.round).join(","); }).join("; ") + ")" : "");
+    dbg(t + info);
+  }
+  function diagnosiDopo(id, ms, quando) { if (id >= 0xff000000) S.diag.push({ id: id, t: Date.now() + ms, quando: quando }); }
+  function diagnosiAvanti(now) {
+    var resto = [];
+    S.diag.forEach(function (d) { if (now >= d.t) diagnosi(d.id, d.quando); else resto.push(d); });
+    S.diag = resto;
   }
 
   // ------------------------------------------------------------------ scegliere un oggetto
@@ -191,7 +332,7 @@ function clientMain(ctx, D) {
     });
     manda({ op: "vicini", lista: lista });
   }
-  function davanti() {   // l'oggetto piu' vicino alla direzione in cui guardi
+  function davanti(zitto) {   // l'oggetto piu' vicino alla direzione in cui guardi
     var pl = giocatore(); if (!pl) return false;
     var l = riferimentiVicini(4000);
     var az = pl.getAngleZ() * Math.PI / 180, ax = 0; try { ax = pl.getAngleX() * Math.PI / 180; } catch (e) { }   // AngleX del giocatore = quanto guarda in basso
@@ -206,13 +347,13 @@ function clientMain(ctx, D) {
       if (v < bestV) { bestV = v; best = o; }
     });
     if (!best) return false;
-    return scegliRef(best.r);
+    return scegliRef(best.r, zitto);
   }
-  function mirino() {
+  function mirino(zitto) {
     var r = null; try { r = sp.Game.getCurrentCrosshairRef(); } catch (e) { }
     if (!r) return false;
     try { var b = r.getBaseObject(); if (b && TIPI_NO[b.getType()]) return false; } catch (e) { }
-    return scegliRef(r);
+    return scegliRef(r, zitto);
   }
   function selRef() { return S.sel ? refDi(S.sel.id, S.sel.id >= 0xff000000) : null; }
   function davantiAMe(dist) {
@@ -238,50 +379,102 @@ function clientMain(ctx, D) {
     S.sporco = true;
     S.inizio = { pos: c.pos, rot: c.rot, scala: c.scala };
     S.inModifica = null; ultimaAnteprima = null;
+    if ((S.nSalvati[id] = (S.nSalvati[id] || 0) + 1) <= 3) diagnosiDopo(id, 1500, "dopo lo spostamento");   // solo i primi 3 per oggetto
   }
   function salvaSeServe() { if (ultimaAnteprima && S.sel && ultimaAnteprima.id === S.sel.id) salva(ultimaAnteprima); }
 
-  // ------------------------------------------------------------------ appoggia al suolo
-  // Skyrim Platform non sa dire quanto e' alto il terreno in un punto: lascio cadere una moneta (oggetto con la fisica)
-  // sopra l'oggetto, che intanto nascondo un attimo cosi' la moneta non ci si ferma sopra. Dove si ferma la moneta c'e' il
-  // suolo (terreno, roccia, pavimento...). Poi l'oggetto torna visibile con la base a quell'altezza.
+  // ------------------------------------------------------------------ misurare il suolo
+  // Skyrim Platform non sa dire quanto e' alto il terreno in un punto: lascio cadere una moneta (oggetto con la fisica) e
+  // guardo dove si ferma: li' c'e' il suolo (terreno, roccia, pavimento, tavolo...). Parte poco sopra di te (fuori 220 unita',
+  // dentro le case 100, cosi' non finisce sopra il tetto o il soffitto). Se rotola via da un pendio vale l'altezza piu' bassa
+  // che ha toccato quando era ancora sopra il punto. Se non trova niente (cade nel vuoto, non si muove) risponde null.
   var SONDA = 0xf;   // moneta d'oro
+  function interno() { try { var c = giocatore().getParentCell(); return !!(c && c.isInterior()); } catch (e) { return false; } }
+  function partenzaSonda(z) { var pz = z; try { pz = Math.max(z, giocatore().getPositionZ()); } catch (e) { } return pz + (interno() ? 100 : 220); }
+  function misuraSuolo(x, y, z0, fine) {
+    var pl = giocatore(), sonda = null;
+    try { sonda = pl.placeAtMe(sp.Game.getFormEx(SONDA), 1, false, false); } catch (e) { }
+    if (!sonda) { fine(null, "non riesco a creare la moneta"); return null; }
+    var M = { sonda: sonda, x: x, y: y, z0: z0, fine: fine, t0: Date.now(), via: 0, minZ: null, zFerma: null, tFerma: 0, fatto: false };
+    var parti = function () { if (M.via) return; M.via = Date.now(); try { sonda.applyHavokImpulse(0, 0, -1, 0.5); } catch (e) { } };
+    S.misure.push(M);
+    try { var p = sonda.setPosition(x, y, z0); if (p && typeof p.then === "function") p.then(parti, parti); else parti(); } catch (e) { parti(); }
+    return M;
+  }
+  function chiudiMisura(M, z, perche) {
+    M.fatto = true;
+    try { M.sonda.disable(false); } catch (e) { }
+    try { M.sonda.delete(); } catch (e) { }
+    try { M.fine(z, perche || ""); } catch (e) { dbg("misura del suolo: " + e); }
+  }
+  function misureAvanti(now) {
+    var lista = S.misure.slice();
+    for (var i = 0; i < lista.length; i++) {
+      var M = lista[i];
+      if (M.fatto) continue;
+      if (!M.via) { if (now - M.t0 > 3000) chiudiMisura(M, null, "la moneta non e' partita"); continue; }
+      var x = M.x, y = M.y, z = null;
+      try { x = M.sonda.getPositionX(); y = M.sonda.getPositionY(); z = M.sonda.getPositionZ(); } catch (e) { }
+      if (z === null || !isFinite(z)) { chiudiMisura(M, null, "moneta sparita"); continue; }
+      if (M.z0 - z > 2500) { chiudiMisura(M, null, "sotto non c'e' niente (la moneta continua a cadere)"); continue; }
+      var sopra = Math.abs(x - M.x) < 25 && Math.abs(y - M.y) < 25;
+      if (sopra && M.z0 - z > 2 && (M.minZ === null || z < M.minZ)) M.minZ = z;
+      if (M.zFerma === null || Math.abs(z - M.zFerma) > 1) { M.zFerma = z; M.tFerma = now; }
+      if (now - M.tFerma >= 300 && now - M.via >= 300) {   // ferma da 300 ms
+        if (M.z0 - z <= 2) { if (now - M.via >= 1500) chiudiMisura(M, null, "la moneta non e' caduta"); continue; }
+        chiudiMisura(M, sopra ? z : M.minZ, sopra ? "" : "rotolata via");
+        continue;
+      }
+      if (now - M.via > 5000) chiudiMisura(M, !sopra ? M.minZ : null, "tempo scaduto");
+    }
+    S.misure = S.misure.filter(function (M) { return !M.fatto; });
+  }
+
+  // ------------------------------------------------------------------ appoggia al suolo (pulsante e tasto G)
+  // L'oggetto selezionato sparisce un attimo (cosi' la moneta non ci si ferma sopra) e torna con la base sul suolo.
   function appoggia() {
     if (S.appoggio) return;
     if (!S.sel) return;
     var r = selRef(), carico = false; try { carico = r && r.is3DLoaded(); } catch (e) { }
     if (!carico) { stato("L'oggetto non è caricato vicino a te."); return; }
     salvaSeServe();
-    var t = trasfArr(trasf(r)), pl = giocatore(), sonda = null;
-    try { sonda = pl.placeAtMe(sp.Game.getFormEx(SONDA), 1, false, false); } catch (e) { }
-    if (!sonda) { stato("Non riesco a misurare il terreno qui."); return; }
-    var z0 = Math.max(t.pos[2], pl.getPositionZ()) + 1200;
-    try { sonda.setPosition(t.pos[0], t.pos[1], z0); } catch (e) { }
+    var t = trasfArr(trasf(r));
     S.inModifica = S.sel.id;   // il giro non lo rimette visibile mentre misuro
     S.lampeggia = null;
+    S.appoggio = { id: S.sel.id, r: r, loc: locDi(r), t: t };
     try { r.disable(false); } catch (e) { }
-    S.appoggio = { id: S.sel.id, r: r, sonda: sonda, t: t, inizio: Date.now(), ultimaZ: z0, ferma: 0, controllo: 0 };
-    stato("Misuro il terreno sotto l'oggetto…");
+    var M = misuraSuolo(t.pos[0], t.pos[1], partenzaSonda(t.pos[2]), function (z, perche) {
+      var A = S.appoggio; S.appoggio = null;
+      try { r.enable(false); } catch (e) { }
+      S.inModifica = null;
+      if (!A) return;
+      if (z === null || !S.sel || S.sel.id !== A.id) {
+        stato("Non sono riuscito a trovare il suolo qui sotto: abbassalo a mano.");
+        dbg("appoggia " + hex(A.id) + ": suolo non trovato (" + perche + ")");
+        return;
+      }
+      var nt = { pos: [A.t.pos[0], A.t.pos[1], arr(z, 10)], rot: A.t.rot, scala: A.t.scala };
+      anteprima(nt); salva(nt);
+      dbg("appoggiato al suolo " + hex(A.id) + ": z " + Math.round(A.t.pos[2]) + " -> " + Math.round(z) + (perche ? " (" + perche + ")" : ""));
+      ui({ tipo: "locale", forza: true, sel: { id: A.id, base: S.sel.base, nome: S.sel.nome, pos: nt.pos, rot: nt.rot, scala: nt.scala } });
+      stato("Appoggiato al suolo e salvato per tutti.");
+    });
+    if (M) stato("Misuro il terreno sotto l'oggetto…");
   }
-  function appoggioAvanti(now) {
-    var A = S.appoggio;
-    if (now - A.controllo < 100) return;
-    A.controllo = now;
-    var z = A.ultimaZ; try { z = A.sonda.getPositionZ(); } catch (e) { }
-    if (Math.abs(z - A.ultimaZ) < 0.5 && now - A.inizio > 400) A.ferma++; else A.ferma = 0;
-    A.ultimaZ = z;
-    var finito = A.ferma >= 3, scaduto = now - A.inizio > 6000;
-    if (!finito && !scaduto) return;
-    S.appoggio = null;
-    try { A.sonda.disable(false); A.sonda.delete(); } catch (e) { }
-    try { A.r.enable(false); } catch (e) { }
-    S.inModifica = null;
-    if (!finito || !S.sel || S.sel.id !== A.id) { stato("Non sono riuscito a trovare il suolo qui sotto: abbassalo a mano."); return; }
-    var nt = { pos: [A.t.pos[0], A.t.pos[1], arr(z, 10)], rot: A.t.rot, scala: A.t.scala };
-    anteprima(nt); salva(nt);
-    dbg("appoggiato al suolo " + (A.id >>> 0).toString(16) + ": z " + Math.round(A.t.pos[2]) + " -> " + Math.round(z));
-    ui({ tipo: "locale", forza: true, sel: { id: A.id, base: S.sel.base, nome: S.sel.nome, pos: nt.pos, rot: nt.rot, scala: nt.scala } });
-    stato("Appoggiato al suolo e salvato per tutti.");
+  // Un punto davanti a te, gia' all'altezza del suolo: per gli oggetti nuovi e per "Mettilo davanti a me".
+  // fatto(pos, suoloTrovato) arriva quando la moneta si e' fermata (circa mezzo secondo), oppure subito se non si puo' misurare.
+  function davantiAlSuolo(fatto) {
+    var pos = davantiAMe(D.distanza);
+    if (!D.suolo) { fatto(pos, false); return; }
+    if (S.piazzando) { stato("Sto ancora cercando il suolo per l'oggetto di prima…"); return; }
+    S.piazzando = true;
+    var M = misuraSuolo(pos[0], pos[1], partenzaSonda(pos[2]), function (z, perche) {
+      S.piazzando = null;
+      if (z !== null) pos[2] = arr(z, 10);
+      else dbg("suolo davanti non trovato (" + perche + "): uso la tua altezza");
+      fatto(pos, z !== null);
+    });
+    if (M) stato("Cerco il suolo davanti a te…");
   }
 
   // ------------------------------------------------------------------ volo: staccati dal personaggio
@@ -335,9 +528,14 @@ function clientMain(ctx, D) {
     if (op === "quiDavanti") {
       if (!S.sel) return; r = selRef();
       var t = r ? trasfArr(trasf(r)) : null; if (!t) { stato("L'oggetto non è caricato vicino a te: usa 'Vai' dall'elenco delle modifiche."); return; }
-      var nt = { pos: davantiAMe(D.distanza), rot: t.rot, scala: t.scala };
-      anteprima(nt); salva(nt);
-      ui({ tipo: "locale", sel: Object.assign({}, S.sel, infoLocale(r), { id: S.sel.id }) });
+      var qid = S.sel.id;
+      davantiAlSuolo(function (pos) {
+        if (!S.sel || S.sel.id !== qid) return;
+        var nt = { pos: pos, rot: t.rot, scala: t.scala };
+        anteprima(nt); salva(nt);
+        var rq = selRef();
+        ui({ tipo: "locale", sel: Object.assign({}, S.sel, rq ? infoLocale(rq) : {}, { id: S.sel.id }) });
+      });
       return;
     }
     if (op === "duplica") {
@@ -355,10 +553,11 @@ function clientMain(ctx, D) {
       manda({ op: op, id: S.sel.id, prima: pr ? { pos: pr.pos, rot: pr.rot, scala: pr.scala, base: S.sel.base } : { base: S.sel.base } });
       return;
     }
-    if (op === "piazza") {
+    if (op === "piazza") {   // l'oggetto nuovo compare davanti a te, girato verso di te, con la base sul suolo
       var pl2 = giocatore(); if (!pl2) return;
       salvaSeServe();
-      manda({ op: "piazza", base: Number(m.base), pos: davantiAMe(D.distanza), rot: [0, 0, arr(((pl2.getAngleZ() + 180) % 360 + 360) % 360, 100)], scala: 1 });
+      var rotP = [0, 0, arr(((pl2.getAngleZ() + 180) % 360 + 360) % 360, 100)], baseP = Number(m.base);
+      davantiAlSuolo(function (pos, suolo) { manda({ op: "piazza", base: baseP, pos: pos, rot: rotP, scala: 1, suolo: suolo ? 1 : 0 }); });
       return;
     }
     if (op === "annulla") salvaSeServe();
@@ -413,12 +612,13 @@ function clientMain(ctx, D) {
       S.attesa = now; S.avvisato = false;
       manda({ op: "apri" });
       dbg("tasto premuto: chiedo il menu al server");
-      try { if (!mirino()) davanti(); } catch (e) { dbg("selezione: " + (e && e.stack || e)); }   // quello che guardi diventa subito l'oggetto da modificare
+      // quello che guardi diventa subito l'oggetto da modificare, senza farlo lampeggiare (sembrava che sparisse solo a guardarlo)
+      try { if (!mirino(true)) davanti(true); } catch (e) { dbg("selezione: " + (e && e.stack || e)); }
     }
     if (giu && !S.giu && S.aperto && S.libero && !occupato()) {   // torna nel menu (che era rimasto aperto)
       S.libero = false;
       try { sp.browser.setFocused(true); } catch (e) { }
-      try { if (!mirino()) davanti(); } catch (e) { }
+      try { if (!mirino(true)) davanti(true); } catch (e) { }
     }
     S.giu = giu;
     if (S.attesa && !S.avvisato && now - S.attesa > 5000) {
@@ -437,10 +637,13 @@ function clientMain(ctx, D) {
     // oggetto appena aggiunto: appena compare nel gioco diventa quello selezionato
     if (S.attendo) {
       var ra = refDi(S.attendo.id, true), carico = false; try { carico = ra && ra.is3DLoaded(); } catch (e) { }
-      if (carico) { S.attendo = null; scegliRef(ra, true); }
+      if (carico) { diagnosiDopo(S.attendo.id, 1500, "appena comparso"); S.attendo = null; scegliRef(ra, true); }
       else if (now - S.attendo.t > 10000) { S.attendo = null; stato("L'oggetto è stato aggiunto ma non lo vedo ancora: selezionalo da 'Vicini'."); }
     }
-    if (S.appoggio) appoggioAvanti(now);
+    if (S.misure.length) misureAvanti(now);
+    ridisegni(now);
+    if (S.diag.length) diagnosiAvanti(now);
+    fantasmi(now);
     if (S.lampeggia && now - S.lampeggia.t > 220) {
       var L = S.lampeggia; L.t = now;
       try { if (L.n % 2 === 0) L.r.disable(false); else L.r.enable(false); } catch (e) { }
@@ -726,8 +929,16 @@ function browserLib(INFO) {
     ST[ST.attiva] = { x: 0, y: 0 }; ST.attiva = null;
   }
   // ---------------------------------------------------------------- clic, campi, tastiera
+  // Pulsanti che cambiano qualcosa nel mondo: un clic doppio (o il pulsante che subito dopo diventa il suo contrario,
+  // come Nascondi -> Mostra di nuovo) li faceva scattare due o tre volte. Ora: niente clic appena si apre il menu,
+  // niente secondo clic di un doppio clic, e la stessa azione (o il suo contrario) non si ripete entro un secondo.
+  // Nascondi, Elimina e Rimetti com'era chiedono conferma ("Sicuro? Clicca ancora").
+  var AZIONI = { nascondi: "mostra", mostra: "nascondi", elimina: 1, ripristina: 1, duplica: 1, appoggia: 1, quiDavanti: 1, annulla: 1 };
+  var apertoT = 0, azioneT = 0, azioneOp = "";
   function clic(ev) {
     var t = ev.target;
+    var ora = Date.now();
+    if (ora - apertoT < 1000) return;   // riaprendo il menu il cursore e' ancora sopra il pulsante di prima
     while (t && t !== d && !(t.dataset && (t.dataset.op || t.dataset.tab || t.dataset.piazza || t.dataset.scegli || t.dataset.vai || t.dataset.vel))) t = t.parentNode;
     if (!t || t === d || t.disabled) return;
     if (ev.preventDefault) ev.preventDefault();
@@ -738,13 +949,15 @@ function browserLib(INFO) {
     if (ds.scegli) { salvaOra(); send({ op: "scegli", id: Number(ds.scegli), base: Number(ds.base) || 0 }); stato("Seleziono…"); return; }
     if (ds.vai) { salvaOra(); send({ op: "vai", id: Number(ds.vai) }); stato("Ti porto lì…"); return; }
     var op = ds.op;
+    if (AZIONI[op] && ((ev.detail || 1) > 1 || (ora - azioneT < 1000 && (azioneOp === op || AZIONI[op] === azioneOp)))) return;
     if (op === "scala1") { if (T) { T.scala = 1; toccato(); } return; }
     if (op === "raddrizza") { if (T) { T.rot[0] = 0; T.rot[1] = 0; toccato(); } return; }
     if (op === "altri") { cerca(V.ris.da + V.ris.lista.length); return; }
     if (op === "cerca") { V.q = val("rbCkQ"); cerca(0); return; }
     if (op === "vicini") { V.raggio = Number(val("rbCkRaggio")) || INFO.raggio; send({ op: "vicini", raggio: V.raggio }); stato("Cerco gli oggetti vicini…"); return; }
     if (op === "modVicine" || op === "modTutte") { send({ op: "modifiche", tutte: op === "modTutte" }); return; }
-    if (op === "elimina" || op === "ripristina") { if (ds.conferma !== "1") { ds.conferma = "1"; t.textContent = "Sicuro? Clicca ancora"; return; } }
+    if (op === "elimina" || op === "ripristina" || op === "nascondi") { if (ds.conferma !== "1") { ds.conferma = "1"; t.textContent = "Sicuro? Clicca ancora"; return; } }
+    if (AZIONI[op]) { azioneT = ora; azioneOp = op; }
     salvaOra();
     send({ op: op });
     if (op !== "chiudi" && op !== "volo" && op !== "libero") stato("…");
@@ -788,6 +1001,7 @@ function browserLib(INFO) {
         // I pulsanti scattano quando premi il tasto del mouse (non al rilascio): col cursore di Skyrim che si muove un po'
         // tra pressione e rilascio, o con il menu che si aggiorna in mezzo, il "click" del browser andava perso.
         d.addEventListener("mousedown", function (ev) { giuMouse = true; if (ev.button !== 0) return; if (!levGiu(ev)) clic(ev); });
+        d.addEventListener("dblclick", function (ev) { if (ev.preventDefault) ev.preventDefault(); });
         d.addEventListener("input", input); d.addEventListener("change", input);
         doc.addEventListener("mousemove", function (ev) { puntatore(ev); levMuovi(ev); });
         doc.addEventListener("mouseup", function () { giuMouse = false; levSu(); if (rinviato) { rinviato = false; disegna(); } });
@@ -797,6 +1011,7 @@ function browserLib(INFO) {
         setInterval(ciclo, 33);
       }
       d.style.display = "flex";
+      apertoT = Date.now();
       disegna();
     },
     hide: function () { salvaOra(); levSu(); for (var k in K) if (K[k] === true) K[k] = false; if (d) d.style.display = "none"; if (punt) punt.style.display = "none"; },
@@ -847,6 +1062,7 @@ function creaClient(cfg) {
   const D = {
     tasto: tasto,
     distanza: Number(cfg.distanza_piazza) || 250,
+    suolo: cfg.appoggia_al_suolo_piazzando !== false,
     raggio: Number(cfg.raggio_vicini) || 1500,
     scalaMin: Number(cfg.scala_min) || 0.1,
     scalaMax: Number(cfg.scala_max) || 10,

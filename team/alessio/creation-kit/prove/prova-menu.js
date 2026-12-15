@@ -97,6 +97,29 @@ const out = process.argv[2] || require("os").tmpdir();
   await p.mouse.up();
   assert.ok(await p.$eval("#rbCkPunt", (e) => e.style.display === "block"), "il puntatore del menu segue il mouse");
   await p.screenshot({ path: path.join(out, "ck-puntatore.png") });
+  // Nascondi chiede conferma; un doppio clic non conferma; il pulsante che diventa "Mostra di nuovo" non scatta subito dopo
+  const ogg = { id: 0x5000, base: 0x1001, ed: "CommonTable01", it: "Tavolo comune 01", tipo: "FURN", nuovo: false, modificato: true, nome: "Tavolo di legno" };
+  await p.waitForTimeout(1100); await svuota();
+  await p.dblclick("button[data-op='nascondi']");
+  assert.strictEqual((await ultimi("nascondi")).length, 0, "doppio clic su Nascondi: chiede solo conferma");
+  assert.ok((await p.$eval("button[data-op='nascondi']", (e) => e.textContent)).indexOf("Sicuro") >= 0);
+  await p.waitForTimeout(600); await p.click("button[data-op='nascondi']");
+  assert.strictEqual((await ultimi("nascondi")).length, 1, "secondo clic: nascosto");
+  await p.evaluate((o) => window.__rbCk.dati({ tipo: "selezione", ogg: Object.assign({}, o, { nascosto: true }) }), ogg);
+  await p.click("button[data-op='mostra']");
+  assert.strictEqual((await ultimi("mostra")).length, 0, "Mostra subito dopo Nascondi (stesso punto): ignorato");
+  await p.waitForTimeout(1100); await p.click("button[data-op='mostra']");
+  assert.strictEqual((await ultimi("mostra")).length, 1, "dopo un secondo Mostra funziona, senza conferma");
+  await p.evaluate((o) => window.__rbCk.dati({ tipo: "selezione", ogg: Object.assign({}, o, { nascosto: false }) }), ogg);
+  await p.click("button[data-op='nascondi']");
+  assert.strictEqual((await ultimi("nascondi")).length, 1, "e Nascondi non riparte da solo");
+  // appena riaperto il menu (cursore ancora sopra un pulsante), i clic del primo secondo non contano
+  await p.waitForTimeout(1100); await svuota();
+  await p.evaluate(() => { window.__rbCk.hide(); window.__rbCk.show(); });
+  await p.click("button[data-op='duplica']");
+  assert.strictEqual((await ultimi("duplica")).length, 0, "clic appena aperto il menu: ignorato");
+  await p.waitForTimeout(1100); await p.click("button[data-op='duplica']");
+  assert.strictEqual((await ultimi("duplica")).length, 1, "dopo un secondo i pulsanti funzionano");
   // Esc chiude
   await p.keyboard.press("Escape"); inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.strictEqual(inv.op, "chiudi");
   await b.close();

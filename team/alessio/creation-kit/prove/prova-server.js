@@ -100,8 +100,10 @@ prova("admin apre e cerca", function () {
   invia(ADMIN, { op: "cerca", cat: "arredo" }); assert.strictEqual(ultimo(0, "risultati").lista[0][2], "CommonChair01");
 });
 let nuovo;
-prova("piazza: crea, sposta davanti, salva, avvisa tutti", function () {
-  invia(ADMIN, { op: "piazza", base: 0x1001, pos: [1250, 2000, 300], rot: [0, 0, 270], scala: 1 });
+prova("piazza: crea, sposta davanti, salva, avvisa tutti (con la base, per riconoscere le copie fantasma)", function () {
+  invia(ADMIN, { op: "piazza", base: 0x1001, pos: [1250, 2000, 300], rot: [0, 0, 270], scala: 1, suolo: 1 });
+  const ann = mondo(1).slice(-1)[0].p.lista[0]; assert.strictEqual(ann.n, 1); assert.strictEqual(ann.b, 0x1001);
+  assert.ok(/aggiunge WRHouse01 .*suolo misurato/.test(fs.readFileSync("creation-kit-log.txt", "utf8")), "nel registro: suolo misurato");
   const u = ultimo(0, "piazzato"); assert.ok(u, "manca piazzato"); nuovo = u.ogg.id;
   assert.ok(nuovo >= 0xff000000);
   assert.deepStrictEqual(F[nuovo].pos, [1250, 2000, 300]); assert.deepStrictEqual(F[nuovo].angle, [0, 0, 270]);
