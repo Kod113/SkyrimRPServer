@@ -890,19 +890,23 @@ if (!ST.ripristinatoAvvio) {
       }
       if (i >= ks.length) { clearInterval(t); if (ks.length) log("[AVVIO] " + n + " oggetti originali rimessi come li avete lasciati"); }
     }, 200);
-    // contenitori aggiunti prima di questa regola e mai riempiti: li segno come vuoti (quelli con dentro qualcosa restano come sono)
-    let nv = 0;
-    Object.keys(MONDO.oggetti).forEach(function (k) {
-      const e = MONDO.oggetti[k]; if (!e.nuovo || !vuotoDaFare(e.tipo) || !esiste(Number(k))) return;
-      let inv = null; try { inv = mp.get(Number(k), "inventory"); } catch (x) { return; }
-      if (!inv || !Array.isArray(inv.entries) || !inv.entries.length) { if (svuota(Number(k))) nv++; }
-    });
-    if (nv) log("[AVVIO] " + nv + " contenitori aggiunti segnati come vuoti (niente bottino del gioco)");
     const mancanti = Object.keys(MONDO.oggetti).filter(function (k) { return MONDO.oggetti[k].nuovo && !esiste(Number(k)); });
     if (mancanti.length) log("[AVVIO] attenzione: " + mancanti.length + " oggetti creati non ci sono più nel database di SkyMP (" + mancanti.slice(0, 10).map(function (k) { return hex(k); }).join(", ") + "...)");
   }, 3000);
   setTimeout(function () { try { catalogo(); } catch (e) { } }, 8000);   // il catalogo si prepara subito dopo l'avvio, cosi' il primo F8 e' veloce
 }
+
+// contenitori aggiunti e mai riempiti (anche quelli di prima di questa regola): li segno come vuoti, a ogni caricamento.
+// Quelli con dentro qualcosa restano come sono.
+setTimeout(function () {
+  let nv = 0;
+  Object.keys(MONDO.oggetti).forEach(function (k) {
+    const e = MONDO.oggetti[k]; if (!e.nuovo || !vuotoDaFare(e.tipo) || !esiste(Number(k))) return;
+    let inv = null; try { inv = mp.get(Number(k), "inventory"); } catch (x) { return; }
+    if (!inv || !Array.isArray(inv.entries) || !inv.entries.length) { if (svuota(Number(k))) nv++; }
+  });
+  if (nv) log("[AVVIO] " + nv + " contenitori aggiunti segnati come vuoti (niente bottino del gioco)");
+}, 3000);
 
 // ------------------------------------------------------------------ collegamento con il gioco
 // Il gioco manda {customPacketType: "rbCk", req} (codice in creation-kit-client.js, inserito dal launcher nel client).
