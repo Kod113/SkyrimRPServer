@@ -61,6 +61,7 @@ const CFG_DEF = {
   blocca_raccolta_oggetti: true, // gli oggetti piccoli piazzati (MISC) non si possono raccogliere: sono decorazioni
   appoggia_al_suolo_piazzando: true, // l'oggetto nuovo compare con la base sul suolo (misurato nel gioco), non all'altezza dei tuoi piedi
   ricrea_dopo_spostamento: ["CONT", "DOOR", "FURN", "ACTI"], // questi oggetti creati da voi, quando li spostate, il server li ricrea nel punto nuovo
+  contenitori_vuoti: true,       // i contenitori aggiunti (bauli, sacchi, barili...) nascono vuoti, senza il bottino del gioco
 };
 const CFG = Object.assign({}, CFG_DEF, readJson("creation-kit.json", {}));
 
@@ -157,6 +158,12 @@ function cambiato(e, pos, rot) {
   const da = [0, 1, 2].reduce(function (m, i) { return Math.max(m, Math.abs(((rot[i] - e.rot[i]) % 360 + 540) % 360 - 180)); }, 0);
   return dp > 1 || da > 0.5;
 }
+// SkyMP riempie un contenitore con il bottino del gioco la prima volta che qualcuno lo apre, se nessuno gli ha mai
+// dato un contenuto. Dargli un contenuto vuoto basta: non si riempie piu' (e quelli aggiunti da noi non si "ricaricano").
+function svuota(id) {
+  try { mp.set(id, "inventory", { entries: [] }); return true; } catch (x) { log("[VUOTO] " + hex(id) + " non svuotato: " + x); return false; }
+}
+function vuotoDaFare(tipo) { return !!CFG.contenitori_vuoti && tipo === "CONT"; }
 function ricrea(actor, id, e, pos, rot) {
   const nid = mp.place(e.base);
   if (!nid) throw new Error("il server non ha ricreato l'oggetto (base 0x" + hex(e.base) + ")");
@@ -164,6 +171,7 @@ function ricrea(actor, id, e, pos, rot) {
   try { muoviNuovo(nid, pos, rot, ancora); } catch (x) { try { papyrus("Delete", nid); } catch (x2) { } throw x; }
   let inv = null; try { inv = mp.get(id, "inventory"); } catch (x) { }
   if (inv && Array.isArray(inv.entries) && inv.entries.length) { try { mp.set(nid, "inventory", inv); } catch (x) { log("[RICREA] contenuto non copiato in " + hex(nid) + ": " + x); } }
+  else if (vuotoDaFare(e.tipo)) svuota(nid);
   if (CFG.blocca_raccolta_oggetti && e.tipo === "MISC") { try { papyrus("BlockActivation", nid, [true]); } catch (x) { } }
   if (e.nascosto) { try { papyrus("Disable", nid, [false]); } catch (x) { } }
   try { papyrus("Delete", id); } catch (x) { log("[RICREA] Delete di " + hex(id) + " errore " + x); }
@@ -435,6 +443,7 @@ function piazza(actor, base, pos, rot, scala, chi) {
   try { muoviNuovo(id, pos, rot, actor); } catch (e) { try { papyrus("Delete", id); } catch (e2) { } throw e; }
   const ib = infoBase(base);
   if (CFG.blocca_raccolta_oggetti && ib.tipo === "MISC") { try { papyrus("BlockActivation", id, [true]); } catch (e) { } }
+  if (vuotoDaFare(ib.tipo)) svuota(id);
   const e = { id: id, nuovo: true, base: base, ed: ib.ed, tipo: ib.tipo, pos: posOf(id) || pos, rot: rot, scala: scala, nascosto: false, cella: cellaOf(id), autore: chi, data: new Date().toISOString() };
   MONDO.oggetti[id] = e;
   salvaMondo();
@@ -669,6 +678,14 @@ if (!ST.ripristinatoAvvio) {
       }
       if (i >= ks.length) { clearInterval(t); if (ks.length) log("[AVVIO] " + n + " oggetti originali rimessi come li avete lasciati"); }
     }, 200);
+    // contenitori aggiunti prima di questa regola e mai riempiti: li segno come vuoti (quelli con dentro qualcosa restano come sono)
+    let nv = 0;
+    Object.keys(MONDO.oggetti).forEach(function (k) {
+      const e = MONDO.oggetti[k]; if (!e.nuovo || !vuotoDaFare(e.tipo) || !esiste(Number(k))) return;
+      let inv = null; try { inv = mp.get(Number(k), "inventory"); } catch (x) { return; }
+      if (!inv || !Array.isArray(inv.entries) || !inv.entries.length) { if (svuota(Number(k))) nv++; }
+    });
+    if (nv) log("[AVVIO] " + nv + " contenitori aggiunti segnati come vuoti (niente bottino del gioco)");
     const mancanti = Object.keys(MONDO.oggetti).filter(function (k) { return MONDO.oggetti[k].nuovo && !esiste(Number(k)); });
     if (mancanti.length) log("[AVVIO] attenzione: " + mancanti.length + " oggetti creati non ci sono più nel database di SkyMP (" + mancanti.slice(0, 10).map(function (k) { return hex(k); }).join(", ") + "...)");
   }, 3000);

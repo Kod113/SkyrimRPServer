@@ -170,6 +170,7 @@ prova("vicini, selezione, elenco modifiche, vai", function () {
 prova("baule spostato: il server lo ricrea nel punto nuovo (contenuto compreso), il vecchio sparisce per tutti", function () {
   invia(ADMIN, { op: "piazza", base: 0x4001, pos: [1250, 2000, 300], rot: [0, 0, 90], scala: 1 });
   const b1 = ultimo(0, "piazzato").ogg.id;
+  assert.deepStrictEqual(F[b1].inv, { entries: [] }, "il baule aggiunto nasce vuoto (niente bottino del gioco)");
   F[b1].inv = { entries: [{ baseId: 0xf, count: 25 }] };
   invia(ADMIN, { op: "trasforma", id: b1, pos: [1300, 2050, 280], rot: [0, 0, 120], scala: 1 });
   const u = ultimo(0, "selezione"); assert.strictEqual(u.ricreato, 1); assert.strictEqual(u.vecchio, b1);
@@ -190,7 +191,14 @@ prova("baule spostato: il server lo ricrea nel punto nuovo (contenuto compreso),
   invia(ADMIN, { op: "annulla" }); invia(ADMIN, { op: "annulla" }); invia(ADMIN, { op: "annulla" }); invia(ADMIN, { op: "annulla" });
   const b3 = Object.keys(ck.MONDO.oggetti).map(Number).filter(function (k) { return ck.MONDO.oggetti[k].base === 0x4001; });
   assert.strictEqual(b3.length, 1); assert.deepStrictEqual(F[b3[0]].pos, [1250, 2000, 300]); assert.deepStrictEqual(F[b3[0]].angle, [0, 0, 90]);
+  assert.deepStrictEqual(F[b3[0]].inv, { entries: [{ baseId: 0xf, count: 25 }] }, "il contenuto segue il baule anche annullando");
   invia(ADMIN, { op: "annulla" }); assert.strictEqual(F[b3[0]].deleted, true, "annulla la creazione: eliminato");
+  // baule vuoto spostato: anche quello nuovo e' vuoto (non prende il bottino del gioco)
+  invia(ADMIN, { op: "piazza", base: 0x4001, pos: [1250, 2000, 300], rot: [0, 0, 0], scala: 1 });
+  const v1 = ultimo(0, "piazzato").ogg.id; delete F[v1].inv;
+  invia(ADMIN, { op: "trasforma", id: v1, pos: [1280, 2000, 300], rot: [0, 0, 0], scala: 1 });
+  const v2 = ultimo(0, "selezione").ogg.id; assert.notStrictEqual(v2, v1); assert.deepStrictEqual(F[v2].inv, { entries: [] });
+  invia(ADMIN, { op: "elimina", id: v2 });
   assert.strictEqual(Object.keys(ck.MONDO.oggetti).map(Number).filter(function (k) { return ck.MONDO.oggetti[k].base === 0x4001; }).length, 0);
 });
 prova("un giocatore che entra riceve tutte le modifiche", function () {
