@@ -107,17 +107,19 @@ function clientMain(ctx, D) {
     if ((D.ricrea || []).indexOf(tipo) >= 0 && (ctx.toRemote(loc) >>> 0) >= 0xff000000) return;   // bauli, porte... aggiunti da voi: li ricrea il server nel punto nuovo
     var x = S.ridisegna[loc];
     if (x && x.fase === 1) { x.ancora = true; return; }   // e' spento proprio ora: lo ridisegno di nuovo dopo
-    S.ridisegna[loc] = { r: r, fase: 0, t: Date.now() + (ritardo || 400) };   // 400 ms dopo l'ultimo spostamento (non mentre trascini)
+    S.ridisegna[loc] = { fase: 0, t: Date.now() + (ritardo || 400) };   // 400 ms dopo l'ultimo spostamento (non mentre trascini)
   }
   function inUso(loc) {   // l'oggetto lo sta spegnendo/accendendo qualcos'altro (misura del suolo, lampeggio)
-    return (S.appoggio && S.appoggio.loc === loc) || (S.lampeggia && locDi(S.lampeggia.r) === loc);
+    return (S.appoggio && S.appoggio.loc === loc) || (S.lampeggia && S.lampeggia.loc === loc);
   }
   function ridisegni(now) {
     for (var k in S.ridisegna) {
       var x = S.ridisegna[k], loc = Number(k);
       if (now < x.t) continue;
+      var r = refLocale(loc);   // l'oggetto del gioco si riprende ogni volta dall'ID: tenuto da un giro all'altro non vale piu'
+      if (!r) { delete S.ridisegna[k]; continue; }
       if (x.fase === 1) {
-        try { x.r.enable(false); } catch (e) { }
+        try { r.enable(false); } catch (e) { }
         if (x.ancora) { x.ancora = false; x.fase = 0; x.t = now + 400; } else delete S.ridisegna[k];
         continue;
       }
@@ -125,9 +127,9 @@ function clientMain(ctx, D) {
       var fatti = (S.ridisegnati[k] || []).filter(function (t) { return now - t < 10000; });
       S.ridisegnati[k] = fatti;
       if (fatti.length >= 3) { delete S.ridisegna[k]; continue; }   // non piu' di 3 volte ogni 10 secondi
-      var spento = true; try { spento = x.r.isDisabled(); } catch (e) { }
+      var spento = true; try { spento = r.isDisabled(); } catch (e) { }
       if (spento) { delete S.ridisegna[k]; continue; }   // nascosto (o non c'e' piu'): non lo riaccendo
-      try { x.r.disable(false); } catch (e) { }
+      try { r.disable(false); } catch (e) { }
       fatti.push(now); x.fase = 1; x.t = now + 150;
     }
   }
@@ -276,7 +278,7 @@ function clientMain(ctx, D) {
     var dis = false; try { dis = r.isDisabled(); } catch (e) { }
     return { nome: nome, dist: dist, pos: t.pos, rot: t.rot, scala: t.scala, disattivo: dis, base: b ? b.getFormID() : 0 };
   }
-  function lampeggia(r, n) { try { S.lampeggia = { r: r, n: n || 4, t: 0, eraOff: r.isDisabled() }; } catch (e) { } }
+  function lampeggia(r, n) { try { S.lampeggia = { loc: locDi(r), n: n || 4, t: 0, eraOff: r.isDisabled() }; } catch (e) { } }
   function scegliRef(r, zitto) {
     var loc = 0; try { loc = r.getFormID(); } catch (e) { }
     if (!loc) return false;
@@ -397,7 +399,7 @@ function clientMain(ctx, D) {
     var pl = giocatore(), sonda = null;
     try { sonda = pl.placeAtMe(sp.Game.getFormEx(SONDA), 1, false, false); } catch (e) { }
     if (!sonda) { fine(null, "non riesco a creare la moneta"); return null; }
-    var M = { sonda: sonda, x: x, y: y, z0: z0, fine: fine, t0: Date.now(), via: 0, minZ: null, zFerma: null, tFerma: 0, fatto: false };
+    var M = { loc: locDi(sonda), x: x, y: y, z0: z0, fine: fine, t0: Date.now(), via: 0, minZ: null, zFerma: null, tFerma: 0, fatto: false };
     var parti = function () { if (!M.via) M.via = Date.now(); };
     S.misure.push(M);
     try { var p = sonda.setPosition(x, y, z0); if (p && typeof p.then === "function") p.then(parti, parti); else parti(); } catch (e) { parti(); }
@@ -405,8 +407,8 @@ function clientMain(ctx, D) {
   }
   function chiudiMisura(M, z, perche) {
     M.fatto = true;
-    try { M.sonda.disable(false); } catch (e) { }
-    try { M.sonda.delete(); } catch (e) { }
+    var so = refLocale(M.loc);
+    if (so) { try { so.disable(false); } catch (e) { } try { so.delete(); } catch (e) { } }
     try { M.fine(z, perche || ""); } catch (e) { dbg("misura del suolo: " + e); }
   }
   function misureAvanti(now) {
@@ -417,7 +419,8 @@ function clientMain(ctx, D) {
       if (!M.via) { if (now - M.t0 > 3000) chiudiMisura(M, null, "la moneta non e' partita"); continue; }
       // a volte il gioco non risponde per qualche istante (anche la versione di prima lo ignorava): si riprova al giro dopo
       var x = M.x, y = M.y, z = null;
-      try { x = M.sonda.getPositionX(); y = M.sonda.getPositionY(); z = M.sonda.getPositionZ(); } catch (e) { if (!M.errore) { M.errore = 1; dbg("misura del suolo: posizione della moneta non letta (" + e + "), riprovo"); } }
+      var so = refLocale(M.loc);   // la moneta si riprende dal suo ID a ogni giro (l'oggetto del giro prima non vale piu')
+      try { x = so.getPositionX(); y = so.getPositionY(); z = so.getPositionZ(); } catch (e) { if (!M.errore) { M.errore = 1; dbg("misura del suolo: posizione della moneta non letta (" + e + "), riprovo"); } }
       if (typeof z !== "number" || !isFinite(z) || typeof x !== "number" || typeof y !== "number") {
         if (now - (M.letta || M.via) > 2500) chiudiMisura(M, null, "moneta sparita");
         continue;
@@ -448,11 +451,13 @@ function clientMain(ctx, D) {
     var t = trasfArr(trasf(r));
     S.inModifica = S.sel.id;   // il giro non lo rimette visibile mentre misuro
     S.lampeggia = null;
-    S.appoggio = { id: S.sel.id, r: r, loc: locDi(r), t: t };
+    S.appoggio = { id: S.sel.id, loc: locDi(r), t: t };
     try { r.disable(false); } catch (e) { }
+    var locA = S.appoggio.loc;
     var M = misuraSuolo(t.pos[0], t.pos[1], partenzaSonda(t.pos[2]), function (z, perche) {
       var A = S.appoggio; S.appoggio = null;
-      try { r.enable(false); } catch (e) { }
+      var ra = refLocale(locA); try { if (ra) ra.enable(false); } catch (e) { }   // ripreso dall'ID: l'oggetto di qualche giro fa non vale piu'
+      if (!ra) dbg("appoggia: l'oggetto " + hex(locA) + " non c'e' piu' nel gioco dopo la misura");
       S.inModifica = null;
       if (!A) return;
       if (z === null || !S.sel || S.sel.id !== A.id) {
@@ -675,9 +680,12 @@ function clientMain(ctx, D) {
     if (S.diag.length) diagnosiAvanti(now);
     fantasmi(now);
     if (S.lampeggia && now - S.lampeggia.t > 220) {
-      var L = S.lampeggia; L.t = now;
-      try { if (L.n % 2 === 0) L.r.disable(false); else L.r.enable(false); } catch (e) { }
-      if (--L.n <= 0) { try { if (L.eraOff) L.r.disable(false); else L.r.enable(false); } catch (e) { } S.lampeggia = null; }
+      var L = S.lampeggia, lr = refLocale(L.loc); L.t = now;
+      if (!lr) S.lampeggia = null;
+      else {
+        try { if (L.n % 2 === 0) lr.disable(false); else lr.enable(false); } catch (e) { }
+        if (--L.n <= 0) { try { if (L.eraOff) lr.disable(false); else lr.enable(false); } catch (e) { } S.lampeggia = null; }
+      }
     }
     if (now - (S.giroT || 0) >= 100) { S.giroT = now; giro(); }
   }

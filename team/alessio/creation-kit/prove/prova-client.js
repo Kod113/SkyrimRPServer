@@ -9,8 +9,11 @@ function nuovoRef(id, base, pos, ang, opz) {
   const o = Object.assign({ id: id, base: base, pos: pos.slice(), ang: ang.slice(), scala: 1, dis: false, carico: true, moto: 0, nome: "" }, opz || {});
   R[id] = o; return o;
 }
+// Come in Skyrim Platform: un oggetto del gioco vale solo nel giro (frame) in cui lo si e' preso; dopo da' errore.
+let giro = 0;
 function refApi(o) {
-  return {
+  const nato = giro;
+  const api = {
     getFormID: () => o.id, getPositionX: () => { if (o.rotta) { o.rotta--; throw new Error("non pronta"); } return o.pos[0]; }, getPositionY: () => o.pos[1], getPositionZ: () => o.pos[2],
     getAngleX: () => o.ang[0], getAngleY: () => o.ang[1], getAngleZ: () => o.ang[2], getScale: () => o.scala,
     setPosition: (x, y, z) => { o.pos = [x, y, z]; }, setAngle: (x, y, z) => { o.ang = [x, y, z]; }, setScale: (s) => { o.scala = s; },
@@ -21,6 +24,8 @@ function refApi(o) {
     getParentCell: () => cella,
     placeAtMe: () => refApi(nuovoRef(0xff8000ff, 0xf, o.pos, [0, 0, 0], { sonda: true })), delete: () => { delete R[o.id]; },
   };
+  for (const k in api) { const f = api[k]; api[k] = function () { if (giro !== nato) throw new Error("Invalid _skyrimPlatform_indexInPool"); return f.apply(null, arguments); }; }
+  return api;
 }
 const player = nuovoRef(0x14, 7, [0, 0, 0], [0, 0, 0], { tipo: 62 });
 const cella = { getNumRefs: () => Object.keys(R).length, getNthRef: (i) => refApi(R[Object.keys(R)[i]]) };
@@ -46,7 +51,7 @@ const D = { tasto: 66, distanza: 250, raggio: 1500, suolo: true, ricrea: [], sca
 const registro = [];
 clientMain(ctx, D);
 let t = Date.now(); const realNow = Date.now; Date.now = () => t;
-function frame(n, ms) { for (let i = 0; i < (n || 1); i++) { t += (ms || 110); handlers.update.forEach((f) => f()); } }
+function frame(n, ms) { for (let i = 0; i < (n || 1); i++) { t += (ms || 110); giro++; handlers.update.forEach((f) => f()); } }
 function pacchetto(tp, d) { ctx.coda.push({ t: tp, d: d }); }
 function premi(k, n) { tasti[k] = true; frame(n || 1); tasti[k] = false; frame(1); }
 let ok = 0; function prova(n, fn) { fn(); ok++; console.log("ok  " + n); }
