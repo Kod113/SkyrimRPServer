@@ -109,16 +109,23 @@ function clientMain(ctx, D) {
     if (!vivo()) return;
     try { aggiorna(); } catch (e) { if (errori++ < 5) dbg("errore: " + (e && e.stack || e)); }
   });
-  var avvio = Date.now(), ciao = 0;
+  var avvio = Date.now(), ciao = 0, conn = ctx.conn ? ctx.conn() : 0;
+  function scollegato() { try { return !!ctx.connesso && !ctx.connesso(); } catch (e) { return false; } }
   function aggiorna() {
     var now = Date.now();
+    // dopo un ricollegamento (es. un salvataggio caricato per sbaglio, o un calo di rete) il server ha un giocatore nuovo: si risaluta
+    var c = ctx.conn ? ctx.conn() : 0;
+    if (c !== conn) { conn = c; ciao = 0; avvio = now; S.attesa = 0; if (S.aperto) chiudi(); }
     if (ciao < 1 && now - avvio > 5000) { ciao++; manda({ op: "ciao" }); }
     // tasto del menu (pressione singola)
     var giu = false;
     try { giu = sp.Input.isKeyPressed(D.tasto); } catch (e) { }
     if (giu && !S.giu) {
       if (S.aperto) chiudi();
-      else if (!occupato() && now - S.attesa > 1500) { S.attesa = now; manda({ op: "apri" }); }
+      else if (!occupato() && now - S.attesa > 1500) {
+        if (scollegato()) nota("Menu admin: non sei collegato al server. Se hai caricato un salvataggio, chiudi Skyrim e rientra dal launcher.");
+        else { S.attesa = now; manda({ op: "apri" }); }
+      }
     }
     S.giu = giu;
     // se il browser perde il fuoco (Esc) il menu si chiude
@@ -472,7 +479,7 @@ function creaClient(cfg, catalogo) {
     "(function () {",
     "    var sp = skyrimPlatform__WEBPACK_IMPORTED_MODULE_0__;",
     "    var emitter = function () { return _services_spApiInteractor__WEBPACK_IMPORTED_MODULE_13__.SpApiInteractor.getControllerInstance().emitter; };",
-    "    var reg = false;",
+    "    var reg = false, nConn = 0;",
     "    var pezzoMappa = function (c) {   // la mappa arriva in piu' pezzi",
     "        if (c.parte < 0) { sp.storage.rbAdmMappaP = { id: c.id, di: c.di, testa: c.testa, pezzi: [], n: 0 }; return; }",
     "        var p = sp.storage.rbAdmMappaP;",
@@ -481,11 +488,11 @@ function creaClient(cfg, catalogo) {
     "        if (p.n >= p.di) { sp.storage.rbAdmMappa = { id: p.id, testa: p.testa, img: p.pezzi.join(\"\") }; sp.storage.rbAdmMappaP = null; }",
     "    };",
     "    var dbgSend = function (t) { try { emitter().emit(\"sendMessage\", { message: { t: 1, contentJsonDump: JSON.stringify({ customPacketType: \"rbDbg\", text: \"[MENU ADMIN] \" + t }) }, reliability: \"reliable\" }); } catch (e) { } };",
-    "    var ctx = { sp: sp, dbg: dbgSend, sendEvent: function (req) { try { emitter().emit(\"sendMessage\", { message: { t: 1, contentJsonDump: JSON.stringify({ customPacketType: \"rbAdm\", req: req }) }, reliability: \"reliable\" }); } catch (e) { } } };",
+    "    var ctx = { sp: sp, dbg: dbgSend, conn: function () { return nConn; }, connesso: function () { return sp.mpClientPlugin.isConnected(); }, sendEvent: function (req) { try { emitter().emit(\"sendMessage\", { message: { t: 1, contentJsonDump: JSON.stringify({ customPacketType: \"rbAdm\", req: req }) }, reliability: \"reliable\" }); } catch (e) { } } };",
     "    try {",
     "        sp.on(\"update\", function () {",
     "            if (reg) return;",
-    "            try { emitter().on(\"customPacketMessage\", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === \"rbAdmUi\") sp.storage.rbAdmUi = c.ui; else if (c.customPacketType === \"rbAdmMappa\") pezzoMappa(c); else if (c.customPacketType === \"rbAdmLuoghi\") sp.storage.rbAdmLuoghi = (c.ids || []).slice(); } catch (x) { } }); reg = true; } catch (x) { }",
+    "            try { emitter().on(\"customPacketMessage\", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === \"rbAdmUi\") sp.storage.rbAdmUi = c.ui; else if (c.customPacketType === \"rbAdmMappa\") pezzoMappa(c); else if (c.customPacketType === \"rbAdmLuoghi\") sp.storage.rbAdmLuoghi = (c.ids || []).slice(); } catch (x) { } }); emitter().on(\"connectionAccepted\", function () { nConn++; }); reg = true; } catch (x) { }",
     "        });",
     "        (" + clientMain.toString() + ")(ctx, " + JSON.stringify(D) + ");",
     "    } catch (e) { dbgSend(\"errore all'avvio: \" + (e && e.stack || e)); }",

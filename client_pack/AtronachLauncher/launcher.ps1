@@ -20,7 +20,7 @@ param(
   [string]$Anteprima = ''
 )
 
-$Versione = '0.4.3'
+$Versione = '0.4.5'
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
@@ -993,18 +993,78 @@ function Install-GamemodeClient {
 # della gamemode subito prima di "var FormView = /** @class */", accanto ai blocchi [RB-...] di Davide: lì il codice può
 # usare skyrimPlatform e i customPacket come il resto della gamemode. Il file nel repo e quello scaricato non cambiano:
 # il client con i moduli si prepara in %APPDATA%\AtronachRP\skymp5-client.con-moduli.js e si copia da lì.
+# Nella stessa copia si correggono anche il caricamento dei salvataggi e i bauli bloccati (Repair-Client..., qui sotto).
 function Get-ClientConModuli($src) {
   $parti = @(foreach ($m in @($Cfg.gamemode.moduli)) { if ($m -and $m.client) { $f = Join-Path $GamemodeDir ([string]$m.client); if (Test-Path $f) { $f } else { Write-Log "Modulo $($m.nome): manca $($m.client), il client parte senza" } } })
-  if (-not $parti.Count) { return $src }
   $utf8 = New-Object System.Text.UTF8Encoding($false)
-  $testo = [System.IO.File]::ReadAllText($src, $utf8)
+  $testo = Repair-ClientBauli (Repair-ClientSalvataggio ([System.IO.File]::ReadAllText($src, $utf8)))
   $segno = "`nvar FormView = /** @class */ (function () {"
   $i = $testo.IndexOf($segno)
-  if ($i -lt 0) { Write-Log 'Nel client della gamemode non trovo il punto dove inserire i moduli: il client parte senza'; return $src }
-  $aggiunta = (@($parti | ForEach-Object { [System.IO.File]::ReadAllText($_, $utf8) }) -join "`n")
+  if ($parti.Count -and $i -lt 0) { Write-Log 'Nel client della gamemode non trovo il punto dove inserire i moduli: il client parte senza' }
+  elseif ($parti.Count) {
+    $aggiunta = (@($parti | ForEach-Object { [System.IO.File]::ReadAllText($_, $utf8) }) -join "`n")
+    $testo = $testo.Substring(0, $i + 1) + $aggiunta + "`n" + $testo.Substring($i + 1)
+  }
   $out = Join-Path $AppDir 'skymp5-client.con-moduli.js'
-  [System.IO.File]::WriteAllText($out, $testo.Substring(0, $i + 1) + $aggiunta + "`n" + $testo.Substring($i + 1), $utf8)
+  [System.IO.File]::WriteAllText($out, $testo, $utf8)
   return $out
+}
+
+# Salvataggi caricati per sbaglio (v0.4.5). Se in SkyMP si carica un salvataggio di Skyrim (anche con F9, il caricamento
+# rapido, accanto a F7 e F8), il client base passa in "giocatore singolo": chiude il collegamento al server, e mod-menu,
+# Creation Kit e il resto della gamemode non rispondono più finché non si riavvia il gioco. Nel client che installiamo
+# quel pezzo (SinglePlayerService.onGameLoad) diventa [RB-SALVATAGGIO]: si scollega, ricarica un mondo pulito nello
+# stesso punto (così perk, incantesimi, livelli e missioni del salvataggio non arrivano nel server) e si ricollega;
+# il server rimette il personaggio dov'era, con il suo inventario e il suo aspetto, come dopo un calo di rete.
+# Se il client di SkyMP cambia e il pezzo non si trova, il client resta com'è (e il launcher lo scrive nel log).
+function Repair-ClientSalvataggio([string]$testo) {
+  if ($testo.Contains('[RB-SALVATAGGIO]')) { return $testo }
+  $re = [regex]@'
+this\.sp\.Debug\.messageBox\('Save has been loaded in multiplayer[^']*'\);\s*this\.controller\.lookupListener\(([\w$]+)\.NetworkingService\)\.close\(\);\s*this\._isSinglePlayer = true;\s*this\.sp\.Game\.setInChargen\(false, false, false\);
+'@.Trim()
+  if (-not $re.IsMatch($testo)) { Write-Log 'Client SkyMP: non trovo il pezzo dei salvataggi caricati, resta quello di SkyMP (giocatore singolo)'; return $testo }
+  $js = @'
+// [RB-SALVATAGGIO] launcher Atronach RP: un salvataggio caricato per sbaglio non fa passare in giocatore singolo.
+            var rbSelf = this, rbSp = this.sp, rbNet = this.controller.lookupListener(${1}.NetworkingService);
+            if (this._rbRitorno) {   // il mondo pulito e' caricato: ci si ricollega e il server rimette il personaggio dov'era
+                this._rbRitorno = false;
+                var rbOra = Date.now() + 1500, rbFatto = false;
+                this.controller.on("tick", function () {
+                    if (rbFatto || Date.now() < rbOra) return;
+                    rbFatto = true;
+                    try { rbNet.reconnect(); } catch (rbE) { }
+                    try { rbSp.Debug.messageBox("Hai caricato un salvataggio di Skyrim: su Atronach RP non si usano. Ti riporto nel mondo del server, aspetta qualche secondo."); } catch (rbE) { }
+                });
+                return;
+            }
+            try { rbNet.close(); } catch (rbE) { }
+            var rbScade = Date.now() + 20000, rbFermo = false;
+            function rbSingolo() {   // non si riesce a ricaricare: come prima (giocatore singolo), ma con un avviso chiaro
+                rbSelf._rbRitorno = false;
+                rbSelf._isSinglePlayer = true;
+                try { rbSp.Game.setInChargen(false, false, false); } catch (rbE2) { }
+                try { rbSp.Debug.messageBox("Hai caricato un salvataggio di Skyrim e il gioco si e' scollegato dal server. Chiudi Skyrim e rientra dal launcher."); } catch (rbE2) { }
+            }
+            this.controller.on("tick", function () {   // se il mondo pulito non arriva entro 20 secondi
+                if (rbFermo || !rbSelf._rbRitorno || Date.now() < rbScade) return;
+                rbFermo = true; rbSingolo();
+            });
+            this.controller.once("tick", function () {
+                try {
+                    var pl = rbSp.Game.getPlayer();
+                    var ws = pl.getWorldSpace(), cl = pl.getParentCell();
+                    var woc = ws ? ws.getFormID() : (cl ? cl.getFormID() : 0x3c);
+                    var lo = [];
+                    for (var i = 0; i < rbSp.Game.getModCount(); ++i) lo.push(rbSp.Game.getModName(i));
+                    rbSelf._rbRitorno = true;
+                    rbSp.loadGame([pl.getPositionX(), pl.getPositionY(), pl.getPositionZ()], [pl.getAngleX(), pl.getAngleY(), pl.getAngleZ()], woc, undefined, lo, { hours: 12, minutes: 0, seconds: 0 });
+                }
+                catch (rbE) { rbFermo = true; rbSingolo(); }
+            });
+            return;
+'@.Trim()
+  Write-Log 'Client SkyMP: un salvataggio caricato per sbaglio riporta nel mondo del server'
+  return $re.Replace($testo, $js.Replace("`r`n", "`n"), 1)
 }
 
 # La gamemode nel tuo mondo: gamemode.js e i file di dati che legge. I file dello "stato del mondo"
@@ -1027,13 +1087,45 @@ function Install-GamemodeServer {
   Write-AvvioGamemode $dir ($n -gt 0)
   if ($Cfg.gamemode.admin_locale -and $State.profileId) {
     $ap = Join-Path $dir 'admins.json'
-    $ids = @()
-    if (Test-Path $ap) { try { $ids = @(Get-Content $ap -Raw | ConvertFrom-Json) } catch { $ids = @() } }
-    if ([int]$State.profileId -notin $ids) {
-      $ids += [int]$State.profileId
-      [System.IO.File]::WriteAllText($ap, (ConvertTo-Json -InputObject @($ids) -Compress), (New-Object System.Text.UTF8Encoding($false)))
-      Write-Log "Nel tuo mondo sei admin (numero $($State.profileId))"
+    $prima = ''; $ids = @()
+    if (Test-Path $ap) { $prima = ([string](Get-Content $ap -Raw)).Trim(); try { $ids = @(Get-NumeriAdmin ($prima | ConvertFrom-Json)) } catch { $ids = @(Get-NumeriAdmin $prima) } }
+    $ids = @($ids | Select-Object -Unique)
+    if ([int]$State.profileId -notin $ids) { $ids += [int]$State.profileId; Write-Log "Nel tuo mondo sei admin (numero $($State.profileId))" }
+    $json = '[' + ($ids -join ',') + ']'
+    if ($json -ne $prima) {
+      if ($prima) { Write-Log "admins.json riscritto: $json (prima: $prima)" }
+      [System.IO.File]::WriteAllText($ap, $json, (New-Object System.Text.UTF8Encoding($false)))
     }
+  }
+}
+
+# "E Parla" sugli altri giocatori resta. Una prova della 0.4.5 la svuotava qui con Game.setGameSettingString da
+# JavaScript ([RB-PARLA]), ma Skyrim crashava appena doveva mostrarla: tolta.
+
+# Bauli bloccati (v0.4.5). In SkyMP un baule lo può aprire un giocatore alla volta: il server lo "occupa" per chi lo
+# apre e lo libera quando il suo gioco, chiusa la finestra del baule, manda la seconda attivazione. Il client base aspetta
+# per sempre che la finestra si apra: se non si apre (attivazione persa, finestra chiusa subito) il baule resta occupato
+# e l'altro giocatore non lo apre finché il primo non si allontana. Con [RB-BAULI] dopo 3 secondi senza finestra si
+# manda comunque la seconda attivazione e il baule si libera.
+function Repair-ClientBauli([string]$testo) {
+  if ($testo.Contains('[RB-BAULI]')) { return $testo }
+  $vecchio = 'if (!!functionChecker()) return [3 /*break*/, 3];'
+  $i = $testo.IndexOf($vecchio)
+  if ($i -lt 0 -or $testo.IndexOf($vecchio, $i + 1) -ge 0) { Write-Log 'Client SkyMP: non trovo l''attesa della finestra dei bauli, resta com''è'; return $testo }
+  $nuovo = 'if (!!functionChecker() || (event.rbT0 = event.rbT0 || Date.now(), Date.now() - event.rbT0 > 3000)) return [3 /*break*/, 3];   // [RB-BAULI] launcher Atronach RP: senza finestra dopo 3 s si libera il baule'
+  return $testo.Substring(0, $i) + $nuovo + $testo.Substring($i + $vecchio.Length)
+}
+
+# I numeri degli admin da admins.json, sempre come elenco semplice di numeri. Con PowerShell 5.1 la vecchia lettura
+# (@(... | ConvertFrom-Json)) metteva l'elenco dentro un altro elenco: il numero del giocatore sembrava mancare e a ogni
+# avvio il file si annidava di più ({"value":[...],"Count":2}), e gli admin aggiunti (es. Giacomo) non valevano più.
+# Qui si prendono tutti i numeri a qualsiasi livello, così anche un file già rovinato torna a posto.
+function Get-NumeriAdmin($x) {
+  foreach ($v in @($x)) {
+    if ($null -eq $v) { continue }
+    if ($v -is [System.Collections.IList]) { Get-NumeriAdmin $v; continue }
+    if ($v -is [System.Management.Automation.PSCustomObject]) { if ($v.PSObject.Properties['value']) { Get-NumeriAdmin $v.value }; continue }
+    foreach ($t in ([string]$v -split '[^0-9]+')) { if ($t) { [int]$t } }
   }
 }
 
@@ -1080,7 +1172,26 @@ function Start-Mondo {
   Write-MondoSettings
   $node = Get-NodePath
   $titolo = "$($Cfg.mondo_locale.nome) - server: chiudi questa finestra per spegnere il mondo"
-  Start-Process cmd.exe -ArgumentList "/c title $titolo & `"$node`" dist_back\skymp5-server.js" -WorkingDirectory (Get-ServerDir) -WindowStyle Minimized
+  # Quello che il server scrive nella sua finestra va anche in mondo-console.log (v0.4.5): lì SkyMP dice perché rifiuta
+  # un'azione (es. "occupant is another object and is nearby" quando un baule è già aperto da un altro), e finisce nel report.
+  # v0.4.6: niente più PowerShell con | Tee-Object in mezzo. Con la pipe il server scriveva in una "tubatura" lenta e ogni
+  # riga lo bloccava: quando la gamemode crea le piante (centinaia di righe) il mondo restava fermo un minuto, il gioco
+  # perdeva il collegamento e si chiudeva. Ora il server parte come nella 0.4.3 (finestra cmd) e la copia nel file la fa
+  # Node stesso con atronach-console-log.js (caricato con -r), senza rallentare la finestra.
+  $clog = Join-Path (Get-ServerDir) 'mondo-console.log'
+  if ((Test-Path $clog) -and (Get-Item $clog).Length -gt 5MB) { Move-Item $clog "$clog.vecchio" -Force }
+  $copia = Join-Path (Get-ServerDir) 'atronach-console-log.js'
+  $js = @(
+    '// Scritto dal launcher Atronach RP: copia in mondo-console.log tutto quello che il server scrive nella sua finestra.',
+    'const fs = require("fs"), path = require("path");',
+    'const file = fs.createWriteStream(path.join(process.cwd(), "mondo-console.log"), { flags: "a" });',
+    'for (const k of ["stdout", "stderr"]) {',
+    '  const scrivi = process[k].write.bind(process[k]);',
+    '  process[k].write = function (c, e, cb) { try { file.write(c); } catch (x) { } return scrivi(c, e, cb); };',
+    '}'
+  ) -join "`n"
+  [System.IO.File]::WriteAllText($copia, $js + "`n", (New-Object System.Text.UTF8Encoding($false)))
+  Start-Process cmd.exe -ArgumentList "/c title $titolo & `"$node`" -r `"$copia`" dist_back\skymp5-server.js" -WorkingDirectory (Get-ServerDir) -WindowStyle Minimized
   Write-Log 'Server del mondo avviato'
   # Se Windows non ha Get-NetUDPEndpoint non posso controllare la porta: aspetto e basta.
   if (-not (Get-Command Get-NetUDPEndpoint -ErrorAction SilentlyContinue)) { Set-Status 'Accendo il tuo mondo…'; Wait-Seconds 15; return $true }
@@ -1324,6 +1435,9 @@ function New-Report {
   if ($script:Skyrim -and (Test-Path (Get-SettingsPath))) { Copy-Item (Get-SettingsPath) $dir }
   $ms = Join-Path (Get-ServerDir) 'server-settings.json'
   if (Test-Path $ms) { Copy-Item $ms (Join-Path $dir 'mondo-server-settings.json') }
+  $mc = Join-Path (Get-ServerDir) 'mondo-console.log'
+  if (Test-Path $mc) { Get-Content $mc -Tail 3000 -ErrorAction SilentlyContinue | Set-Content (Join-Path $dir 'mondo-console-fine.txt') -Encoding UTF8 }
+  foreach ($f in 'creation-kit-log.txt', 'admin-menu-log.txt') { $p = Join-Path (Get-ServerDir) $f; if (Test-Path $p) { Get-Content $p -Tail 1000 -ErrorAction SilentlyContinue | Set-Content (Join-Path $dir $f) -Encoding UTF8 } }
   $steamLog = Join-Path (Get-SteamPath) 'logs\console_log.txt'
   if (Test-Path $steamLog) { Get-Content $steamLog -Tail 300 -ErrorAction SilentlyContinue | Set-Content (Join-Path $dir 'steam_console_log_fine.txt') -Encoding UTF8 }
   # Log: prima i più recenti (SKSE, SkyrimPlatform, SkyMP), al massimo 40. Prima prendeva i primi 30 in ordine
