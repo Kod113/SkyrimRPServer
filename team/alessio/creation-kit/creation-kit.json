@@ -1,5 +1,5 @@
 {
-  "_nota": "Impostazioni del Creation Kit. tasto = codice DirectX del tasto che apre il menu (66 = F8). admin = numeri di giocatore (profileId) che possono usarlo, oltre a quelli di admins.json, di admin-menu.json e al proprietario (1). Le distanze sono in unità di Skyrim (circa 70 = 1 metro). Dopo aver cambiato il tasto: node creation-kit-client-src.js appoggia_al_suolo_piazzando = l'oggetto nuovo compare con la base sul suolo (false = all'altezza dei tuoi piedi, come prima). ricrea_dopo_spostamento = gli oggetti aggiunti di questi tipi (bauli, porte, mobili, attivatori), quando li spostate, il server li ricrea nel punto nuovo: nel gioco non si ridisegnano da soli. Il contenuto del baule passa a quello nuovo. contenitori_vuoti = i contenitori aggiunti (bauli, sacchi, barili...) nascono vuoti, senza il bottino del gioco.",
+  "_nota": "Impostazioni del Creation Kit. tasto = codice DirectX del tasto che apre il menu (66 = F8). admin = numeri di giocatore (profileId) che possono usarlo, oltre a quelli di admins.json, di admin-menu.json e al proprietario (1). Le distanze sono in unità di Skyrim (circa 70 = 1 metro). Dopo aver cambiato il tasto: node creation-kit-client-src.js appoggia_al_suolo_piazzando = l'oggetto nuovo compare con la base sul suolo (false = all'altezza dei tuoi piedi, come prima). ricrea_dopo_spostamento = gli oggetti aggiunti di questi tipi (bauli, porte, mobili, attivatori), quando li spostate, il server li ricrea nel punto nuovo: nel gioco non si ridisegnano da soli. Il contenuto del baule passa a quello nuovo. contenitori_vuoti = i contenitori aggiunti (bauli, sacchi, barili...) nascono vuoti, senza il bottino del gioco. Serrature: scasso_minuti = per quanti minuti resta aperta una serratura scassinata; admin_passepartout = true se gli admin aprono tutto senza chiave; chiave_base = oggetto usato per le chiavi (0 = lo sceglie il server); tasto_serratura = tasto con cui chi ha la chiave chiude o apre (38 = L).",
   "tasto": 66,
   "tasto_nome": "F8",
   "admin": [],
@@ -19,5 +19,10 @@
     "FURN",
     "ACTI"
   ],
-  "contenitori_vuoti": true
+  "contenitori_vuoti": true,
+  "scasso_minuti": 5,
+  "admin_passepartout": false,
+  "chiave_base": 0,
+  "tasto_serratura": 38,
+  "tasto_serratura_nome": "L"
 }

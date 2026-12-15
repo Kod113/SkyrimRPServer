@@ -19,6 +19,8 @@ function refApi(o) {
     setPosition: (x, y, z) => { o.pos = [x, y, z]; }, setAngle: (x, y, z) => { o.ang = [x, y, z]; }, setScale: (s) => { o.scala = s; },
     isDisabled: () => o.dis, disable: () => { o.dis = true; o.spenti = (o.spenti || 0) + 1; }, enable: () => { o.dis = false; }, is3DLoaded: () => o.carico && !o.dis,
     stopTranslation: () => { o.fermato = (o.fermato || 0) + 1; }, applyHavokImpulse: () => { },
+    lock: (b) => { o.chiusa = !!b; }, isLocked: () => !!o.chiusa, setLockLevel: (l) => { o.livello = l; }, getLockLevel: () => o.livello || 0,
+    blockActivation: (b) => { o.blocco = !!b; }, getItemCount: () => o.grimaldelli || 0,
     setMotionType: (t) => { o.moto = t; }, getBaseObject: () => ({ getFormID: () => o.base, getName: () => o.nome, getType: () => o.tipo || 34 }),
     getDistance: (r) => Math.hypot(r.getPositionX() - o.pos[0], r.getPositionY() - o.pos[1]),
     getParentCell: () => cella,
@@ -275,6 +277,46 @@ prova("F8: se il menu non risponde nel browser lo rimetto da capo una volta e lo
   premi(66); vista(); frame(1); msg({ op: "mostrato" }); frame(1, 2000); frame(1);
   assert.ok(registro.includes("menu aperto")); assert.ok(!registro.some((t) => /non ha risposto/.test(t)));
   msg({ op: "chiudi" }); frame(1, 2000);
+});
+prova("serratura: chi non ha la chiave la trova chiusa (minigioco di Skyrim), chi ce l'ha no; solo chiave = livello 255", function () {
+  const porta = nuovoRef(0x7001, 0x4002, [100, 300, 0], [0, 0, 0], { tipo: 29, blocco: true });
+  pacchetto("rbCkSerr", { lista: [{ i: 0x7001, c: 1, s: 1, l: 50, a: 0, k: 0 }], tasto: 38 }); frame(4);
+  assert.strictEqual(porta.chiusa, true); assert.strictEqual(porta.livello, 50); assert.strictEqual(porta.blocco, false, "E apre il minigioco del gioco");
+  pacchetto("rbCkSerr", { lista: [{ i: 0x7001, c: 1, s: 0, l: 50, a: 0, k: 0 }] }); frame(4);
+  assert.strictEqual(porta.livello, 255, "solo con la chiave");
+  pacchetto("rbCkSerr", { lista: [{ i: 0x7001, c: 1, s: 1, l: 75, a: 0, k: 1 }] }); frame(4);
+  assert.strictEqual(porta.chiusa, false, "con la chiave: aperta"); assert.strictEqual(porta.blocco, true, "e l'apertura passa dal server (che controlla la chiave)");
+  porta.chiusa = false; pacchetto("rbCkSerr", { lista: [{ i: 0x7001, c: 1, s: 1, l: 75, a: 0, k: 0 }] }); frame(4);
+  assert.strictEqual(porta.chiusa, true); assert.strictEqual(porta.livello, 75);
+  porta.chiusa = false; porta.blocco = true; frame(4);   // SkyMP l'ha riaperta (oggetto ricaricato): si richiude
+  assert.strictEqual(porta.chiusa, true); assert.strictEqual(porta.blocco, false);
+});
+prova("serratura: scasso riuscito -> il server lo sa (con i grimaldelli rotti); fallito -> torna chiusa; tasto L; serratura tolta", function () {
+  const porta = R[0x7001];
+  player.grimaldelli = 5; mirino = 0x7001; inviati.length = 0;
+  handlers.menuOpen.forEach((f) => f({ name: "Lockpicking Menu" }));
+  assert.strictEqual(porta.blocco, true, "durante il minigioco: niente apertura finta del gioco");
+  frame(1); player.grimaldelli = 4; frame(1); player.grimaldelli = 3; frame(1);
+  porta.chiusa = false;   // scassinata
+  handlers.menuClose.forEach((f) => f({ name: "Lockpicking Menu" })); frame(1);
+  const sc = inviati.find((x) => x.op === "scasso"); assert.ok(sc); assert.deepStrictEqual([sc.id, sc.ok, sc.usati], [0x7001, 1, 2]);
+  frame(10); assert.strictEqual(porta.chiusa, false, "aspetta la conferma del server");
+  pacchetto("rbCkSerr", { lista: [{ i: 0x7001, c: 1, s: 1, l: 75, a: 1, k: 0 }] }); frame(4);
+  assert.strictEqual(porta.chiusa, false); assert.strictEqual(porta.blocco, true);
+  pacchetto("rbCkSerr", { lista: [{ i: 0x7001, c: 1, s: 1, l: 75, a: 0, k: 0 }] }); frame(1, 5000); frame(2);
+  assert.strictEqual(porta.chiusa, true, "scaduto lo scasso: di nuovo chiusa");
+  // scasso fallito
+  inviati.length = 0; handlers.menuOpen.forEach((f) => f({ name: "Lockpicking Menu" })); player.grimaldelli = 2; frame(1);
+  handlers.menuClose.forEach((f) => f({ name: "Lockpicking Menu" })); frame(4);
+  const sf = inviati.find((x) => x.op === "scasso"); assert.deepStrictEqual([sf.ok, sf.usati], [0, 1]);
+  assert.strictEqual(porta.chiusa, true); assert.strictEqual(porta.blocco, false, "pronta per un altro tentativo");
+  // tasto L guardando la porta
+  inviati.length = 0; premi(38);
+  assert.ok(inviati.some((x) => x.op === "serratura_gira" && x.id === 0x7001));
+  mirino = 0; inviati.length = 0; premi(38); assert.ok(!inviati.some((x) => x.op === "serratura_gira"), "senza mirino su una serratura: niente");
+  // serratura tolta
+  pacchetto("rbCkSerr", { lista: [] }); frame(4);
+  assert.strictEqual(porta.chiusa, false); assert.strictEqual(porta.blocco, true, "torna come la vuole SkyMP");
 });
 Date.now = realNow;
 console.log("\nTutte le prove passate (" + ok + ").");

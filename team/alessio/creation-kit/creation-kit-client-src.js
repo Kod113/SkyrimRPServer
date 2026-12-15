@@ -23,6 +23,7 @@ function clientMain(ctx, D) {
     aperto: false, attesa: 0, avvisato: false, giu: false, coda: [], M: {}, chiavi: [], ci: 0, sporco: true, noi: {}, bloccati: {},
     sel: null, inizio: null, inModifica: null, attendo: null, lampeggia: null, libOk: false, ciao: 0, avvio: Date.now(), volo: false, libero: false, logRot: 0, hT: 0, h: null,
     misure: [], piazzando: null, ridisegna: {}, ridisegnati: {}, loc: {}, basi: {}, spento: {}, fantT: 0, diag: [], nDiag: 0, nSalvati: {},
+    serr: {}, serrLoc: {}, serrT: 0, scasso: null, scassoOk: {}, tastoSerr: D.tastoSerr || 38, giuSerr: false,
   };
   function hex(n) { return (Number(n) >>> 0).toString(16); }
   function js(code) { try { sp.browser.executeJavaScript(code); } catch (e) { } }
@@ -132,6 +133,89 @@ function clientMain(ctx, D) {
       try { r.disable(false); } catch (e) { }
       fatti.push(now); x.fase = 1; x.t = now + 150;
     }
+  }
+  // ------------------------------------------------------------------ serrature (porte e contenitori chiusi a chiave)
+  // Il server decide chi apre (mp.onActivate controlla la chiave). Qui la serratura si vede: per chi non ha la chiave
+  // l'oggetto e' chiuso con il livello giusto (o "serve la chiave"), e premendo E parte il minigioco di scasso di Skyrim.
+  // SkyMP di suo apre tutte le serrature e fa passare le attivazioni dal server: qui le richiudo e le rimetto come prima.
+  function idServer(loc) { return loc >= 0xff000000 ? (ctx.toRemote(loc) >>> 0) : loc; }
+  function riceviSerrature(d) {
+    var nuove = {};
+    (d.lista || []).forEach(function (x) { nuove[x.i] = x; });
+    for (var k in S.serr) if (!nuove[k]) rimettiSerratura(Number(k));   // serratura tolta: torna come la vuole SkyMP
+    S.serr = nuove;
+    if (d.tasto) S.tastoSerr = Number(d.tasto) || 38;
+    S.serrT = 0;
+  }
+  function rimettiSerratura(id) {
+    var r = refDi(id); if (!r) return;
+    var loc = locDi(r); if (!S.serrLoc[loc]) return;
+    delete S.serrLoc[loc];
+    try { if (r.isLocked()) r.lock(false, false); } catch (e) { }
+    try { r.blockActivation(true); } catch (e) { }
+  }
+  function serrature(now) {
+    if (now - S.serrT < 250) return;
+    S.serrT = now;
+    for (var k in S.serr) {
+      var e = S.serr[k], id = Number(k);
+      var r = refDi(id); if (!r) continue;
+      var carico = false; try { carico = r.is3DLoaded(); } catch (x) { } if (!carico) continue;
+      var loc = locDi(r);
+      if (S.scasso && S.scasso.loc === loc) continue;                         // minigioco in corso
+      if (S.scassoOk[id] && now - S.scassoOk[id] < 4000) continue;            // scassinato: aspetto la conferma del server
+      var chiusa = e.c && !e.a && !e.k;
+      try {
+        if (chiusa) {
+          var lv = e.s ? e.l : 255;   // 255 = "serve la chiave": non si puo' scassinare
+          var riapplica = !S.serrLoc[loc] || !r.isLocked();
+          if (!r.isLocked()) r.lock(true, false);
+          if (r.getLockLevel() !== lv) r.setLockLevel(lv);
+          if (riapplica) { r.blockActivation(false); S.serrLoc[loc] = 1; }   // E apre il minigioco (o "serve la chiave") del gioco
+        } else if (S.serrLoc[loc]) {
+          delete S.serrLoc[loc];
+          if (r.isLocked()) r.lock(false, false);
+          r.blockActivation(true);   // come lo vuole SkyMP: l'apertura passa dal server
+        }
+      } catch (x) { }
+    }
+  }
+  function grimaldelli() { try { return sp.Game.getPlayer().getItemCount(sp.Game.getFormEx(0xA)); } catch (e) { return 0; } }
+  function inizioScasso() {
+    var cr = null; try { cr = sp.Game.getCurrentCrosshairRef(); } catch (e) { }
+    if (!cr) return;
+    var loc = locDi(cr), id = idServer(loc);
+    if (!id || !S.serr[id]) return;
+    var n = grimaldelli();
+    S.scasso = { id: id, loc: loc, prima: n, ultimo: n, rotti: 0 };
+    try { cr.blockActivation(true); } catch (e) { }   // se riesce, il gioco aprirebbe da solo una copia finta: l'apertura vera la fa il server
+  }
+  function contaGrimaldelli() {
+    var m = S.scasso; if (!m) return;
+    var c = grimaldelli();
+    if (c < m.ultimo) m.rotti += m.ultimo - c;
+    m.ultimo = c;
+  }
+  function fineScasso() {
+    var m = S.scasso; if (!m) return;
+    S.scasso = null;
+    contaGrimaldelli();
+    var r = refLocale(m.loc), ok = false; try { ok = !!r && !r.isLocked(); } catch (e) { }
+    manda({ op: "scasso", id: m.id, ok: ok ? 1 : 0, usati: m.rotti });
+    if (ok) { S.scassoOk[m.id] = Date.now(); dbg("scasso riuscito: " + hex(m.id) + " (grimaldelli rotti " + m.rotti + ")"); }
+    else { delete S.serrLoc[m.loc]; }   // non riuscito: al prossimo giro torna chiuso con il minigioco pronto
+  }
+  function tastoSerratura(now) {
+    var giu = premuto(S.tastoSerr);
+    if (giu && !S.giuSerr && (!S.aperto || S.libero) && !occupato()) {
+      var foc = false; try { foc = sp.browser.isFocused(); } catch (e) { }
+      if (!foc) {   // non mentre si scrive in chat
+        var cr = null; try { cr = sp.Game.getCurrentCrosshairRef(); } catch (e) { }
+        var id = cr ? idServer(locDi(cr)) : 0;
+        if (id && S.serr[id]) manda({ op: "serratura_gira", id: id });
+      }
+    }
+    S.giuSerr = giu;
   }
   function giocatore() { try { return sp.Game.getPlayer(); } catch (e) { return null; } }
   function avanti(pl) { var a = pl.getAngleZ() * Math.PI / 180; return [Math.sin(a), Math.cos(a)]; }
@@ -622,6 +706,8 @@ function clientMain(ctx, D) {
     if (a[0] !== "rbCk") return;
     try { S.coda.push(JSON.parse(a[1])); } catch (x) { }
   });
+  sp.on("menuOpen", function (e) { if (!vivo()) return; try { if (e && e.name === "Lockpicking Menu") inizioScasso(); } catch (x) { } });
+  sp.on("menuClose", function (e) { if (!vivo()) return; try { if (e && e.name === "Lockpicking Menu") fineScasso(); } catch (x) { } });
   var errori = 0;
   sp.on("update", function () {
     if (!vivo()) return;
@@ -634,7 +720,7 @@ function clientMain(ctx, D) {
     var q = ctx.coda;
     while (q && q.length) {
       var pk = q.shift();
-      try { if (pk.t === "rbCkMondo") ricevi(pk.d); else if (pk.t === "rbCkUi") daServer(pk.d.ui); } catch (x) { if (errori++ < 5) dbg("pacchetto: " + x); }
+      try { if (pk.t === "rbCkMondo") ricevi(pk.d); else if (pk.t === "rbCkUi") daServer(pk.d.ui); else if (pk.t === "rbCkSerr") riceviSerrature(pk.d); } catch (x) { if (errori++ < 5) dbg("pacchetto: " + x); }
     }
     // tasto del menu (quando il menu e' aperto il tasto lo legge il browser)
     var giu = premuto(D.tasto);
@@ -676,6 +762,9 @@ function clientMain(ctx, D) {
       else if (now - S.attendo.t > 10000) { S.attendo = null; stato("L'oggetto è stato aggiunto ma non lo vedo ancora: selezionalo da 'Vicini'."); }
     }
     if (S.misure.length) misureAvanti(now);
+    if (S.scasso) contaGrimaldelli();
+    serrature(now);
+    tastoSerratura(now);
     ridisegni(now);
     if (S.diag.length) diagnosiAvanti(now);
     fantasmi(now);
@@ -791,7 +880,45 @@ function browserLib(INFO) {
       (o && o.nascosto ? "<button data-op='mostra'>Mostra di nuovo</button>" : "<button data-op='nascondi'>Nascondi</button>") +
       (nuovo ? "<button data-op='elimina' class='rosso'>Elimina</button>" : "") +
       (!nuovo && o && o.modificato ? "<button data-op='ripristina'>Rimetti com'era</button>" : "") + "</div></div>";
+    if (o && (o.tipo === "DOOR" || o.tipo === "CONT" || o.serr)) h += serratura(o);
     return h;
+  }
+  // ---------------------------------------------------------------- serratura: proprietario, chiave, scasso
+  var LIVELLI = [[0, "Principiante"], [25, "Apprendista"], [50, "Adepto"], [75, "Esperto"], [100, "Maestro"]];
+  function opzGiocatori(gi, sel) { return gi.map(function (p) { return "<option value='" + p[0] + "'" + (p[0] === sel ? " selected" : "") + ">" + esc(p[1]) + " (" + p[0] + ")</option>"; }).join(""); }
+  function serratura(o) {
+    var sr = o.serr, gi = o.giocatori || [];
+    var h = "<div class='box' id='rbCkSerr'><h2>🔒 Serratura</h2>";
+    if (sr) {
+      h += "<div class='pic'>Proprietario: <b>" + esc(sr.prop ? sr.prop.nome : "?") + "</b> · chiave: «" + esc(sr.chiave) + "»</div>";
+      h += "<div class='pic'>" + (sr.chiusa ? "<span class='tag h'>chiusa a chiave</span>" : "<span class='tag'>aperta</span>") + " " +
+        (sr.scass ? "si può scassinare (" + esc(sr.livNome) + ")" : "solo con la chiave") + (sr.scassinataFino ? " · <b>scassinata adesso</b>" : "") + "</div>";
+    } else h += "<div class='pic'>Nessuna serratura: chiunque lo apre. Scegli il proprietario: la chiave gli arriva nell'inventario e apre solo questo.</div>";
+    var propSel = sr && sr.prop ? sr.prop.pid : null, opz = opzGiocatori(gi, propSel);
+    if (sr && sr.prop && !gi.some(function (p) { return p[0] === sr.prop.pid; })) opz = "<option value='" + sr.prop.pid + "' selected>" + esc(sr.prop.nome) + " (non collegato)</option>" + opz;
+    h += "<div class='riga'><b style='min-width:92px'>Proprietario</b><select id='rbSerProp'>" + (sr ? "" : "<option value=''>— scegli un giocatore —</option>") + opz + "</select></div>";
+    h += "<div class='riga'><b style='min-width:92px'>Nome</b><input id='rbSerNome' maxlength='60' placeholder='es. Casa di Mario' value='" + esc(sr ? sr.etichetta : (o.it || "")) + "' style='flex:1'></div>";
+    h += "<div class='riga'><label><input type='checkbox' id='rbSerChiusa'" + (!sr || sr.chiusa ? " checked" : "") + "> Chiusa a chiave</label>" +
+      "<label style='margin-left:14px'><input type='checkbox' id='rbSerScass'" + (!sr || sr.scass ? " checked" : "") + "> Si può scassinare</label></div>";
+    var liv = sr ? sr.livello : 50;
+    h += "<div class='riga'><b style='min-width:92px'>Difficoltà</b><select id='rbSerLiv'>" + LIVELLI.map(function (l) { return "<option value='" + l[0] + "'" + (l[0] === liv ? " selected" : "") + ">" + l[1] + "</option>"; }).join("") + "</select><span class='pic'>dello scasso</span></div>";
+    h += "<div class='riga'><button data-op='serrSalva'>" + (sr ? "💾 Salva la serratura" : "🔒 Metti la serratura e dai la chiave") + "</button>" +
+      (sr ? "<button data-op='serrTogli' class='rosso'>Togli serratura</button>" : "") + "</div>";
+    if (sr) h += "<div class='riga'><button data-op='serrChiave'>🔑 Dai una copia della chiave a</button><select id='rbSerCopia'>" + opzGiocatori(gi, null) + "</select></div>";
+    h += "<div class='pic'>Se cambi proprietario la serratura cambia: le chiavi vecchie non aprono più. Chi ha la chiave la chiude o la apre guardandola e premendo <kbd>" + esc(INFO.tastoSerr || "L") + "</kbd>.</div>";
+    return h + "</div>";
+  }
+  function serrClic(op) {
+    var o = V.ogg || {}, id = (V.sel && V.sel.id) || o.id, base = o.base || (V.sel && V.sel.base) || 0;
+    if (!id) return;
+    if (op === "serrSalva") {
+      var p = val("rbSerProp"); if (!p) { stato("Scegli prima il proprietario."); return; }
+      var ch = doc.getElementById("rbSerChiusa"), sc = doc.getElementById("rbSerScass");
+      send({ op: "serratura", id: id, base: base, prop: Number(p), etichetta: val("rbSerNome"), chiusa: !!(ch && ch.checked), scass: !!(sc && sc.checked), livello: Number(val("rbSerLiv")) });
+      stato("…"); return;
+    }
+    if (op === "serrChiave") { var a = val("rbSerCopia"); if (!a) { stato("Nessun giocatore collegato."); return; } send({ op: "serratura_chiave", id: id, a: Number(a) }); stato("…"); return; }
+    if (op === "serrTogli") { send({ op: "serratura_togli", id: id }); stato("…"); }
   }
   function vicini() {
     return "<div class='box'><h2>Oggetti vicini <span class='pic'>(clicca per modificarlo)</span></h2><div class='riga'>Entro <select id='rbCkRaggio'>" +
@@ -971,7 +1098,7 @@ function browserLib(INFO) {
   // come Nascondi -> Mostra di nuovo) li faceva scattare due o tre volte. Ora: niente clic appena si apre il menu,
   // niente secondo clic di un doppio clic, e la stessa azione (o il suo contrario) non si ripete entro un secondo.
   // Nascondi, Elimina e Rimetti com'era chiedono conferma ("Sicuro? Clicca ancora").
-  var AZIONI = { nascondi: "mostra", mostra: "nascondi", elimina: 1, ripristina: 1, duplica: 1, appoggia: 1, quiDavanti: 1, annulla: 1 };
+  var AZIONI = { nascondi: "mostra", mostra: "nascondi", elimina: 1, ripristina: 1, duplica: 1, appoggia: 1, quiDavanti: 1, annulla: 1, serrSalva: 1, serrChiave: 1, serrTogli: 1 };
   var apertoT = 0, azioneT = 0, azioneOp = "";
   function clic(ev) {
     var t = ev.target;
@@ -994,8 +1121,9 @@ function browserLib(INFO) {
     if (op === "cerca") { V.q = val("rbCkQ"); cerca(0); return; }
     if (op === "vicini") { V.raggio = Number(val("rbCkRaggio")) || INFO.raggio; send({ op: "vicini", raggio: V.raggio }); stato("Cerco gli oggetti vicini…"); return; }
     if (op === "modVicine" || op === "modTutte") { send({ op: "modifiche", tutte: op === "modTutte" }); return; }
-    if (op === "elimina" || op === "ripristina" || op === "nascondi") { if (ds.conferma !== "1") { ds.conferma = "1"; t.textContent = "Sicuro? Clicca ancora"; return; } }
+    if (op === "elimina" || op === "ripristina" || op === "nascondi" || op === "serrTogli") { if (ds.conferma !== "1") { ds.conferma = "1"; t.textContent = "Sicuro? Clicca ancora"; return; } }
     if (AZIONI[op]) { azioneT = ora; azioneOp = op; }
+    if (op === "serrSalva" || op === "serrChiave" || op === "serrTogli") { serrClic(op); return; }
     salvaOra();
     send({ op: op });
     if (op !== "chiudi" && op !== "volo" && op !== "libero") stato("…");
@@ -1108,7 +1236,8 @@ function creaClient(cfg) {
     raggio: Number(cfg.raggio_vicini) || 1500,
     scalaMin: Number(cfg.scala_min) || 0.1,
     scalaMax: Number(cfg.scala_max) || 10,
-    info: { tasto: String(cfg.tasto_nome || "F8"), js: keyCodeBrowser(tasto), raggio: Number(cfg.raggio_vicini) || 1500, scalaMin: Number(cfg.scala_min) || 0.1, scalaMax: Number(cfg.scala_max) || 10 },
+    tastoSerr: Number(cfg.tasto_serratura) || 38,
+    info: { tasto: String(cfg.tasto_nome || "F8"), js: keyCodeBrowser(tasto), raggio: Number(cfg.raggio_vicini) || 1500, scalaMin: Number(cfg.scala_min) || 0.1, scalaMax: Number(cfg.scala_max) || 10, tastoSerr: String(cfg.tasto_serratura_nome || "L") },
     lib: browserLib.toString(),
   };
   return [
@@ -1129,7 +1258,7 @@ function creaClient(cfg) {
     "    try {",
     "        sp.on(\"update\", function () {",
     "            if (reg) return;",
-    "            try { emitter().on(\"customPacketMessage\", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === \"rbCkMondo\" || c.customPacketType === \"rbCkUi\") coda.push({ t: c.customPacketType, d: c }); } catch (x) { } }); reg = true; } catch (x) { }",
+    "            try { emitter().on(\"customPacketMessage\", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === \"rbCkMondo\" || c.customPacketType === \"rbCkUi\" || c.customPacketType === \"rbCkSerr\") coda.push({ t: c.customPacketType, d: c }); } catch (x) { } }); reg = true; } catch (x) { }",
     "        });",
     "        (" + clientMain.toString() + ")(ctx, " + JSON.stringify(D) + ");",
     "    } catch (e) { dbgSend(\"errore all'avvio: \" + (e && e.stack || e)); }",

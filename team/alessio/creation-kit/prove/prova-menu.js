@@ -129,6 +129,32 @@ const out = process.argv[2] || require("os").tmpdir();
   await p.waitForTimeout(600); await p.keyboard.press("F8");
   assert.strictEqual((await ultimi("chiudi")).length, 1, "F8 dopo mezzo secondo chiude");
   await p.evaluate(() => { window.__rbCk.show(); }); await p.waitForTimeout(600);
+  // serratura: porta della mappa senza serratura -> si sceglie il proprietario e si mette
+  await p.waitForTimeout(1100); await svuota();
+  await p.evaluate(() => { window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6000, base: 0x4002, ed: "WRHouseDoor01", it: "Porta di casa", tipo: "DOOR", nuovo: false, serr: null, giocatori: [[1, "Alessio"], [77, "Mario"]] } }); });
+  assert.ok(await p.$("#rbCkSerr"), "pannello Serratura per le porte");
+  await p.click("button[data-op='serrSalva']");
+  assert.strictEqual((await ultimi("serratura")).length, 0, "senza proprietario non parte");
+  await p.selectOption("#rbSerProp", "77"); await p.fill("#rbSerNome", "Casa di Mario"); await p.selectOption("#rbSerLiv", "75");
+  await p.click("#rbSerScass"); await p.click("#rbSerScass");   // tolta e rimessa
+  await p.waitForTimeout(1100); await p.click("button[data-op='serrSalva']");
+  let sr = await ultimi("serratura"); assert.strictEqual(sr.length, 1);
+  assert.deepStrictEqual([sr[0].id, sr[0].prop, sr[0].etichetta, sr[0].chiusa, sr[0].scass, sr[0].livello], [0x6000, 77, "Casa di Mario", true, true, 75]);
+  // con la serratura: stato, copia della chiave, togli (con conferma)
+  await p.evaluate(() => { window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6000, base: 0x4002, ed: "WRHouseDoor01", it: "Porta di casa", tipo: "DOOR", nuovo: false, serr: { prop: { pid: 77, nome: "Mario" }, etichetta: "Casa di Mario", chiave: "Chiave: Casa di Mario [K7Q2]", chiusa: true, scass: true, livello: 75, livNome: "Esperto" }, giocatori: [[1, "Alessio"], [77, "Mario"]] } }); });
+  await p.screenshot({ path: path.join(out, "ck-serratura.png") });
+  assert.ok(/Chiave: Casa di Mario \[K7Q2\]/.test(await p.$eval("#rbCkSerr", (e) => e.textContent)));
+  await p.waitForTimeout(1100); await svuota();
+  await p.selectOption("#rbSerCopia", "1"); await p.click("button[data-op='serrChiave']");
+  let cp = await ultimi("serratura_chiave"); assert.strictEqual(cp.length, 1); assert.strictEqual(cp[0].a, 1);
+  await p.waitForTimeout(1100); await p.click("button[data-op='serrTogli']");
+  assert.strictEqual((await ultimi("serratura_togli")).length, 0, "chiede conferma");
+  await p.waitForTimeout(300); await p.click("button[data-op='serrTogli']");
+  assert.strictEqual((await ultimi("serratura_togli")).length, 1);
+  // statici: niente pannello
+  await p.evaluate(() => { window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6001, base: 0x1001, ed: "WRHouse01", tipo: "STAT", nuovo: false } }); });
+  assert.ok(!(await p.$("#rbCkSerr")), "niente serratura sugli statici");
+  await p.waitForTimeout(600);
   // Esc chiude
   await p.keyboard.press("Escape"); inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.strictEqual(inv.op, "chiudi");
   await b.close();

@@ -45,6 +45,19 @@ Solo gli admin, gli stessi del mod-menu: il proprietario (giocatore n. 1), i num
 
 Ogni modifica è scritta in `creation-kit-log.txt` nella cartella del server: chi, cosa, dove.
 
+### Serrature e chiavi (porte, cancelli, contenitori)
+
+Seleziona con F8 una porta, un cancello o un contenitore: in fondo alla scheda **Modifica** c'è il riquadro **🔒 Serratura**.
+
+- **Proprietario:** scegli un giocatore collegato e premi *Metti la serratura e dai la chiave*. Al giocatore arriva nell'inventario una chiave con un nome tutto suo (es. *Chiave: Casa di Mario [K7Q2]*): apre quella serratura e solo quella.
+- **Chiusa a chiave**, **Si può scassinare** e **Difficoltà** (Principiante, Apprendista, Adepto, Esperto, Maestro). Senza *Si può scassinare* serve per forza la chiave.
+- **Copia della chiave** a un altro giocatore, e **Togli serratura**.
+- Se cambi proprietario la serratura cambia: le chiavi vecchie non aprono più.
+- Chi ha la chiave la chiude o la apre guardandola e premendo **L**.
+- Chi non ha la chiave preme E e parte il minigioco di scasso di Skyrim. Se riesce, la serratura resta aperta per tutti per qualche minuto (`scasso_minuti`) e poi si richiude da sola. Il proprietario, se è collegato, riceve un avviso, e lo scasso finisce nel registro. I grimaldelli rotti spariscono anche sul server.
+- Gli admin aprono senza chiave solo se `admin_passepartout` è `true` (di base no, così si può provare lo scasso).
+- I contenitori aggiunti col Creation Kit nascono vuoti (`contenitori_vuoti`).
+
 ## Come funziona
 
 - **Oggetti aggiunti:** li crea il server (`mp.place`) e li mette al posto giusto con Papyrus `SetAngle` e `MoveTo`, come fa la gamemode di Davide per il decor degli accampamenti dei giganti. SkyMP li salva nel suo database e li manda a tutti. Gli oggetti piccoli (MISC) aggiunti non si possono raccogliere: sono decorazioni (`blocca_raccolta_oggetti`).
@@ -54,6 +67,8 @@ Ogni modifica è scritta in `creation-kit-log.txt` nella cartella del server: ch
 - **Scala:** SkyMP non la gestisce sul server (il `SetScale` del server non fa nulla), quindi la applica la parte di gioco, per tutti gli oggetti.
 - **Per tutti i giocatori:** quando un giocatore entra il server gli manda l'elenco delle modifiche; quando un admin cambia qualcosa lo manda a tutti. La parte di gioco controlla di continuo gli oggetti modificati caricati e li rimette come devono essere (anche se il gioco li ricarica), e li "ferma" (niente fisica) così non cadono.
 - Gli oggetti creati da altri sistemi della gamemode (es. i forzieri dei giganti) non si toccano, per non romperli. Personaggi e giocatori non si selezionano.
+- **Bauli, porte, mobili e attivatori aggiunti:** nel gioco non si ridisegnano dove li sposti, quindi il server li ricrea nel punto nuovo (con il contenuto e la serratura) e toglie il vecchio per tutti.
+- **Serrature:** le decide il server. `mp.onActivate` blocca l'apertura a chi non ha la chiave giusta nell'inventario (si guarda il nome della chiave). La parte di gioco chiude la serratura nel gioco con il livello giusto (255 = serve la chiave), così premendo E parte il minigioco di Skyrim; quando lo scasso riesce lo dice al server (`rbCkSerr` dal server, `scasso` dal gioco).
 
 Il gioco e il server si parlano con i `customPacket`: `rbCk` dal gioco, `rbCkUi` (menu) e `rbCkMondo` (modifiche per tutti) dal server.
 
@@ -91,10 +106,12 @@ Creati dal server nella sua cartella (non sono nel repo):
 - Terreno, acqua e montagne della mappa lontana (LOD) non sono oggetti: non si modificano.
 - Le parti di Davide che nascondono oggetti (piante, ingredienti, contenitori originali: `[RB-NASCONDI]`) continuano a farlo anche se qui li rimetti visibili.
 - Gli spostamenti degli originali li vedono i giocatori che hanno il client del launcher.
+- Una chiave buttata a terra può perdere il suo nome, e allora non apre più: le chiavi vanno tenute nell'inventario o in un contenitore.
+- Ogni porta ha la sua serratura: per una casa con due porte, o con la porta interna, si chiudono tutte e due.
 
 ## Prove
 
-- Con un finto server: 14 prove (catalogo da un finto `.esm`, admin, aggiungi, sposta, nascondi, ripristina, duplica, elimina, annulla, giocatore che entra, salvataggio).
-- Con un finto gioco: 13 prove (modifiche applicate a tutti, appoggia al suolo, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, statici spostati con `moveRefrToPosition`, volo e ritorno al pannello con F8, oggetti vicini).
-- Con un browser: levette trascinate, tastiera, scala, valori esatti, salvataggio automatico, tutte le schede.
+- Con un finto server: 20 prove (catalogo da un finto `.esm`, admin, aggiungi, sposta, bauli ricreati e vuoti, nascondi, ripristina, duplica, elimina, annulla, serrature, chiavi e scasso, giocatore che entra, salvataggio).
+- Con un finto gioco: 25 prove (modifiche applicate a tutti, misura del suolo, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, volo, oggetti vicini, serrature nel gioco, minigioco di scasso, tasto L). Il finto gioco fa come Skyrim Platform: un oggetto del gioco vale solo nel giro in cui lo si prende.
+- Con un browser: levette trascinate, tastiera, scala, valori esatti, salvataggio automatico, tutte le schede, conferme, riquadro Serratura.
 - In gioco (Alessio, mondo locale): apertura con F8, aggiungi, sposta ed elimina funzionano (prima versione). Il nuovo pannello: **da provare**.
