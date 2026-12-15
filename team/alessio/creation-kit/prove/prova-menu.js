@@ -97,11 +97,69 @@ const out = process.argv[2] || require("os").tmpdir();
   await p.mouse.up();
   assert.ok(await p.$eval("#rbCkPunt", (e) => e.style.display === "block"), "il puntatore del menu segue il mouse");
   await p.screenshot({ path: path.join(out, "ck-puntatore.png") });
+  // Nascondi chiede conferma; un doppio clic non conferma; il pulsante che diventa "Mostra di nuovo" non scatta subito dopo
+  const ogg = { id: 0x5000, base: 0x1001, ed: "CommonTable01", it: "Tavolo comune 01", tipo: "FURN", nuovo: false, modificato: true, nome: "Tavolo di legno" };
+  await p.waitForTimeout(1100); await svuota();
+  await p.dblclick("button[data-op='nascondi']");
+  assert.strictEqual((await ultimi("nascondi")).length, 0, "doppio clic su Nascondi: chiede solo conferma");
+  assert.ok((await p.$eval("button[data-op='nascondi']", (e) => e.textContent)).indexOf("Sicuro") >= 0);
+  await p.waitForTimeout(600); await p.click("button[data-op='nascondi']");
+  assert.strictEqual((await ultimi("nascondi")).length, 1, "secondo clic: nascosto");
+  await p.evaluate((o) => window.__rbCk.dati({ tipo: "selezione", ogg: Object.assign({}, o, { nascosto: true }) }), ogg);
+  await p.click("button[data-op='mostra']");
+  assert.strictEqual((await ultimi("mostra")).length, 0, "Mostra subito dopo Nascondi (stesso punto): ignorato");
+  await p.waitForTimeout(1100); await p.click("button[data-op='mostra']");
+  assert.strictEqual((await ultimi("mostra")).length, 1, "dopo un secondo Mostra funziona, senza conferma");
+  await p.evaluate((o) => window.__rbCk.dati({ tipo: "selezione", ogg: Object.assign({}, o, { nascosto: false }) }), ogg);
+  await p.click("button[data-op='nascondi']");
+  assert.strictEqual((await ultimi("nascondi")).length, 1, "e Nascondi non riparte da solo");
+  // appena riaperto il menu (cursore ancora sopra un pulsante), i clic del primo secondo non contano
+  await p.waitForTimeout(1100); await svuota();
+  await p.evaluate(() => { window.__rbCk.hide(); window.__rbCk.show(); });
+  await p.click("button[data-op='duplica']");
+  assert.strictEqual((await ultimi("duplica")).length, 0, "clic appena aperto il menu: ignorato");
+  await p.waitForTimeout(1100); await p.click("button[data-op='duplica']");
+  assert.strictEqual((await ultimi("duplica")).length, 1, "dopo un secondo i pulsanti funzionano");
+  // il menu dice alla parte di gioco che e' sullo schermo; il tasto F8 ancora premuto dall'apertura non lo richiude
+  await svuota();
+  await p.evaluate(() => { window.__rbCk.hide(); window.__rbCk.show(); });
+  assert.strictEqual((await ultimi("mostrato")).length, 1, "mostrato");
+  await p.keyboard.press("F8");
+  assert.strictEqual((await ultimi("chiudi")).length, 0, "F8 appena aperto: ignorato");
+  await p.waitForTimeout(600); await p.keyboard.press("F8");
+  assert.strictEqual((await ultimi("chiudi")).length, 1, "F8 dopo mezzo secondo chiude");
+  await p.evaluate(() => { window.__rbCk.show(); }); await p.waitForTimeout(600);
+  // serratura: porta della mappa senza serratura -> si sceglie il proprietario e si mette
+  await p.waitForTimeout(1100); await svuota();
+  await p.evaluate(() => { window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6000, base: 0x4002, ed: "WRHouseDoor01", it: "Porta di casa", tipo: "DOOR", nuovo: false, serr: null, giocatori: [[1, "Alessio"], [77, "Mario"]] } }); });
+  assert.ok(await p.$("#rbCkSerr"), "pannello Serratura per le porte");
+  await p.click("button[data-op='serrSalva']");
+  assert.strictEqual((await ultimi("serratura")).length, 0, "senza proprietario non parte");
+  await p.selectOption("#rbSerProp", "77"); await p.fill("#rbSerNome", "Casa di Mario"); await p.selectOption("#rbSerLiv", "75");
+  await p.click("#rbSerScass"); await p.click("#rbSerScass");   // tolta e rimessa
+  await p.waitForTimeout(1100); await p.click("button[data-op='serrSalva']");
+  let sr = await ultimi("serratura"); assert.strictEqual(sr.length, 1);
+  assert.deepStrictEqual([sr[0].id, sr[0].prop, sr[0].etichetta, sr[0].chiusa, sr[0].scass, sr[0].livello], [0x6000, 77, "Casa di Mario", true, true, 75]);
+  // con la serratura: stato, copia della chiave, togli (con conferma)
+  await p.evaluate(() => { window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6000, base: 0x4002, ed: "WRHouseDoor01", it: "Porta di casa", tipo: "DOOR", nuovo: false, serr: { prop: { pid: 77, nome: "Mario" }, etichetta: "Casa di Mario", chiave: "Chiave: Casa di Mario [K7Q2]", chiusa: true, scass: true, livello: 75, livNome: "Esperto" }, giocatori: [[1, "Alessio"], [77, "Mario"]] } }); });
+  await p.screenshot({ path: path.join(out, "ck-serratura.png") });
+  assert.ok(/Chiave: Casa di Mario \[K7Q2\]/.test(await p.$eval("#rbCkSerr", (e) => e.textContent)));
+  await p.waitForTimeout(1100); await svuota();
+  await p.selectOption("#rbSerCopia", "1"); await p.click("button[data-op='serrChiave']");
+  let cp = await ultimi("serratura_chiave"); assert.strictEqual(cp.length, 1); assert.strictEqual(cp[0].a, 1);
+  await p.waitForTimeout(1100); await p.click("button[data-op='serrTogli']");
+  assert.strictEqual((await ultimi("serratura_togli")).length, 0, "chiede conferma");
+  await p.waitForTimeout(300); await p.click("button[data-op='serrTogli']");
+  assert.strictEqual((await ultimi("serratura_togli")).length, 1);
+  // statici: niente pannello
+  await p.evaluate(() => { window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6001, base: 0x1001, ed: "WRHouse01", tipo: "STAT", nuovo: false } }); });
+  assert.ok(!(await p.$("#rbCkSerr")), "niente serratura sugli statici");
+  await p.waitForTimeout(600);
   // F8 riaperto su un altro oggetto: Nascondi subito dopo non parte, poi parte con l'id dell'oggetto mostrato
   await p.evaluate(() => { window.__rbCk.dati({ tipo: "locale", sel: { id: 0x6000, base: 0x1001, nome: "Barile", dist: 100, pos: [0, 0, 0], rot: [0, 0, 0], scala: 1 } }); window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6000, base: 0x1001, ed: "Barrel01", nuovo: false } }); });
   await svuota(); await p.click("button[data-op='nascondi']");
   assert.ok(!(await ultimi("nascondi")).length, "appena cambiato oggetto: niente");
-  await p.waitForTimeout(900); await p.click("button[data-op='nascondi']");
+  await p.waitForTimeout(900); await p.click("button[data-op='nascondi']"); await p.waitForTimeout(300); await p.click("button[data-op='nascondi']");
   const nsc = await ultimi("nascondi"); assert.strictEqual(nsc.length, 1); assert.strictEqual(nsc[0].id, 0x6000);
   // Esc chiude
   await p.keyboard.press("Escape"); inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.strictEqual(inv.op, "chiudi");

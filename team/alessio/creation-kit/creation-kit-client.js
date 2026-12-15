@@ -16,7 +16,7 @@
     try {
         sp.on("update", function () {
             if (reg) return;
-            try { emitter().on("customPacketMessage", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === "rbCkMondo" || c.customPacketType === "rbCkUi") coda.push({ t: c.customPacketType, d: c }); } catch (x) { } }); emitter().on("connectionAccepted", function () { nConn++; }); reg = true; } catch (x) { }
+            try { emitter().on("customPacketMessage", function (e) { try { var c = JSON.parse(e.message.contentJsonDump); if (c.customPacketType === "rbCkMondo" || c.customPacketType === "rbCkUi" || c.customPacketType === "rbCkSerr") coda.push({ t: c.customPacketType, d: c }); } catch (x) { } }); emitter().on("connectionAccepted", function () { nConn++; }); reg = true; } catch (x) { }
         });
         (function clientMain(ctx, D) {
   var sp = ctx.sp;
@@ -26,14 +26,17 @@
   var S = {
     aperto: false, attesa: 0, avvisato: false, giu: false, coda: [], M: {}, chiavi: [], ci: 0, sporco: true, noi: {}, bloccati: {},
     rinf: {}, sel: null, inizio: null, inModifica: null, attendo: null, lampeggia: null, libOk: false, ciao: 0, avvio: Date.now(), volo: false, libero: false, logRot: 0, hT: 0, h: null,
+    misure: [], piazzando: null, ridisegna: {}, ridisegnati: {}, loc: {}, basi: {}, spento: {}, fantT: 0, diag: [], nDiag: 0, nSalvati: {},
+    serr: {}, serrLoc: {}, serrT: 0, scasso: null, scassoOk: {}, tastoSerr: D.tastoSerr || 38, giuSerr: false,
   };
+  function hex(n) { return (Number(n) >>> 0).toString(16); }
   function js(code) { try { sp.browser.executeJavaScript(code); } catch (e) { } }
   function nota(t) { try { sp.Debug.notification(String(t)); } catch (e) { } }
   function manda(o) { try { ctx.sendEvent(o); } catch (e) { } }
   function dbg(t) { try { if (ctx.dbg) ctx.dbg(t); } catch (e) { } }
   function ui(o) { if (S.libOk || S.aperto) { libreria(); js("window.__rbCk&&window.__rbCk.dati(" + JSON.stringify(o) + ")"); } }
   function stato(t) { ui({ tipo: "msg", msg: t }); }
-  function libreria() { if (!S.libOk) { js("if(!window.__rbCk){(" + D.lib + ")(" + JSON.stringify(D.info) + ");}"); S.libOk = true; } }
+  function libreria(forza) { if (!S.libOk || forza) { js("if(!window.__rbCk){(" + D.lib + ")(" + JSON.stringify(D.info) + ");}"); S.libOk = true; } }
   function occupato() {
     var menu = ["Console", "Main Menu", "Loading Menu", "RaceSex Menu", "MessageBoxMenu", "Journal Menu", "InventoryMenu", "ContainerMenu", "MapMenu"];
     for (var i = 0; i < menu.length; i++) { try { if (sp.Ui.isMenuOpen(menu[i])) return true; } catch (e) { } }
@@ -43,8 +46,10 @@
 
   // ------------------------------------------------------------------ oggetti: id del server <-> oggetto nel gioco
   function refDi(id, nuovo) {
-    var loc = (nuovo || id >= 0xff000000) ? ctx.toLocal(id) : id;
+    var dalServer = nuovo || id >= 0xff000000;
+    var loc = dalServer ? ctx.toLocal(id) : id;
     if (!loc) return null;
+    if (dalServer) S.loc[id] = loc;   // ricordato: quando il server lo elimina SkyMP lo dimentica subito, noi no
     var f = null; try { f = sp.Game.getFormEx(loc); } catch (e) { }
     if (!f) return null;
     var r = null; try { r = sp.ObjectReference.from(f); } catch (e) { }
@@ -63,7 +68,11 @@
   // raddrizzano da soli: prima di muoverli li rendo "fermi" (motion type keyframed), come quelli gia' modificati.
   function blocca(r) {
     var loc = 0; try { loc = r.getFormID(); } catch (x) { }
-    if (loc && !S.bloccati[loc]) { S.bloccati[loc] = 1; try { r.setMotionType(4, true); } catch (x) { } }
+    if (loc && !S.bloccati[loc]) {
+      S.bloccati[loc] = 1;
+      try { r.stopTranslation(); } catch (x) { }   // un eventuale scivolamento avviato da SkyMP riporterebbe il modello dov'era
+      try { r.setMotionType(4, true); } catch (x) { }
+    }
   }
   function metti(r, t) {
     var mosso = false;
@@ -83,6 +92,7 @@
         // spostamento del motore cambia la posizione ma non gira il modello.
         if (gira) { try { r.setAngle(t.rot[0], t.rot[1], t.rot[2]); } catch (e) { } }
         if (!fatto && sposta) r.setPosition(t.pos[0], t.pos[1], t.pos[2]);
+        programmaRidisegno(r);
         if (gira && S.logRot < 6) {   // nel registro: per capire se il gioco gira davvero l'oggetto
           S.logRot++;
           var d2 = trasf(r);
@@ -97,6 +107,7 @@
   // si "mira" con E) dove l'oggetto stava prima, finche' non lo ricarica: chi aveva spostato una scaletta ci passava
   // attraverso mentre gli altri ci salivano, e i contenitori a volte non si aprivano. Spegnere e riaccendere l'oggetto lo
   // ricarica al posto giusto. Si fa quando ha smesso di muoversi, al massimo 3 volte in 30 secondi per oggetto.
+  // Vale per gli statici (scale, pedane...): bauli, porte, mobili e il resto li ridisegna gia' programmaRidisegno.
   function rinfresca(id, tra) {
     var q = S.rinf[id], now = Date.now();
     if (q && q.fase >= 0) { q.t = now + (tra || 400); return; }
@@ -111,12 +122,134 @@
       if (S.inModifica === id || (S.appoggio && S.appoggio.id === id)) { q.t = now + 400; continue; }
       var r = refDi(id, id >= 0xff000000);
       if (!r) { q.fase = -1; continue; }
+      if (q.fase === 0 && !SI_RIDISEGNANO[tipoDi(r)]) { q.fase = -1; continue; }   // gli altri li ridisegna gia' programmaRidisegno (o li ricrea il server)
       var e = S.M[id];
       try {
         if (q.fase === 0) { if (r.isDisabled()) { q.fase = -1; continue; } r.disable(false); q.fase = 1; q.t = now + 120; }
         else { if (!(e && e.h)) r.enable(false); q.fase = -1; }
       } catch (x) { q.fase = -1; }
     }
+  }
+  // Ridisegno: contenitori (bauli), porte, mobili, attivatori... dopo lo spostamento possono restare disegnati dove erano
+  // (il gioco aggiorna i dati ma non il modello): quando smetti di muoverli li spengo e riaccendo un attimo, cosi' il gioco
+  // li ricarica nel posto nuovo. Gli statici (case, muri, rocce) si ridisegnano gia' da soli e non lampeggiano.
+  var SI_RIDISEGNANO = { 34: 1 };   // 34 = statico
+  function locDi(r) { try { return r.getFormID(); } catch (e) { return 0; } }
+  function tipoDi(r) { try { var b = r.getBaseObject(); return b ? b.getType() : 0; } catch (e) { return 0; } }
+  function programmaRidisegno(r, ritardo) {
+    var loc = locDi(r), tipo = tipoDi(r);
+    if (!loc || SI_RIDISEGNANO[tipo]) return;
+    if ((D.ricrea || []).indexOf(tipo) >= 0 && (ctx.toRemote(loc) >>> 0) >= 0xff000000) return;   // bauli, porte... aggiunti da voi: li ricrea il server nel punto nuovo
+    var x = S.ridisegna[loc];
+    if (x && x.fase === 1) { x.ancora = true; return; }   // e' spento proprio ora: lo ridisegno di nuovo dopo
+    S.ridisegna[loc] = { fase: 0, t: Date.now() + (ritardo || 400) };   // 400 ms dopo l'ultimo spostamento (non mentre trascini)
+  }
+  function inUso(loc) {   // l'oggetto lo sta spegnendo/accendendo qualcos'altro (misura del suolo, lampeggio)
+    return (S.appoggio && S.appoggio.loc === loc) || (S.lampeggia && S.lampeggia.loc === loc);
+  }
+  function ridisegni(now) {
+    for (var k in S.ridisegna) {
+      var x = S.ridisegna[k], loc = Number(k);
+      if (now < x.t) continue;
+      var r = refLocale(loc);   // l'oggetto del gioco si riprende ogni volta dall'ID: tenuto da un giro all'altro non vale piu'
+      if (!r) { delete S.ridisegna[k]; continue; }
+      if (x.fase === 1) {
+        try { r.enable(false); } catch (e) { }
+        if (x.ancora) { x.ancora = false; x.fase = 0; x.t = now + 400; } else delete S.ridisegna[k];
+        continue;
+      }
+      if (inUso(loc)) { x.t = now + 300; continue; }
+      var fatti = (S.ridisegnati[k] || []).filter(function (t) { return now - t < 10000; });
+      S.ridisegnati[k] = fatti;
+      if (fatti.length >= 3) { delete S.ridisegna[k]; continue; }   // non piu' di 3 volte ogni 10 secondi
+      var spento = true; try { spento = r.isDisabled(); } catch (e) { }
+      if (spento) { delete S.ridisegna[k]; continue; }   // nascosto (o non c'e' piu'): non lo riaccendo
+      try { r.disable(false); } catch (e) { }
+      fatti.push(now); x.fase = 1; x.t = now + 150;
+    }
+  }
+  // ------------------------------------------------------------------ serrature (porte e contenitori chiusi a chiave)
+  // Il server decide chi apre (mp.onActivate controlla la chiave). Qui la serratura si vede: per chi non ha la chiave
+  // l'oggetto e' chiuso con il livello giusto (o "serve la chiave"), e premendo E parte il minigioco di scasso di Skyrim.
+  // SkyMP di suo apre tutte le serrature e fa passare le attivazioni dal server: qui le richiudo e le rimetto come prima.
+  function idServer(loc) { return loc >= 0xff000000 ? (ctx.toRemote(loc) >>> 0) : loc; }
+  function riceviSerrature(d) {
+    var nuove = {};
+    (d.lista || []).forEach(function (x) { nuove[x.i] = x; });
+    for (var k in S.serr) if (!nuove[k]) rimettiSerratura(Number(k));   // serratura tolta: torna come la vuole SkyMP
+    S.serr = nuove;
+    if (d.tasto) S.tastoSerr = Number(d.tasto) || 38;
+    S.serrT = 0;
+  }
+  function rimettiSerratura(id) {
+    var r = refDi(id); if (!r) return;
+    var loc = locDi(r); if (!S.serrLoc[loc]) return;
+    delete S.serrLoc[loc];
+    try { if (r.isLocked()) r.lock(false, false); } catch (e) { }
+    try { r.blockActivation(true); } catch (e) { }
+  }
+  function serrature(now) {
+    if (now - S.serrT < 250) return;
+    S.serrT = now;
+    for (var k in S.serr) {
+      var e = S.serr[k], id = Number(k);
+      var r = refDi(id); if (!r) continue;
+      var carico = false; try { carico = r.is3DLoaded(); } catch (x) { } if (!carico) continue;
+      var loc = locDi(r);
+      if (S.scasso && S.scasso.loc === loc) continue;                         // minigioco in corso
+      if (S.scassoOk[id] && now - S.scassoOk[id] < 4000) continue;            // scassinato: aspetto la conferma del server
+      var chiusa = e.c && !e.a && !e.k;
+      try {
+        if (chiusa) {
+          var lv = e.s ? e.l : 255;   // 255 = "serve la chiave": non si puo' scassinare
+          var riapplica = !S.serrLoc[loc] || !r.isLocked();
+          if (!r.isLocked()) r.lock(true, false);
+          if (r.getLockLevel() !== lv) r.setLockLevel(lv);
+          if (riapplica) { r.blockActivation(false); S.serrLoc[loc] = 1; }   // E apre il minigioco (o "serve la chiave") del gioco
+        } else if (S.serrLoc[loc]) {
+          delete S.serrLoc[loc];
+          if (r.isLocked()) r.lock(false, false);
+          r.blockActivation(true);   // come lo vuole SkyMP: l'apertura passa dal server
+        }
+      } catch (x) { }
+    }
+  }
+  function grimaldelli() { try { return sp.Game.getPlayer().getItemCount(sp.Game.getFormEx(0xA)); } catch (e) { return 0; } }
+  function inizioScasso() {
+    var cr = null; try { cr = sp.Game.getCurrentCrosshairRef(); } catch (e) { }
+    if (!cr) return;
+    var loc = locDi(cr), id = idServer(loc);
+    if (!id || !S.serr[id]) return;
+    var n = grimaldelli();
+    S.scasso = { id: id, loc: loc, prima: n, ultimo: n, rotti: 0 };
+    try { cr.blockActivation(true); } catch (e) { }   // se riesce, il gioco aprirebbe da solo una copia finta: l'apertura vera la fa il server
+  }
+  function contaGrimaldelli() {
+    var m = S.scasso; if (!m) return;
+    var c = grimaldelli();
+    if (c < m.ultimo) m.rotti += m.ultimo - c;
+    m.ultimo = c;
+  }
+  function fineScasso() {
+    var m = S.scasso; if (!m) return;
+    S.scasso = null;
+    contaGrimaldelli();
+    var r = refLocale(m.loc), ok = false; try { ok = !!r && !r.isLocked(); } catch (e) { }
+    manda({ op: "scasso", id: m.id, ok: ok ? 1 : 0, usati: m.rotti });
+    if (ok) { S.scassoOk[m.id] = Date.now(); dbg("scasso riuscito: " + hex(m.id) + " (grimaldelli rotti " + m.rotti + ")"); }
+    else { delete S.serrLoc[m.loc]; }   // non riuscito: al prossimo giro torna chiuso con il minigioco pronto
+  }
+  function tastoSerratura(now) {
+    var giu = premuto(S.tastoSerr);
+    if (giu && !S.giuSerr && (!S.aperto || S.libero) && !occupato()) {
+      var foc = false; try { foc = sp.browser.isFocused(); } catch (e) { }
+      if (!foc) {   // non mentre si scrive in chat
+        var cr = null; try { cr = sp.Game.getCurrentCrosshairRef(); } catch (e) { }
+        var id = cr ? idServer(locDi(cr)) : 0;
+        if (id && S.serr[id]) manda({ op: "serratura_gira", id: id });
+      }
+    }
+    S.giuSerr = giu;
   }
   function giocatore() { try { return sp.Game.getPlayer(); } catch (e) { return null; } }
   function avanti(pl) { var a = pl.getAngleZ() * Math.PI / 180; return [Math.sin(a), Math.cos(a)]; }
@@ -131,7 +264,7 @@
     S.sporco = true;
   }
   function unaVolta(e) {   // oggetto tolto dall'elenco: torna com'era (originale) o e' stato eliminato (nuovo)
-    if (e.d) return;
+    if (e.d) { togliCopiaLocale(e.i); return; }
     var r = refDi(e.i, false); if (!r) return;
     try { if ((S.noi[e.i] || e.eraNascosto) && r.isDisabled()) r.enable(false); } catch (x) { }
     delete S.noi[e.i];
@@ -142,6 +275,7 @@
     if (S.inModifica === e.i && !e.h) return;   // lo sta modificando questo admin: non lo rimetto dov'era (nascosto invece si')
     if (e.h) { try { if (!r.isDisabled()) { r.disable(false); } S.noi[e.i] = 1; } catch (x) { } return; }
     try { if (S.noi[e.i] && r.isDisabled()) r.enable(false); delete S.noi[e.i]; } catch (x) { }
+    if (e.n) accendiSeBloccato(e, r);
     var carico = false; try { carico = r.is3DLoaded(); } catch (x) { }
     if (!carico) return;
     if (e.p && e.r && metti(r, { pos: e.p, rot: e.r, scala: e.s || 1 })) rinfresca(e.i);
@@ -156,6 +290,103 @@
     }
   }
 
+  // ------------------------------------------------------------------ oggetti creati dal server: copie rimaste nel gioco
+  function refLocale(loc) { var f = null; try { f = sp.Game.getFormEx(loc); } catch (e) { } if (!f) return null; try { return sp.ObjectReference.from(f); } catch (e) { return null; } }
+  // oggetto eliminato dal server: SkyMP cancella la sua copia nel gioco, ma un oggetto "persistente" puo' restare visibile
+  // finche' la zona non si ricarica. Lo spengo io, con l'ID locale che mi ero segnato.
+  function togliCopiaLocale(id) {
+    var loc = S.loc[id] || ctx.toLocal(id);
+    delete S.loc[id]; delete S.basi[id]; delete S.spento[id];
+    if (!loc) return;
+    delete S.ridisegna[loc];   // non riaccenderlo dopo (tornerebbe visibile una copia che non c'e' piu')
+    var r = refLocale(loc); if (!r) return;
+    try { r.disable(false); } catch (e) { }
+    try { r.delete(); } catch (e) { }
+  }
+  // oggetto nuovo (non nascosto) che nel gioco resta spento: SkyMP non ha finito di farlo comparire. Dopo 8 secondi lo accendo io.
+  function accendiSeBloccato(e, r) {
+    var spento = false; try { spento = r.isDisabled(); } catch (x) { return; }
+    if (!spento) { delete S.spento[e.i]; return; }
+    var loc = locDi(r);
+    if (inUso(loc) || S.ridisegna[loc]) return;
+    var now = Date.now();
+    if (!S.spento[e.i]) { S.spento[e.i] = now; return; }
+    if (now - S.spento[e.i] < 8000) return;
+    delete S.spento[e.i];
+    try { r.enable(false); } catch (x) { }
+    dbg("oggetto " + hex(e.i) + " (locale " + hex(loc) + ") era rimasto spento nel gioco: acceso");
+  }
+  // Copie "fantasma": se SkyMP ricrea nel gioco un oggetto del server, la copia vecchia puo' restare visibile, ferma dove era
+  // comparsa, senza collegamento col server (non si apre, non si sposta). Ogni 2 secondi cerco, vicino agli oggetti creati
+  // col Creation Kit, copie con la stessa base che il server non conosce, e le tolgo.
+  function copieVicine(base, p, raggio) {
+    var out = [], pl = giocatore(), cell = null; try { cell = pl.getParentCell(); } catch (e) { }
+    if (!cell) return out;
+    var ty = 0; try { var bf = sp.Game.getFormEx(base); ty = bf ? bf.getType() : 0; } catch (e) { }
+    var n = 0; try { n = cell.getNumRefs(ty); } catch (e) { }
+    if (n > 8000) n = 8000;
+    for (var i = 0; i < n; i++) {
+      var r = null; try { r = cell.getNthRef(i, ty); } catch (e) { }
+      if (!r) continue;
+      try {
+        var b = r.getBaseObject(); if (!b || b.getFormID() !== base) continue;
+        var x = r.getPositionX(), y = r.getPositionY(), z = r.getPositionZ();
+        if (Math.abs(x - p[0]) > raggio || Math.abs(y - p[1]) > raggio) continue;
+        out.push({ r: r, loc: r.getFormID(), x: x, y: y, z: z, dis: r.isDisabled() });
+      } catch (e) { }
+    }
+    return out;
+  }
+  function baseDi(e) {
+    if (e.b) return e.b;
+    if (S.basi[e.i]) return S.basi[e.i];
+    var r = refDi(e.i, true), b = 0; try { b = r ? r.getBaseObject().getFormID() : 0; } catch (x) { }
+    if (b) S.basi[e.i] = b;
+    return b;
+  }
+  function fantasmi(now) {
+    if (now - S.fantT < 2000 || now - S.avvio < 15000) return;
+    S.fantT = now;
+    var pl = giocatore(); if (!pl) return;
+    var px = pl.getPositionX(), py = pl.getPositionY(), visti = {};
+    for (var k in S.M) {
+      var e = S.M[k];
+      if (!e || !e.n || !e.p || Math.abs(e.p[0] - px) > 6000 || Math.abs(e.p[1] - py) > 6000) continue;
+      var mio = ctx.toLocal(e.i); if (!mio) continue;   // SkyMP non l'ha ancora creato qui (o non risponde): niente confronto
+      var base = baseDi(e); if (!base || base === SONDA) continue;
+      var copie = copieVicine(base, e.p, 3000);
+      for (var c = 0; c < copie.length; c++) {
+        var o = copie[c];
+        if (visti[o.loc] || o.loc === mio || o.loc < 0xff000000 || o.dis) continue;
+        visti[o.loc] = 1;
+        if (ctx.toRemote(o.loc)) continue;   // e' un altro oggetto del server
+        if (inUso(o.loc)) continue;
+        try { o.r.disable(false); } catch (x) { }
+        try { o.r.delete(); } catch (x) { }
+        dbg("copia fantasma tolta: base " + hex(base) + ", copia locale " + hex(o.loc) + " ferma a " + [o.x, o.y, o.z].map(Math.round).join(",") + " (l'oggetto vero e' " + hex(e.i) + ", locale " + hex(mio) + ")");
+      }
+    }
+  }
+  // Registro di controllo (creation-kit-log.txt): per gli oggetti creati, dove sono nel gioco e quante copie ci sono vicino
+  function diagnosi(id, quando) {
+    if (S.nDiag >= 40) return;
+    S.nDiag++;
+    var loc = ctx.toLocal(id), r = loc ? refLocale(loc) : null, e = S.M[id], t = "oggetto " + hex(id) + " " + quando + ": ";
+    if (!r) { dbg(t + "non c'e' nel gioco (locale " + hex(loc) + ")"); return; }
+    var info = "";
+    try { info = "locale " + hex(loc) + " base " + hex(r.getBaseObject().getFormID()) + " tipo " + tipoDi(r) + " pos " + trasf(r).pos.map(Math.round).join(",") + " rot " + trasf(r).rot.map(Math.round).join(",") + (r.isDisabled() ? " SPENTO" : "") + (r.is3DLoaded() ? "" : " (modello non caricato)"); } catch (x) { info = "errore " + x; }
+    if (e && e.p) info += " | salvato " + e.p.map(Math.round).join(",");
+    var copie = []; try { copie = copieVicine(r.getBaseObject().getFormID(), trasf(r).pos, 3000); } catch (x) { }
+    info += " | copie con la stessa base vicino: " + copie.length + (copie.length ? " (" + copie.map(function (o) { return hex(o.loc) + (o.loc === loc ? "=questo" : (ctx.toRemote(o.loc) ? "=server " + hex(ctx.toRemote(o.loc)) : "=SENZA SERVER")) + (o.dis ? " spento" : "") + " a " + [o.x, o.y, o.z].map(Math.round).join(","); }).join("; ") + ")" : "");
+    dbg(t + info);
+  }
+  function diagnosiDopo(id, ms, quando) { if (id >= 0xff000000) S.diag.push({ id: id, t: Date.now() + ms, quando: quando }); }
+  function diagnosiAvanti(now) {
+    var resto = [];
+    S.diag.forEach(function (d) { if (now >= d.t) diagnosi(d.id, d.quando); else resto.push(d); });
+    S.diag = resto;
+  }
+
   // ------------------------------------------------------------------ scegliere un oggetto
   function infoLocale(r) {
     var b = null, nome = "", dist = 0;
@@ -165,7 +396,7 @@
     var dis = false; try { dis = r.isDisabled(); } catch (e) { }
     return { nome: nome, dist: dist, pos: t.pos, rot: t.rot, scala: t.scala, disattivo: dis, base: b ? b.getFormID() : 0 };
   }
-  function lampeggia(r, n) { try { S.lampeggia = { r: r, n: n || 4, t: 0, eraOff: r.isDisabled() }; } catch (e) { } }
+  function lampeggia(r, n) { try { S.lampeggia = { loc: locDi(r), n: n || 4, t: 0, eraOff: r.isDisabled() }; } catch (e) { } }
   function scegliRef(r, zitto) {
     var loc = 0; try { loc = r.getFormID(); } catch (e) { }
     if (!loc) return false;
@@ -223,7 +454,7 @@
     });
     manda({ op: "vicini", lista: lista });
   }
-  function davanti() {   // l'oggetto piu' vicino alla direzione in cui guardi
+  function davanti(zitto) {   // l'oggetto piu' vicino alla direzione in cui guardi
     var pl = giocatore(); if (!pl) return false;
     var l = riferimentiVicini(4000);
     var az = pl.getAngleZ() * Math.PI / 180, ax = 0; try { ax = pl.getAngleX() * Math.PI / 180; } catch (e) { }   // AngleX del giocatore = quanto guarda in basso
@@ -238,13 +469,13 @@
       if (v < bestV) { bestV = v; best = o; }
     });
     if (!best) return false;
-    return scegliRef(best.r);
+    return scegliRef(best.r, zitto);
   }
-  function mirino() {
+  function mirino(zitto) {
     var r = null; try { r = sp.Game.getCurrentCrosshairRef(); } catch (e) { }
     if (!r) return false;
     try { var b = r.getBaseObject(); if (b && TIPI_NO[b.getType()]) return false; } catch (e) { }
-    return scegliRef(r);
+    return scegliRef(r, zitto);
   }
   function selRef() { return S.sel ? refDi(S.sel.id, S.sel.id >= 0xff000000) : null; }
   function davantiAMe(dist) {
@@ -270,59 +501,111 @@
     S.sporco = true;
     S.inizio = { pos: c.pos, rot: c.rot, scala: c.scala };
     S.inModifica = null; ultimaAnteprima = null;
+    if ((S.nSalvati[id] = (S.nSalvati[id] || 0) + 1) <= 3) diagnosiDopo(id, 1500, "dopo lo spostamento");   // solo i primi 3 per oggetto
     rinfresca(id, 600);
   }
   function salvaSeServe() { if (ultimaAnteprima && S.sel && ultimaAnteprima.id === S.sel.id) salva(ultimaAnteprima); }
 
-  // ------------------------------------------------------------------ appoggia al suolo
-  // Skyrim Platform non sa dire quanto e' alto il terreno in un punto: lascio cadere una moneta (oggetto con la fisica)
-  // sopra l'oggetto, che intanto nascondo un attimo cosi' la moneta non ci si ferma sopra. Dove si ferma la moneta c'e' il
-  // suolo (terreno, roccia, pavimento...). Poi l'oggetto torna visibile con la base a quell'altezza.
+  // ------------------------------------------------------------------ misurare il suolo
+  // Skyrim Platform non sa dire quanto e' alto il terreno in un punto: lascio cadere una moneta (oggetto con la fisica) e
+  // guardo dove si ferma: li' c'e' il suolo (terreno, roccia, pavimento, tavolo...). Parte poco sopra di te (fuori 220 unita',
+  // dentro le case 100, cosi' non finisce sopra il tetto o il soffitto). Se rotola via da un pendio vale l'altezza piu' bassa
+  // che ha toccato quando era ancora sopra il punto. Se non trova niente (cade nel vuoto, non si muove) risponde null.
   var SONDA = 0xf;   // moneta d'oro
-  var APPOGGIA_DA_SOLI = { CONT: 1, FURN: 1, MISC: 1, LIGH: 1, ALCH: 1, WEAP: 1, ARMO: 1, BOOK: 1, INGR: 1, SLGM: 1, KEYM: 1, AMMO: 1, SCRL: 1 };
+  function interno() { try { var c = giocatore().getParentCell(); return !!(c && c.isInterior()); } catch (e) { return false; } }
+  function partenzaSonda(z) { var pz = z; try { pz = Math.max(z, giocatore().getPositionZ()); } catch (e) { } return pz + (interno() ? 100 : 220); }
+  function misuraSuolo(x, y, z0, fine) {
+    var pl = giocatore(), sonda = null;
+    try { sonda = pl.placeAtMe(sp.Game.getFormEx(SONDA), 1, false, false); } catch (e) { }
+    if (!sonda) { fine(null, "non riesco a creare la moneta"); return null; }
+    var M = { loc: locDi(sonda), x: x, y: y, z0: z0, fine: fine, t0: Date.now(), via: 0, minZ: null, zFerma: null, tFerma: 0, fatto: false };
+    var parti = function () { if (!M.via) M.via = Date.now(); };
+    S.misure.push(M);
+    try { var p = sonda.setPosition(x, y, z0); if (p && typeof p.then === "function") p.then(parti, parti); else parti(); } catch (e) { parti(); }
+    return M;
+  }
+  function chiudiMisura(M, z, perche) {
+    M.fatto = true;
+    var so = refLocale(M.loc);
+    if (so) { try { so.disable(false); } catch (e) { } try { so.delete(); } catch (e) { } }
+    try { M.fine(z, perche || ""); } catch (e) { dbg("misura del suolo: " + e); }
+  }
+  function misureAvanti(now) {
+    var lista = S.misure.slice();
+    for (var i = 0; i < lista.length; i++) {
+      var M = lista[i];
+      if (M.fatto) continue;
+      if (!M.via) { if (now - M.t0 > 3000) chiudiMisura(M, null, "la moneta non e' partita"); continue; }
+      // a volte il gioco non risponde per qualche istante (anche la versione di prima lo ignorava): si riprova al giro dopo
+      var x = M.x, y = M.y, z = null;
+      var so = refLocale(M.loc);   // la moneta si riprende dal suo ID a ogni giro (l'oggetto del giro prima non vale piu')
+      try { x = so.getPositionX(); y = so.getPositionY(); z = so.getPositionZ(); } catch (e) { if (!M.errore) { M.errore = 1; dbg("misura del suolo: posizione della moneta non letta (" + e + "), riprovo"); } }
+      if (typeof z !== "number" || !isFinite(z) || typeof x !== "number" || typeof y !== "number") {
+        if (now - (M.letta || M.via) > 2500) chiudiMisura(M, null, "moneta sparita");
+        continue;
+      }
+      M.letta = now;
+      if (M.z0 - z > 2500) { chiudiMisura(M, null, "sotto non c'e' niente (la moneta continua a cadere)"); continue; }
+      var sopra = Math.abs(x - M.x) < 25 && Math.abs(y - M.y) < 25;
+      if (sopra && M.z0 - z > 2 && (M.minZ === null || z < M.minZ)) M.minZ = z;
+      if (M.zFerma === null || Math.abs(z - M.zFerma) > 1) { M.zFerma = z; M.tFerma = now; }
+      if (now - M.tFerma >= 300 && now - M.via >= 300) {   // ferma da 300 ms
+        if (M.z0 - z <= 2) { if (now - M.via >= 1500) chiudiMisura(M, null, "la moneta non e' caduta"); continue; }
+        chiudiMisura(M, sopra ? z : M.minZ, sopra ? "" : "rotolata via");
+        continue;
+      }
+      if (now - M.via > 5000) chiudiMisura(M, !sopra ? M.minZ : null, "tempo scaduto");
+    }
+    S.misure = S.misure.filter(function (M) { return !M.fatto; });
+  }
+
+  // ------------------------------------------------------------------ appoggia al suolo (pulsante e tasto G)
+  // L'oggetto selezionato sparisce un attimo (cosi' la moneta non ci si ferma sopra) e torna con la base sul suolo.
   function appoggia() {
     if (S.appoggio) return;
     if (!S.sel) return;
     var r = selRef(), carico = false; try { carico = r && r.is3DLoaded(); } catch (e) { }
     if (!carico) { stato("L'oggetto non è caricato vicino a te."); return; }
     salvaSeServe();
-    var t = trasfArr(trasf(r)), pl = giocatore(), sonda = null;
-    try { sonda = pl.placeAtMe(sp.Game.getFormEx(SONDA), 1, false, false); } catch (e) { }
-    if (!sonda) { stato("Non riesco a misurare il terreno qui."); return; }
-    var z0 = Math.max(t.pos[2], pl.getPositionZ()) + 1200;
-    try { sonda.setPosition(t.pos[0], t.pos[1], z0); } catch (e) { }
+    var t = trasfArr(trasf(r));
     S.inModifica = S.sel.id;   // il giro non lo rimette visibile mentre misuro
     S.lampeggia = null;
+    S.appoggio = { id: S.sel.id, loc: locDi(r), t: t };
     try { r.disable(false); } catch (e) { }
-    S.appoggio = { id: S.sel.id, r: r, sonda: sonda, t: t, inizio: Date.now(), ultimaZ: z0, z0: z0, ferma: 0, controllo: 0, riprova: 0 };
-    stato("Misuro il terreno sotto l'oggetto…");
+    var locA = S.appoggio.loc;
+    var M = misuraSuolo(t.pos[0], t.pos[1], partenzaSonda(t.pos[2]), function (z, perche) {
+      var A = S.appoggio; S.appoggio = null;
+      var ra = refLocale(locA); try { if (ra) ra.enable(false); } catch (e) { }   // ripreso dall'ID: l'oggetto di qualche giro fa non vale piu'
+      if (!ra) dbg("appoggia: l'oggetto " + hex(locA) + " non c'e' piu' nel gioco dopo la misura");
+      S.inModifica = null;
+      if (!A) return;
+      if (z === null || !S.sel || S.sel.id !== A.id) {
+        stato("Non sono riuscito a trovare il suolo qui sotto: abbassalo a mano.");
+        dbg("appoggia " + hex(A.id) + ": suolo non trovato (" + perche + ")");
+        return;
+      }
+      var nt = { pos: [A.t.pos[0], A.t.pos[1], arr(z, 10)], rot: A.t.rot, scala: A.t.scala };
+      anteprima(nt); salva(nt);
+      dbg("appoggiato al suolo " + hex(A.id) + ": z " + Math.round(A.t.pos[2]) + " -> " + Math.round(z) + (perche ? " (" + perche + ")" : ""));
+      ui({ tipo: "locale", forza: true, sel: { id: A.id, base: S.sel.base, nome: S.sel.nome, pos: nt.pos, rot: nt.rot, scala: nt.scala } });
+      stato("Appoggiato al suolo e salvato per tutti.");
+    });
+    if (M) stato("Misuro il terreno sotto l'oggetto…");
   }
-  function appoggioAvanti(now) {
-    var A = S.appoggio;
-    if (now - A.controllo < 100) return;
-    A.controllo = now;
-    // La moneta appena creata a volte non si lascia spostare subito (resta ai piedi del giocatore e "trova" il suolo li':
-    // contenitori lasciati a mezz'aria). Finche' non e' sopra l'oggetto la rimetto li', poi si misura.
-    var sx = A.t.pos[0], sy = A.t.pos[1]; try { sx = A.sonda.getPositionX(); sy = A.sonda.getPositionY(); } catch (e) { }
-    if (Math.abs(sx - A.t.pos[0]) > 40 || Math.abs(sy - A.t.pos[1]) > 40) {
-      if (++A.riprova <= 20) { try { A.sonda.setPosition(A.t.pos[0], A.t.pos[1], A.z0); } catch (e) { } A.inizio = now; A.ultimaZ = A.z0; A.ferma = 0; return; }
-      A.inizio = now - 7000; A.ferma = 0;   // non si sposta: si rinuncia
-    }
-    var z = A.ultimaZ; try { z = A.sonda.getPositionZ(); } catch (e) { }
-    if (Math.abs(z - A.ultimaZ) < 0.5 && now - A.inizio > 400) A.ferma++; else A.ferma = 0;
-    A.ultimaZ = z;
-    var finito = A.ferma >= 3, scaduto = now - A.inizio > 6000;
-    if (!finito && !scaduto) return;
-    S.appoggio = null;
-    try { A.sonda.disable(false); A.sonda.delete(); } catch (e) { }
-    try { A.r.enable(false); } catch (e) { }
-    S.inModifica = null;
-    if (!finito || !S.sel || S.sel.id !== A.id) { stato("Non sono riuscito a trovare il suolo qui sotto: abbassalo a mano."); return; }
-    var nt = { pos: [A.t.pos[0], A.t.pos[1], arr(z, 10)], rot: A.t.rot, scala: A.t.scala };
-    anteprima(nt); salva(nt);
-    dbg("appoggiato al suolo " + (A.id >>> 0).toString(16) + ": z " + Math.round(A.t.pos[2]) + " -> " + Math.round(z));
-    ui({ tipo: "locale", forza: true, sel: { id: A.id, base: S.sel.base, nome: S.sel.nome, pos: nt.pos, rot: nt.rot, scala: nt.scala } });
-    stato("Appoggiato al suolo e salvato per tutti.");
+  // Un punto davanti a te, gia' all'altezza del suolo: per gli oggetti nuovi e per "Mettilo davanti a me".
+  // fatto(pos, suoloTrovato) arriva quando la moneta si e' fermata (circa mezzo secondo), oppure subito se non si puo' misurare.
+  function davantiAlSuolo(fatto) {
+    var pos = davantiAMe(D.distanza);
+    if (!D.suolo) { fatto(pos, false); return; }
+    if (S.piazzando) { stato("Sto ancora cercando il suolo per l'oggetto di prima…"); return; }
+    S.piazzando = true;
+    var M = misuraSuolo(pos[0], pos[1], partenzaSonda(pos[2]), function (z, perche) {
+      S.piazzando = null;
+      if (z !== null) pos[2] = arr(z, 10);
+      else dbg("suolo davanti non trovato (" + perche + "): uso la tua altezza");
+      fatto(pos, z !== null);
+    });
+    if (M) stato("Cerco il suolo davanti a te…");
   }
 
   // ------------------------------------------------------------------ volo: staccati dal personaggio
@@ -349,10 +632,26 @@
 
   // ------------------------------------------------------------------ il menu
   function apri() {
-    libreria();
-    js("window.__rbCk.show()");
+    libreria(true);   // a ogni apertura: se la pagina del browser e' stata ricaricata il menu non c'e' piu' e va rimesso
+    js("window.__rbCk&&window.__rbCk.show()");
     try { sp.browser.setVisible(true); sp.browser.setFocused(true); } catch (e) { }
     S.aperto = true; S.libero = false; S.hT = 0;
+    S.mostrato = false; S.apriT = Date.now(); S.riprova = 0;
+  }
+  // il menu risponde "mostrato" appena e' sullo schermo; se non risponde lo rimetto da capo una volta, poi lo scrivo nel registro
+  function controllaApertura(now) {
+    if (!S.aperto || S.mostrato || !S.apriT || now - S.apriT < 1500) return;
+    if (!S.riprova) {
+      S.riprova = 1; S.apriT = now;
+      dbg("il menu non ha risposto nel browser: lo rimetto da capo");
+      js("try{window.__rbCk&&window.__rbCk.hide();}catch(e){} var x=document.getElementById('rbCk'); if(x&&x.parentNode)x.parentNode.removeChild(x); window.__rbCk=undefined;");
+      libreria(true); js("window.__rbCk&&window.__rbCk.show()");
+      try { sp.browser.setVisible(true); sp.browser.setFocused(true); } catch (e) { }
+      return;
+    }
+    S.apriT = 0;
+    dbg("il menu non si apre nel browser nemmeno al secondo tentativo");
+    nota("Creation Kit: il menu non si apre. Premi Esc, poi F2 (mostra l'interfaccia) e di nuovo " + D.info.tasto + ".");
   }
   function chiudi() {
     salvaSeServe();
@@ -363,6 +662,7 @@
   function esegui(m) {
     var op = m.op, r;
     if (op === "chiudi") { chiudi(); return; }
+    if (op === "mostrato") { S.mostrato = true; if ((S.nAperti = (S.nAperti || 0) + 1) <= 30) dbg("menu aperto" + (S.riprova ? " (al secondo tentativo)" : "")); return; }
     if (op === "anteprima") { anteprima(m); return; }
     if (op === "salva") { salva(m); return; }
     if (op === "volo") { volo(!S.volo); return; }
@@ -376,9 +676,14 @@
     if (op === "quiDavanti") {
       if (!S.sel) return; r = selRef();
       var t = r ? trasfArr(trasf(r)) : null; if (!t) { stato("L'oggetto non è caricato vicino a te: usa 'Vai' dall'elenco delle modifiche."); return; }
-      var nt = { pos: davantiAMe(D.distanza), rot: t.rot, scala: t.scala };
-      anteprima(nt); salva(nt);
-      ui({ tipo: "locale", sel: Object.assign({}, S.sel, infoLocale(r), { id: S.sel.id }) });
+      var qid = S.sel.id;
+      davantiAlSuolo(function (pos) {
+        if (!S.sel || S.sel.id !== qid) return;
+        var nt = { pos: pos, rot: t.rot, scala: t.scala };
+        anteprima(nt); salva(nt);
+        var rq = selRef();
+        ui({ tipo: "locale", sel: Object.assign({}, S.sel, rq ? infoLocale(rq) : {}, { id: S.sel.id }) });
+      });
       return;
     }
     if (op === "duplica") {
@@ -399,10 +704,11 @@
       manda({ op: op, id: S.sel.id, prima: pr ? { pos: pr.pos, rot: pr.rot, scala: pr.scala, base: S.sel.base } : { base: S.sel.base } });
       return;
     }
-    if (op === "piazza") {
+    if (op === "piazza") {   // l'oggetto nuovo compare davanti a te, girato verso di te, con la base sul suolo
       var pl2 = giocatore(); if (!pl2) return;
       salvaSeServe();
-      manda({ op: "piazza", base: Number(m.base), pos: davantiAMe(D.distanza), rot: [0, 0, arr(((pl2.getAngleZ() + 180) % 360 + 360) % 360, 100)], scala: 1 });
+      var rotP = [0, 0, arr(((pl2.getAngleZ() + 180) % 360 + 360) % 360, 100)], baseP = Number(m.base);
+      davantiAlSuolo(function (pos, suolo) { manda({ op: "piazza", base: baseP, pos: pos, rot: rotP, scala: 1, suolo: suolo ? 1 : 0 }); });
       return;
     }
     if (op === "annulla") salvaSeServe();
@@ -424,7 +730,8 @@
         if (r && carico) { u.locale = infoLocale(r); if (!S.inizio) S.inizio = { pos: u.locale.pos, rot: u.locale.rot, scala: u.locale.scala }; }
       }
     }
-    if (u.tipo === "piazzato" && u.ogg) S.attendo = { id: u.ogg.id, t: Date.now(), tipo: u.ogg.tipo || "" };
+    if ((u.tipo === "piazzato" || u.ricreato) && u.ogg) S.attendo = { id: u.ogg.id, t: Date.now(), quando: u.ricreato ? "ricreato nel punto nuovo" : "appena comparso" };
+    if (u.ricreato && u.vecchio) { var vec = u.vecchio; S.diag = S.diag.filter(function (d) { return d.id !== vec; }); }   // il vecchio non c'e' piu': niente controllo su di lui
     if (u.tipo === "eliminato" && S.sel && S.sel.id === u.id) { S.sel = null; S.inizio = null; S.inModifica = null; }
     if (u.msg && !S.aperto) nota("Creation Kit: " + u.msg);
     ui(u);
@@ -437,6 +744,8 @@
     if (a[0] !== "rbCk") return;
     try { S.coda.push(JSON.parse(a[1])); } catch (x) { }
   });
+  sp.on("menuOpen", function (e) { if (!vivo()) return; try { if (e && e.name === "Lockpicking Menu") inizioScasso(); } catch (x) { } });
+  sp.on("menuClose", function (e) { if (!vivo()) return; try { if (e && e.name === "Lockpicking Menu") fineScasso(); } catch (x) { } });
   var errori = 0;
   sp.on("update", function () {
     if (!vivo()) return;
@@ -455,7 +764,7 @@
     var q = ctx.coda;
     while (q && q.length) {
       var pk = q.shift();
-      try { if (pk.t === "rbCkMondo") ricevi(pk.d); else if (pk.t === "rbCkUi") daServer(pk.d.ui); } catch (x) { if (errori++ < 5) dbg("pacchetto: " + x); }
+      try { if (pk.t === "rbCkMondo") ricevi(pk.d); else if (pk.t === "rbCkUi") daServer(pk.d.ui); else if (pk.t === "rbCkSerr") riceviSerrature(pk.d); } catch (x) { if (errori++ < 5) dbg("pacchetto: " + x); }
     }
     // tasto del menu (quando il menu e' aperto il tasto lo legge il browser)
     var giu = premuto(D.tasto);
@@ -465,12 +774,13 @@
       S.attesa = now; S.avvisato = false;
       manda({ op: "apri" });
       dbg("tasto premuto: chiedo il menu al server");
-      try { if (!mirino()) davanti(); } catch (e) { dbg("selezione: " + (e && e.stack || e)); }   // quello che guardi diventa subito l'oggetto da modificare
+      // quello che guardi diventa subito l'oggetto da modificare, senza farlo lampeggiare (sembrava che sparisse solo a guardarlo)
+      try { if (!mirino(true)) davanti(true); } catch (e) { dbg("selezione: " + (e && e.stack || e)); }
     }
     if (giu && !S.giu && S.aperto && S.libero && !occupato()) {   // torna nel menu (che era rimasto aperto)
       S.libero = false;
       try { sp.browser.setFocused(true); } catch (e) { }
-      try { if (!mirino()) davanti(); } catch (e) { }
+      try { if (!mirino(true)) davanti(true); } catch (e) { }
     }
     S.giu = giu;
     if (S.attesa && !S.avvisato && now - S.attesa > 5000) {
@@ -478,7 +788,12 @@
       nota("Creation Kit: il server non risponde. Il Creation Kit non è caricato nel mondo (vedi creation-kit-log.txt).");
       dbg("F8 premuto ma nessuna risposta dal server in 5 secondi");
     }
-    if (S.aperto && !S.libero) { var foc = true; try { foc = sp.browser.isFocused(); } catch (e) { } if (!foc) chiudi(); }
+    if (S.aperto && !S.libero) {
+      var foc = true; try { foc = sp.browser.isFocused(); } catch (e) { }
+      if (!foc && now - S.apriT < 1000) { try { sp.browser.setFocused(true); } catch (e) { } }   // appena aperto: il gioco a volte lo toglie un attimo
+      else if (!foc) { dbg("menu chiuso: il gioco gli ha tolto il fuoco (Esc o un'altra finestra)"); chiudi(); }
+    }
+    controllaApertura(now);
     while (S.coda.length) { try { esegui(S.coda.shift()); } catch (e) { stato("Errore: " + e); } }
     // il menu ha bisogno di sapere dove guardi (per "avanti" e "destra" quando sposti un oggetto)
     if (S.aperto && now - S.hT > 250) {
@@ -489,25 +804,27 @@
     // oggetto appena aggiunto: appena compare nel gioco diventa quello selezionato
     if (S.attendo) {
       var ra = refDi(S.attendo.id, true), carico = false; try { carico = ra && ra.is3DLoaded(); } catch (e) { }
-      if (carico) {
-        // contenitori, mobili e oggetti piccoli compaiono all'altezza dei tuoi piedi: se davanti il terreno scende restano
-        // a mezz'aria. Si appoggiano da soli al suolo appena compaiono (gli edifici no: li sistemi tu).
-        var giu = APPOGGIA_DA_SOLI[S.attendo.tipo];
-        S.attendo = null;
-        if (scegliRef(ra, true) && giu) S.autoAppoggio = now + 300;
-      }
+      if (carico) { diagnosiDopo(S.attendo.id, 1500, S.attendo.quando || "appena comparso"); S.attendo = null; scegliRef(ra, true); }
       else if (now - S.attendo.t > 10000) { S.attendo = null; stato("L'oggetto è stato aggiunto ma non lo vedo ancora: selezionalo da 'Vicini'."); }
     }
-    if (S.autoAppoggio && now >= S.autoAppoggio) { S.autoAppoggio = 0; appoggia(); }
-    if (S.appoggio) appoggioAvanti(now);
+    if (S.misure.length) misureAvanti(now);
+    if (S.scasso) contaGrimaldelli();
+    serrature(now);
+    tastoSerratura(now);
+    ridisegni(now);
+    if (S.diag.length) diagnosiAvanti(now);
+    fantasmi(now);
     rinfrescaAvanti(now);
     if (S.lampeggia && now - S.lampeggia.t > 220) {
-      var L = S.lampeggia; L.t = now;
-      try { if (L.n % 2 === 0) L.r.disable(false); else L.r.enable(false); } catch (e) { }
-      if (--L.n <= 0) { try { if (L.eraOff) L.r.disable(false); else L.r.enable(false); } catch (e) { } S.lampeggia = null; }
+      var L = S.lampeggia, lr = refLocale(L.loc); L.t = now;
+      if (!lr) S.lampeggia = null;
+      else {
+        try { if (L.n % 2 === 0) lr.disable(false); else lr.enable(false); } catch (e) { }
+        if (--L.n <= 0) { try { if (L.eraOff) lr.disable(false); else lr.enable(false); } catch (e) { } S.lampeggia = null; }
+      }
     }
     if (now - (S.giroT || 0) >= 100) { S.giroT = now; giro(); }
   }
-})(ctx, {"tasto":66,"distanza":250,"raggio":1500,"scalaMin":0.1,"scalaMax":10,"info":{"tasto":"F8","js":119,"raggio":1500,"scalaMin":0.1,"scalaMax":10},"lib":"function browserLib(INFO) {\n  var W = window, doc = document, d = null, tab = \"modifica\";\n  var V = { vista: null, sel: null, ogg: null, vicini: [], ris: null, mod: null, filtro: \"\", raggio: INFO.raggio, cat: \"\", gr: \"\", q: \"\", msg: \"\", annullabili: 0, recenti: [], h: 0, volo: false, vel: 1 };\n  // T = posizione/rotazione/scala dell'oggetto mentre lo modifichi (la verita' e' nel menu finche' stai lavorando)\n  var T = null, cambiato = 0, daSalvare = false, inviatoT = 0, daInviare = false, ult = Date.now();\n  var K = {}, ST = {};   // tasti premuti, levette trascinate\n  function send(o) { try { W.skyrimPlatform.sendMessage(\"rbCk\", JSON.stringify(o)); } catch (e) { } }\n  function esc(s) { return String(s === undefined || s === null ? \"\" : s).replace(/[&<>\"']/g, function (c) { return { \"&\": \"&amp;\", \"<\": \"&lt;\", \">\": \"&gt;\", '\"': \"&quot;\", \"'\": \"&#39;\" }[c]; }); }\n  function hx(n) { return (Number(n) >>> 0).toString(16); }\n  function r1(v) { return Math.round(v * 10) / 10; }\n  var TIPI = { STAT: \"struttura\", MSTT: \"struttura mobile\", FURN: \"arredo\", CONT: \"contenitore\", LIGH: \"luce\", ACTI: \"attivatore\", DOOR: \"porta\", FLOR: \"pianta\", TREE: \"albero\", MISC: \"oggetto\", WEAP: \"arma\", ARMO: \"armatura\", BOOK: \"libro\", ALCH: \"pozione\", INGR: \"ingrediente\" };\n  function tipo(t) { return TIPI[t] || t || \"\"; }\n  function nome3(gioco, it, ed) { return gioco || it || ed || \"\"; }\n  function css() {\n    if (doc.getElementById(\"rbCkCss\")) return;\n    var s = doc.createElement(\"style\"); s.id = \"rbCkCss\";\n    s.textContent =\n      \"#rbCk{position:fixed;right:12px;top:12px;bottom:12px;width:470px;display:flex;flex-direction:column;z-index:100001;font:15px Georgia,serif;color:#e9f1f2;background:rgba(10,18,22,0.93);border:2px solid #5fa8b0;border-radius:10px;box-shadow:0 0 24px #000;user-select:none}\" +\n      \"#rbCk h1{margin:0;padding:8px 10px;font-size:19px;border-bottom:1px solid #2c4a50;display:flex;align-items:center;gap:6px}\" +\n      \"#rbCk .tabs{display:flex;gap:3px;padding:6px 8px 0}#rbCk .tabs button{flex:1;font-size:14px;padding:9px 2px}\" +\n      \"#rbCk .corpo{overflow-y:auto;padding:10px 12px;flex:1}#rbCk .stato{padding:6px 12px;border-top:1px solid #2c4a50;min-height:18px;color:#9fe0e6;font-size:13px}\" +\n      \"#rbCk button{font:14px Georgia,serif;color:#e9f1f2;background:#173238;border:1px solid #5fa8b0;border-radius:5px;padding:8px 12px;cursor:pointer;min-height:34px}#rbCk button:hover{background:#21505a}#rbCk button.on{background:#2f7480}#rbCk button.rosso{border-color:#c0614f;background:#3d1d17}#rbCk button.rosso:hover{background:#5a2a20}#rbCk button:disabled{opacity:.4;cursor:default}\" +\n      \"#rbCk input,#rbCk select{font:13px Georgia,serif;color:#e9f1f2;background:#061014;border:1px solid #3e7077;border-radius:4px;padding:4px;user-select:text}\" +\n      \"#rbCk .pic{color:#93adb0;font-size:12px}#rbCk .riga{display:flex;gap:6px;align-items:center;margin:7px 0;flex-wrap:wrap}\" +\n      \"#rbCk .box{border:1px solid #2c4a50;border-radius:6px;padding:8px 10px;margin-bottom:10px;background:rgba(255,255,255,0.02)}#rbCk .box h2{margin:0 0 6px;font-size:15px;color:#9fe0e6}\" +\n      \"#rbCk .lista{max-height:52vh;overflow-y:auto;border:1px solid #2c4a50;margin-top:6px}\" +\n      \"#rbCk .ogg{display:flex;justify-content:space-between;gap:8px;padding:9px 10px;cursor:pointer;border-bottom:1px solid #12262b}#rbCk .ogg:hover{background:#173238}#rbCk .ogg.sel{background:#21505a}\" +\n      \"#rbCk .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:8px;background:#21505a;margin-left:6px}#rbCk .tag.n{background:#2d5a2a}#rbCk .tag.h{background:#5a2a20}\" +\n      \"#rbCk table{width:100%;border-collapse:collapse}#rbCk td{padding:4px 3px;border-bottom:1px solid #12262b;vertical-align:top}\" +\n      \"#rbCk .ed{display:flex;gap:12px;align-items:flex-start;justify-content:center;margin:6px 0}\" +\n      \"#rbCk .lev{position:relative;background:#061014;border:1px solid #3e7077;border-radius:8px;cursor:grab;touch-action:none}#rbCk .lev:active{cursor:grabbing}\" +\n      \"#rbCk .pomo{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#5fa8b0;box-shadow:0 0 8px #5fa8b0;pointer-events:none}\" +\n      \"#rbCk .lev .et{position:absolute;font-size:11px;color:#93adb0;pointer-events:none}\" +\n      \"#rbCk .barra{width:100%;height:46px;margin:2px 0 8px}#rbCk .barra .pomo{width:32px;height:32px;margin:-16px 0 0 -16px}\" +\n      \"#rbCkPunt{position:fixed;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 0 6px #000;z-index:100010;pointer-events:none;display:none}#rbCkPunt:after{content:'';position:absolute;left:8px;top:8px;width:6px;height:6px;border-radius:50%;background:#ffde59;box-shadow:0 0 0 1px #000}\" +\n      \"#rbCk .val{display:grid;grid-template-columns:60px repeat(3,1fr);gap:4px 6px;align-items:center;font-size:13px}#rbCk .val input{width:100%;box-sizing:border-box}\" +\n      \"#rbCk details summary{cursor:pointer;color:#9fe0e6;font-size:13px;margin-top:6px}\" +\n      \"#rbCk kbd{display:inline-block;font:12px Consolas,monospace;background:#173238;border:1px solid #3e7077;border-radius:3px;padding:0 4px;margin:0 1px}\" +\n      \"#rbCk .nome{font-size:18px;line-height:1.2}\";\n    doc.head.appendChild(s);\n  }\n  // ---------------------------------------------------------------- parti del menu\n  function testa() {\n    return \"<h1><span>Creation Kit</span><span style='flex:1'></span>\" +\n      \"<button data-op='volo' class='\" + (V.volo ? \"on\" : \"\") + \"' title='Ti stacchi dal personaggio: passi attraverso muri e terreno'>✈ Volo\" + (V.volo ? \" ON\" : \"\") + \"</button>\" +\n      \"<button data-op='libero' title='Il menu resta aperto e torni a muoverti. \" + esc(INFO.tasto) + \" per tornare qui'>🚶 Muoviti</button>\" +\n      \"<button data-op='annulla' \" + (V.annullabili ? \"\" : \"disabled\") + \" title='Annulla la tua ultima modifica'>↶\" + (V.annullabili ? \" \" + V.annullabili : \"\") + \"</button>\" +\n      \"<button data-op='chiudi' title='\" + esc(INFO.tasto) + \" o Esc'>✕</button></h1>\";\n  }\n  function nomeSel() {\n    var o = V.ogg || {}, s = V.sel || {};\n    return nome3(s.nome || o.nome, o.it, o.ed) || (\"oggetto \" + hx(s.id || o.id));\n  }\n  function levetta(id, w, h, et, assi) { return \"<div class='lev' id='\" + id + \"' data-lev='\" + id + \"' data-assi='\" + (assi || \"xy\") + \"' style='width:\" + w + \"px;height:\" + h + \"px'>\" + (et || \"\") + \"<div class='pomo'></div></div>\"; }\n  function barra(id, sx, dx, titolo) {\n    return \"<div class='pic' style='display:flex;justify-content:space-between'><span>◀ \" + sx + \"</span><b style='color:#cfe3e5'>\" + titolo + \"</b><span>\" + dx + \" ▶</span></div>\" +\n      \"<div class='lev barra' id='\" + id + \"' data-lev='\" + id + \"' data-assi='x'><div class='pomo'></div></div>\";\n  }\n  function scalaSlider(s) { var a = Math.log(INFO.scalaMin) / Math.LN10, b = Math.log(INFO.scalaMax) / Math.LN10; return Math.round(((Math.log(s) / Math.LN10) - a) / (b - a) * 1000); }\n  function sliderScala(v) { var a = Math.log(INFO.scalaMin) / Math.LN10, b = Math.log(INFO.scalaMax) / Math.LN10; return Math.round(Math.pow(10, a + (b - a) * v / 1000) * 100) / 100; }\n  function editor() {\n    var x = \"<div class='box'><h2>Sposta · gira · ridimensiona</h2>\";\n    x += \"<div class='ed'><div style='text-align:center'>\" + levetta(\"rbLevMuovi\", 160, 160,\n      \"<span class='et' style='top:3px;left:50%;transform:translateX(-50%)'>avanti</span><span class='et' style='bottom:3px;left:50%;transform:translateX(-50%)'>indietro</span><span class='et' style='left:4px;top:50%;transform:translateY(-50%)'>sin.</span><span class='et' style='right:4px;top:50%;transform:translateY(-50%)'>des.</span>\") +\n      \"<div class='pic'>trascina: sposta<br>(rispetto a dove guardi)</div></div>\";\n    x += \"<div style='text-align:center'>\" + levetta(\"rbLevSu\", 64, 160, \"<span class='et' style='top:3px;left:50%;transform:translateX(-50%)'>su</span><span class='et' style='bottom:3px;left:50%;transform:translateX(-50%)'>giù</span>\", \"y\") + \"<div class='pic'>altezza</div></div></div>\";\n    x += barra(\"rbLevGira\", \"sinistra\", \"destra\", \"Gira\") + barra(\"rbLevIncA\", \"indietro\", \"avanti\", \"Inclina avanti/indietro\") + barra(\"rbLevIncL\", \"sinistra\", \"destra\", \"Inclina di lato\");\n    x += \"<div class='riga'><b style='min-width:52px'>Scala</b><input type='range' id='rbCkScala' min='0' max='1000' value='\" + scalaSlider(T.scala) + \"' style='flex:1'><span id='rbCkScalaV' style='min-width:42px;text-align:right'>\" + T.scala + \"</span><button data-op='scala1' title='Grandezza normale'>1</button></div>\";\n    x += \"<div class='riga'><span class='pic'>Velocità:</span>\" + [[0.25, \"lenta\"], [1, \"normale\"], [4, \"veloce\"]].map(function (v) { return \"<button data-vel='\" + v[0] + \"' class='\" + (V.vel === v[0] ? \"on\" : \"\") + \"'>\" + v[1] + \"</button>\"; }).join(\"\") +\n      \"<span style='flex:1'></span><button data-op='raddrizza' title='Toglie le inclinazioni'>Raddrizza</button></div>\";\n    x += \"<details><summary>Valori esatti</summary><div class='val' style='margin-top:6px'><span></span><span class='pic'>X (est)</span><span class='pic'>Y (nord)</span><span class='pic'>Z (alto)</span><span>Posizione</span>\" +\n      [0, 1, 2].map(function (i) { return \"<input id='rbCkP\" + i + \"' value='\" + r1(T.pos[i]) + \"'>\"; }).join(\"\") + \"<span>Rotazione</span>\" +\n      [0, 1, 2].map(function (i) { return \"<input id='rbCkR\" + i + \"' value='\" + r1(T.rot[i]) + \"'>\"; }).join(\"\") + \"</div></details>\";\n    x += \"<div class='pic' style='margin-top:6px'>Da tastiera: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> sposta · <kbd>PagSu</kbd><kbd>PagGiù</kbd> su/giù · <kbd>Q</kbd><kbd>E</kbd> gira · <kbd>R</kbd><kbd>F</kbd> <kbd>Z</kbd><kbd>C</kbd> inclina · <kbd>+</kbd><kbd>−</kbd> scala · <kbd>Maiusc</kbd> piano · <kbd>G</kbd> appoggia al suolo. Si salva da solo per tutti.</div>\";\n    return x + \"</div>\";\n  }\n  function modifica() {\n    var s = V.sel, o = V.ogg;\n    var h = \"<div class='box'>\";\n    if (!s && !o) {\n      h += \"<h2>Nessun oggetto selezionato</h2><div class='pic'>Guarda un oggetto e premi \" + esc(INFO.tasto) + \", oppure:</div>\";\n      return h + \"<div class='riga'><button data-op='mirino'>🎯 Quello che ho nel mirino</button><button data-op='davanti'>👁 Quello che ho davanti</button><button data-tab='vicini'>📋 Scegli dagli oggetti vicini</button></div></div>\";\n    }\n    var id = (s && s.id) || (o && o.id), nuovo = (Number(id) >>> 0) >= 0xff000000;\n    h += \"<div class='nome'><b>\" + esc(nomeSel()) + \"</b>\" + (nuovo ? \"<span class='tag n'>aggiunto da voi</span>\" : \"<span class='tag'>della mappa</span>\") +\n      (o && o.nascosto ? \"<span class='tag h'>nascosto</span>\" : o && o.modificato && !nuovo ? \"<span class='tag'>modificato</span>\" : \"\") + \"</div>\";\n    var sotto = [];\n    if (o && o.it && o.it !== nomeSel()) sotto.push(o.it);\n    if (o && o.tipo) sotto.push(tipo(o.tipo));\n    if (s && s.dist !== undefined) sotto.push(\"a \" + s.dist + \" unità da te\");\n    h += \"<div class='pic'>\" + esc(sotto.join(\" · \")) + \"</div><div class='pic' style='font-size:11px'>\" + esc(o && o.ed || \"\") + \" · rif. \" + hx(id) + \" · base \" + hx((o && o.base) || (s && s.base) || 0) + \"</div>\";\n    h += \"<div class='riga'><button data-op='mirino'>🎯 Mirino</button><button data-op='davanti'>👁 Davanti a me</button><button data-tab='vicini'>📋 Vicini</button><button data-op='evidenzia'>✨ Lampeggia</button></div></div>\";\n    if (T) h += editor();\n    else h += \"<div class='box pic'>L'oggetto non è caricato vicino a te: vai lì con 'Vai' nella scheda Modifiche, poi selezionalo.</div>\";\n    h += \"<div class='box'><div class='riga' style='margin:0'><button data-op='appoggia' title='Tasto G'>⬇ Appoggia al suolo</button><button data-op='quiDavanti'>⤵ Mettilo davanti a me</button><button data-op='duplica'>⧉ Duplica</button>\" +\n      (o && o.nascosto ? \"<button data-op='mostra'>Mostra di nuovo</button>\" : \"<button data-op='nascondi'>Nascondi</button>\") +\n      (nuovo ? \"<button data-op='elimina' class='rosso'>Elimina</button>\" : \"\") +\n      (!nuovo && o && o.modificato ? \"<button data-op='ripristina'>Rimetti com'era</button>\" : \"\") + \"</div></div>\";\n    return h;\n  }\n  function vicini() {\n    return \"<div class='box'><h2>Oggetti vicini <span class='pic'>(clicca per modificarlo)</span></h2><div class='riga'>Entro <select id='rbCkRaggio'>\" +\n      [500, 1500, 3000, 6000].map(function (r) { return \"<option value='\" + r + \"'\" + (V.raggio === r ? \" selected\" : \"\") + \">\" + r + \"</option>\"; }).join(\"\") +\n      \"</select> unità <button data-op='vicini'>Aggiorna</button></div><input id='rbCkFiltro' placeholder='Filtra per nome (es. tavolo, muro, barile)…' value='\" + esc(V.filtro) + \"' style='width:100%;box-sizing:border-box'><div class='lista' id='rbCkVicini'></div></div>\";\n  }\n  function listaVicini() {\n    var el = doc.getElementById(\"rbCkVicini\"); if (!el) return;\n    var q = V.filtro.toLowerCase(), out = \"\", selId = V.sel && V.sel.id;\n    V.vicini.forEach(function (x) {\n      var nome = nome3(x[3], x[7], x[4]) || (\"base \" + hx(x[1]));\n      if (q && (nome + \" \" + (x[7] || \"\") + \" \" + (x[4] || \"\")).toLowerCase().indexOf(q) < 0) return;\n      out += \"<div class='ogg\" + (x[0] === selId ? \" sel\" : \"\") + \"' data-scegli='\" + x[0] + \"' data-base='\" + x[1] + \"'><span>\" + esc(nome) + (x[6] ? \"<span class='tag\" + (x[6] === \"nuovo\" ? \" n\" : x[6] === \"nascosto\" ? \" h\" : \"\") + \"'>\" + esc(x[6]) + \"</span>\" : \"\") +\n        (x[7] && x[7] !== nome ? \"<div class='pic'>\" + esc(x[7]) + \"</div>\" : \"\") + \"</span><span class='pic' style='white-space:nowrap'>\" + esc(tipo(x[5])) + \" · \" + x[2] + \" u</span></div>\";\n    });\n    el.innerHTML = out || \"<div class='ogg pic'>\" + (V.vicini.length ? \"Nessun oggetto con questo nome.\" : \"Premi 'Aggiorna'.\") + \"</div>\";\n  }\n  function aggiungi() {\n    var v = V.vista || { cat: [] }, h = \"\";\n    if (V.recenti && V.recenti.length) {\n      h += \"<div class='box'><h2>Usati di recente</h2><div class='riga'>\";\n      V.recenti.forEach(function (x) { h += \"<button data-piazza='\" + x[0] + \"'>\" + esc(nome3(x[4], x[5], x[2]) || hx(x[0])) + \"</button>\"; });\n      h += \"</div></div>\";\n    }\n    h += \"<div class='box'><h2>Catalogo <span class='pic'>(\" + (v.totCatalogo || 0) + \" oggetti di Skyrim e DLC)</span></h2><div class='riga'><select id='rbCkCat' style='flex:1'><option value=''>Tutte le categorie</option>\";\n    (v.cat || []).forEach(function (c) { h += \"<option value='\" + esc(c.id) + \"'\" + (V.cat === c.id ? \" selected\" : \"\") + \">\" + esc(c.nome) + \" (\" + c.n + \")</option>\"; });\n    h += \"</select><select id='rbCkGr' style='flex:1'><option value=''>Tutti i gruppi</option>\";\n    var cc = (v.cat || []).filter(function (c) { return c.id === V.cat; })[0];\n    if (cc) cc.gruppi.forEach(function (g) { h += \"<option value='\" + esc(g[0]) + \"'\" + (V.gr === g[0] ? \" selected\" : \"\") + \">\" + esc(g[0]) + \" (\" + g[1] + \")</option>\"; });\n    h += \"</select></div><div class='riga'><input id='rbCkQ' placeholder='Cerca (es. tavolo, sedia, letto, barile, muro…)' value='\" + esc(V.q) + \"' style='flex:1'><button data-op='cerca'>Cerca</button></div>\";\n    h += \"<div class='pic'>Clicca un oggetto: compare davanti a te ed è subito pronto da sistemare.</div><div class='lista' id='rbCkRis'></div></div>\";\n    return h;\n  }\n  function listaRis() {\n    var el = doc.getElementById(\"rbCkRis\"); if (!el) return;\n    var r = V.ris;\n    if (!r) { el.innerHTML = \"<div class='ogg pic'>Scegli una categoria o scrivi cosa cerchi.</div>\"; return; }\n    var out = \"\";\n    r.lista.forEach(function (x) {\n      var nome = nome3(x[4], x[5], x[2]) || hx(x[0]);\n      out += \"<div class='ogg' data-piazza='\" + x[0] + \"'><span>\" + esc(nome) + (x[5] && x[5] !== nome ? \"<div class='pic'>\" + esc(x[5]) + \"</div>\" : \"\") + \"</span><span class='pic' style='text-align:right'>\" + esc(tipo(x[1])) + \"<br><span style='font-size:10px'>\" + esc(x[2] || \"\") + \"</span></span></div>\";\n    });\n    if (r.da + r.lista.length < r.tot) out += \"<div class='ogg' data-op='altri'><b>Altri risultati… (\" + (r.tot - r.da - r.lista.length) + \")</b></div>\";\n    el.innerHTML = (r.tot ? \"<div class='ogg pic'>\" + r.tot + \" oggetti\" + (r.da ? \" (da \" + (r.da + 1) + \")\" : \"\") + \"</div>\" : \"\") + (out || \"<div class='ogg pic'>Nessun oggetto trovato.</div>\");\n  }\n  function modifiche() {\n    var m = V.mod, h = \"<div class='box'><h2>Modifiche fatte</h2><div class='riga'><button data-op='modVicine'\" + (m && !m.tutte ? \" class='on'\" : \"\") + \">Vicino a me</button><button data-op='modTutte'\" + (m && m.tutte ? \" class='on'\" : \"\") + \">Tutte</button><span class='pic'>\" + (m ? m.tot + \" nel mondo\" : \"\") + \"</span></div>\";\n    if (!m) return h + \"<div class='pic'>Caricamento…</div></div>\";\n    h += \"<table>\";\n    m.lista.forEach(function (x) {\n      var nuovo = (Number(x.id) >>> 0) >= 0xff000000;\n      h += \"<tr><td>\" + esc(nome3(\"\", x.it, x.ed) || hx(x.id)) + (nuovo ? \"<span class='tag n'>aggiunto</span>\" : x.nascosto ? \"<span class='tag h'>nascosto</span>\" : \"<span class='tag'>spostato</span>\") +\n        \"<div class='pic'>\" + esc(tipo(x.tipo)) + \" · \" + (x.d >= 0 ? x.d + \" u da te\" : \"altrove\") + (x.autore ? \" · \" + esc(x.autore) : \"\") + \"</div></td><td style='text-align:right;white-space:nowrap'>\" +\n        \"<button data-scegli='\" + x.id + \"'>Modifica</button> <button data-vai='\" + x.id + \"'>Vai</button></td></tr>\";\n    });\n    return h + \"</table>\" + (m.lista.length ? \"\" : \"<div class='pic'>Nessuna modifica qui.</div>\") + \"</div>\";\n  }\n  function aiuto() {\n    return \"<div class='box'><h2>Come si usa</h2><ol style='margin:4px 0 0 18px;padding:0;line-height:1.5'>\" +\n      \"<li><b>Modificare:</b> guarda un oggetto e premi \" + esc(INFO.tasto) + \": il menu si apre con quell'oggetto già pronto. Trascina le levette (o usa la tastiera): l'oggetto si muove subito e <b>si salva da solo</b> per tutti.</li>\" +\n      \"<li><b>Scegliere un altro oggetto:</b> 🎯 Mirino, 👁 Davanti a me, oppure la scheda <i>Vicini</i>.</li>\" +\n      \"<li><b>Aggiungere:</b> scheda <i>Aggiungi</i>, clicca un oggetto: compare davanti a te ed è già selezionato.</li>\" +\n      \"<li><b>Togliere:</b> <i>Nascondi</i> (oggetti della mappa) o <i>Elimina</i> (quelli aggiunti da voi). <i>Rimetti com'era</i> riporta un oggetto della mappa all'originale.</li>\" +\n      \"<li><b>✈ Volo:</b> ti stacchi dal personaggio: diventa trasparente, passi attraverso muri e terreno e vai veloce. Ti muovi normalmente (WASD, mouse); premi \" + esc(INFO.tasto) + \" per tornare al menu. Ripremi ✈ per spegnerlo.</li>\" +\n      \"<li><b>🚶 Muoviti:</b> il menu resta aperto e torni a muoverti; \" + esc(INFO.tasto) + \" per tornare al menu.</li>\" +\n      \"<li><b>↶</b> annulla le tue ultime modifiche, una alla volta.</li></ol></div>\" +\n      \"<div class='box'><h2>Tastiera (con il menu attivo)</h2><table>\" +\n      [[\"↑ ↓ ← →\", \"sposta avanti, indietro, a sinistra, a destra (rispetto a dove guardi)\"], [\"PagSu / PagGiù\", \"su / giù\"], [\"Q / E\", \"gira\"], [\"R / F\", \"inclina avanti / indietro\"], [\"Z / C\", \"inclina di lato\"], [\"+ / −\", \"più grande / più piccolo\"], [\"Maiusc\", \"tienilo premuto per andare piano\"], [\"G\", \"appoggia al suolo\"], [INFO.tasto + \" o Esc\", \"chiude il menu\"]]\n        .map(function (r) { return \"<tr><td style='white-space:nowrap'><b>\" + esc(r[0]) + \"</b></td><td>\" + esc(r[1]) + \"</td></tr>\"; }).join(\"\") + \"</table></div>\" +\n      \"<div class='box'><h2>Da sapere</h2><div class='pic' style='font-size:13px;line-height:1.5'>Gli oggetti della mappa non si cancellano dal file del gioco: si nascondono. Montagne, terreno e acqua non sono oggetti e non si possono selezionare. I nomi in italiano sono tradotti dal nome tecnico del gioco. Il catalogo viene letto dai file di Skyrim del server: <button data-op='catalogo_rifai'>Rileggi il catalogo</button></div></div>\";\n  }\n  function disegna() {\n    if (!d) return;\n    var tabs = [[\"modifica\", \"Modifica\"], [\"aggiungi\", \"Aggiungi\"], [\"vicini\", \"Vicini\"], [\"modifiche\", \"Modifiche\"], [\"aiuto\", \"Aiuto\"]];\n    var x = testa() + \"<div class='tabs'>\";\n    tabs.forEach(function (t) { x += \"<button data-tab='\" + t[0] + \"' class='\" + (tab === t[0] ? \"on\" : \"\") + \"'>\" + t[1] + \"</button>\"; });\n    x += \"</div><div class='corpo'>\" + (tab === \"modifica\" ? modifica() : tab === \"aggiungi\" ? aggiungi() : tab === \"vicini\" ? vicini() : tab === \"modifiche\" ? modifiche() : aiuto()) + \"</div><div class='stato' id='rbCkStato'>\" + esc(V.msg) + \"</div>\";\n    var foc = doc.activeElement && doc.activeElement.id, posC = foc && doc.activeElement.selectionStart;\n    var aperti = !!(d.querySelector && d.querySelector(\"details[open]\"));\n    var sc = d.querySelector && d.querySelector(\".corpo\"), scT = sc ? sc.scrollTop : 0;\n    d.innerHTML = x;\n    if (aperti) { var de = d.querySelector(\"details\"); if (de) de.open = true; }\n    var sc2 = d.querySelector(\".corpo\"); if (sc2) sc2.scrollTop = scT;\n    if (tab === \"vicini\") listaVicini();\n    if (tab === \"aggiungi\") listaRis();\n    if (foc) { var f = doc.getElementById(foc); if (f && f.tagName === \"INPUT\") { f.focus(); try { f.selectionStart = f.selectionEnd = posC; } catch (e) { } } }\n  }\n  function stato(t) { V.msg = t || \"\"; var s = doc.getElementById(\"rbCkStato\"); if (s) s.textContent = V.msg; }\n  function val(id) { var e = doc.getElementById(id); return e ? e.value : \"\"; }\n  function cerca(da) { send({ op: \"cerca\", cat: V.cat, gr: V.gr, q: V.q, da: da || 0 }); stato(\"Cerco…\"); }\n  function vaiTab(t) {\n    tab = t;\n    if (tab === \"modifiche\") send({ op: \"modifiche\", tutte: !!(V.mod && V.mod.tutte) });\n    if (tab === \"aggiungi\" && !V.ris) cerca(0);\n    if (tab === \"vicini\") send({ op: \"vicini\", raggio: V.raggio });\n    disegna();\n  }\n  // ---------------------------------------------------------------- modifica dal vivo\n  function mostraValori() {   // aggiorna i numeri senza ridisegnare (non interrompe il trascinamento)\n    if (!T) return;\n    for (var i = 0; i < 3; i++) {\n      var p = doc.getElementById(\"rbCkP\" + i), r = doc.getElementById(\"rbCkR\" + i);\n      if (p && doc.activeElement !== p) p.value = r1(T.pos[i]);\n      if (r && doc.activeElement !== r) r.value = r1(T.rot[i]);\n    }\n    var sv = doc.getElementById(\"rbCkScalaV\"); if (sv) sv.textContent = T.scala;\n    var sl = doc.getElementById(\"rbCkScala\"); if (sl && doc.activeElement !== sl) sl.value = scalaSlider(T.scala);\n  }\n  function toccato() { cambiato = Date.now(); daSalvare = true; daInviare = true; mostraValori(); }\n  function inviaAnteprima(now) {\n    if (!daInviare || !T || now - inviatoT < 50) return;\n    inviatoT = now; daInviare = false;\n    send({ op: \"anteprima\", pos: T.pos.slice(), rot: T.rot.slice(), scala: T.scala });\n  }\n  function salvaOra() {\n    if (!daSalvare || !T) return;\n    daSalvare = false; daInviare = false;\n    send({ op: \"salva\", pos: T.pos.slice(), rot: T.rot.slice(), scala: T.scala });\n    stato(\"Salvato per tutti.\");\n  }\n  function ang(v) { return ((v % 360) + 360) % 360; }\n  function lev(id) { var l = ST[id]; return l ? l : { x: 0, y: 0 }; }\n  function curva(v) { return v * Math.abs(v); }   // piccoli spostamenti della levetta = movimenti fini\n  function ciclo() {\n    var now = Date.now(), dt = Math.min(0.1, (now - ult) / 1000); ult = now;\n    if (!d || d.style.display === \"none\" || !T) return;\n    var piano = K.shift ? 0.25 : 1, f = V.vel * piano;\n    var m = lev(\"rbLevMuovi\"), su = lev(\"rbLevSu\"), gi = lev(\"rbLevGira\"), ia = lev(\"rbLevIncA\"), il = lev(\"rbLevIncL\");\n    var av = (K[38] ? 1 : 0) - (K[40] ? 1 : 0) - curva(m.y), dx = (K[39] ? 1 : 0) - (K[37] ? 1 : 0) + curva(m.x);\n    var up = (K[33] ? 1 : 0) - (K[34] ? 1 : 0) - curva(su.y);\n    var rz = (K[69] ? 1 : 0) - (K[81] ? 1 : 0) + curva(gi.x), rx = (K[82] ? 1 : 0) - (K[70] ? 1 : 0) + curva(ia.x), ry = (K[67] ? 1 : 0) - (K[90] ? 1 : 0) + curva(il.x);\n    var sc = (K[187] || K[107] ? 1 : 0) - (K[189] || K[109] ? 1 : 0);\n    if (av || dx || up || rz || rx || ry || sc) {\n      var h = V.h * Math.PI / 180, fw = [Math.sin(h), Math.cos(h)], rt = [Math.cos(h), -Math.sin(h)], v = 300 * f * dt;\n      T.pos[0] += (fw[0] * av + rt[0] * dx) * v; T.pos[1] += (fw[1] * av + rt[1] * dx) * v; T.pos[2] += up * v;\n      var g = 60 * f * dt;\n      T.rot[0] = ang(T.rot[0] + rx * g); T.rot[1] = ang(T.rot[1] + ry * g); T.rot[2] = ang(T.rot[2] + rz * g);\n      if (sc) T.scala = Math.max(INFO.scalaMin, Math.min(INFO.scalaMax, Math.round(T.scala * Math.pow(1.6, sc * f * dt) * 1000) / 1000));\n      toccato();\n    }\n    inviaAnteprima(now);\n    if (daSalvare && now - cambiato > 700 && !ST.attiva && !K.qualcuno()) salvaOra();\n  }\n  K.qualcuno = function () { for (var k in K) if (K[k] === true) return true; return false; };\n  // levette: trascini il pomello, torna al centro quando lasci\n  function levGiu(ev) {\n    var t = ev.target; while (t && t !== d && !(t.dataset && t.dataset.lev)) t = t.parentNode;\n    if (!t || t === d) return false;\n    ST.attiva = t.dataset.lev; ST[ST.attiva] = { x: 0, y: 0 };\n    levMuovi(ev); ev.preventDefault(); return true;\n  }\n  function levMuovi(ev) {\n    if (!ST.attiva) return;\n    var el = doc.getElementById(ST.attiva); if (!el) { ST.attiva = null; return; }\n    var b = el.getBoundingClientRect(), rx = b.width / 2, ry = b.height / 2;\n    var x = (ev.clientX - b.left - rx) / Math.max(1, rx - 12), y = (ev.clientY - b.top - ry) / Math.max(1, ry - 12);\n    var assi = el.getAttribute(\"data-assi\") || \"xy\";\n    if (assi === \"y\") x = 0; if (assi === \"x\") y = 0;   // levetta solo su/giu' o solo destra/sinistra\n    x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));\n    ST[ST.attiva] = { x: x, y: y };\n    var p = el.querySelector(\".pomo\"); if (p) p.style.transform = \"translate(\" + (x * (rx - 12)) + \"px,\" + (y * (ry - 12)) + \"px)\";\n  }\n  // puntatore disegnato dal menu nel punto esatto dove il browser riceve il mouse (quello di Skyrim puo' essere spostato)\n  var punt = null, giuMouse = false, rinviato = false, selT = 0;   // selT: quando e' cambiato l'oggetto selezionato\n  function puntatore(ev) {\n    if (!d || d.style.display === \"none\") return;\n    if (!punt) { punt = doc.createElement(\"div\"); punt.id = \"rbCkPunt\"; doc.body.appendChild(punt); }\n    punt.style.display = \"block\"; punt.style.transform = \"translate(\" + ev.clientX + \"px,\" + ev.clientY + \"px)\";\n  }\n  function levSu() {\n    if (!ST.attiva) return;\n    var el = doc.getElementById(ST.attiva); if (el) { var p = el.querySelector(\".pomo\"); if (p) p.style.transform = \"\"; }\n    ST[ST.attiva] = { x: 0, y: 0 }; ST.attiva = null;\n  }\n  // ---------------------------------------------------------------- clic, campi, tastiera\n  function clic(ev) {\n    var t = ev.target;\n    while (t && t !== d && !(t.dataset && (t.dataset.op || t.dataset.tab || t.dataset.piazza || t.dataset.scegli || t.dataset.vai || t.dataset.vel))) t = t.parentNode;\n    if (!t || t === d || t.disabled) return;\n    if (ev.preventDefault) ev.preventDefault();\n    var ds = t.dataset;\n    if (ds.tab) { vaiTab(ds.tab); return; }\n    if (ds.vel) { V.vel = Number(ds.vel); disegna(); return; }\n    if (ds.piazza) { salvaOra(); send({ op: \"piazza\", base: Number(ds.piazza) }); stato(\"Aggiungo l'oggetto…\"); return; }\n    if (ds.scegli) { salvaOra(); send({ op: \"scegli\", id: Number(ds.scegli), base: Number(ds.base) || 0 }); stato(\"Seleziono…\"); return; }\n    if (ds.vai) { salvaOra(); send({ op: \"vai\", id: Number(ds.vai) }); stato(\"Ti porto lì…\"); return; }\n    var op = ds.op;\n    if (op === \"scala1\") { if (T) { T.scala = 1; toccato(); } return; }\n    if (op === \"raddrizza\") { if (T) { T.rot[0] = 0; T.rot[1] = 0; toccato(); } return; }\n    if (op === \"altri\") { cerca(V.ris.da + V.ris.lista.length); return; }\n    if (op === \"cerca\") { V.q = val(\"rbCkQ\"); cerca(0); return; }\n    if (op === \"vicini\") { V.raggio = Number(val(\"rbCkRaggio\")) || INFO.raggio; send({ op: \"vicini\", raggio: V.raggio }); stato(\"Cerco gli oggetti vicini…\"); return; }\n    if (op === \"modVicine\" || op === \"modTutte\") { send({ op: \"modifiche\", tutte: op === \"modTutte\" }); return; }\n    var suOggetto = op === \"nascondi\" || op === \"mostra\" || op === \"elimina\" || op === \"ripristina\";\n    if (suOggetto && Date.now() - selT < 800) { stato(\"Hai appena cambiato oggetto: controlla quale è selezionato e riprova.\"); return; }\n    if (op === \"elimina\" || op === \"ripristina\") { if (ds.conferma !== \"1\") { ds.conferma = \"1\"; t.textContent = \"Sicuro? Clicca ancora\"; return; } }\n    salvaOra();\n    send(suOggetto ? { op: op, id: V.sel ? V.sel.id : 0 } : { op: op });\n    if (op !== \"chiudi\" && op !== \"volo\" && op !== \"libero\") stato(\"…\");\n  }\n  function input(ev) {\n    var t = ev.target;\n    if (t.id === \"rbCkFiltro\" && ev.type === \"input\") { V.filtro = t.value; listaVicini(); }\n    if (t.id === \"rbCkQ\") V.q = t.value;\n    if (t.id === \"rbCkScala\" && T) { T.scala = sliderScala(Number(t.value)); toccato(); }\n    if (/^rbCk[PR][012]$/.test(t.id || \"\") && T && ev.type === \"change\") {\n      var n = parseFloat(String(t.value).replace(\",\", \".\")); if (!isFinite(n)) return;\n      var i = Number(t.id.charAt(5));\n      if (t.id.charAt(4) === \"P\") T.pos[i] = n; else T.rot[i] = ang(n);\n      toccato();\n    }\n    if (ev.type === \"change\") {\n      if (t.id === \"rbCkCat\") { V.cat = t.value; V.gr = \"\"; cerca(0); disegna(); }\n      if (t.id === \"rbCkGr\") { V.gr = t.value; cerca(0); }\n      if (t.id === \"rbCkRaggio\") { V.raggio = Number(t.value); send({ op: \"vicini\", raggio: V.raggio }); }\n    }\n  }\n  var MOV = { 37: 1, 38: 1, 39: 1, 40: 1, 33: 1, 34: 1, 81: 1, 69: 1, 82: 1, 70: 1, 90: 1, 67: 1, 187: 1, 189: 1, 107: 1, 109: 1 };\n  function scrive(ev) { var tg = ev.target && ev.target.tagName; return tg === \"INPUT\" && ev.target.type !== \"range\" || tg === \"SELECT\" || tg === \"TEXTAREA\"; }\n  function giuTasto(ev) {\n    if (!d || d.style.display === \"none\") return;\n    K.shift = ev.shiftKey;\n    if (ev.keyCode === INFO.js || ev.keyCode === 27) { salvaOra(); send({ op: \"chiudi\" }); return; }\n    if (ev.keyCode === 13 && ev.target && ev.target.id === \"rbCkQ\") { V.q = ev.target.value; cerca(0); return; }\n    if (scrive(ev)) return;\n    if (ev.keyCode === 71 && tab === \"modifica\" && T && !ev.repeat) { salvaOra(); send({ op: \"appoggia\" }); stato(\"…\"); return; }   // G: appoggia al suolo\n    if (MOV[ev.keyCode] && tab === \"modifica\" && T) { K[ev.keyCode] = true; ev.preventDefault(); }\n  }\n  function suTasto(ev) { K.shift = ev.shiftKey; if (MOV[ev.keyCode]) K[ev.keyCode] = false; }\n  function nuovoT(l) { return l && l.pos ? { pos: l.pos.slice(), rot: l.rot.slice(), scala: Number(l.scala) || 1 } : null; }\n  function staModificando(id) { return T && V.sel && V.sel.id === id && (daSalvare || ST.attiva || K.qualcuno() || Date.now() - cambiato < 1500); }\n  W.__rbCk = {\n    show: function () {\n      css();\n      if (!d) {\n        d = doc.createElement(\"div\"); d.id = \"rbCk\";\n        // I pulsanti scattano quando premi il tasto del mouse (non al rilascio): col cursore di Skyrim che si muove un po'\n        // tra pressione e rilascio, o con il menu che si aggiorna in mezzo, il \"click\" del browser andava perso.\n        d.addEventListener(\"mousedown\", function (ev) { giuMouse = true; if (ev.button !== 0) return; if (!levGiu(ev)) clic(ev); });\n        d.addEventListener(\"input\", input); d.addEventListener(\"change\", input);\n        doc.addEventListener(\"mousemove\", function (ev) { puntatore(ev); levMuovi(ev); });\n        doc.addEventListener(\"mouseup\", function () { giuMouse = false; levSu(); if (rinviato) { rinviato = false; disegna(); } });\n        doc.addEventListener(\"keydown\", giuTasto); doc.addEventListener(\"keyup\", suTasto);\n        W.addEventListener(\"blur\", function () { for (var k in K) if (K[k] === true) K[k] = false; levSu(); });\n        doc.body.appendChild(d);\n        setInterval(ciclo, 33);\n      }\n      d.style.display = \"flex\";\n      disegna();\n    },\n    hide: function () { salvaOra(); levSu(); for (var k in K) if (K[k] === true) K[k] = false; if (d) d.style.display = \"none\"; if (punt) punt.style.display = \"none\"; },\n    dati: function (u) {\n      if (!u) return;\n      if (u.tipo === \"gioco\") { V.h = Number(u.h) || 0; return; }   // dove guardi: serve solo per le levette\n      if (u.tipo === \"volo\") { V.volo = !!u.on; disegna(); return; }\n      if (u.annullabili !== undefined) V.annullabili = u.annullabili;\n      if (u.recenti) V.recenti = u.recenti;\n      if (u.tipo === \"vista\") { V.vista = u; }\n      if (u.tipo === \"risultati\") { V.ris = u; if (tab === \"aggiungi\") { listaRis(); stato(\"\"); } return; }\n      if (u.tipo === \"vicini\") { V.vicini = u.lista || []; stato(V.vicini.length + \" oggetti vicini.\"); if (tab === \"vicini\") listaVicini(); return; }\n      if (u.tipo === \"locale\") {\n        var stesso = V.sel && V.sel.id === u.sel.id;\n        if (!stesso || u.forza || !staModificando(u.sel.id)) T = nuovoT(u.sel);\n        if (!stesso) { V.ogg = null; daSalvare = false; daInviare = false; selT = Date.now(); }\n        V.sel = u.sel; tab = \"modifica\";\n      }\n      if (u.tipo === \"selezione\" || u.tipo === \"piazzato\") {\n        if (u.ogg) {\n          if (!V.sel || V.sel.id !== u.ogg.id) selT = Date.now();\n          V.ogg = u.ogg;\n          if (u.locale) {\n            if (!staModificando(u.ogg.id) || !V.sel || V.sel.id !== u.ogg.id) T = nuovoT(u.locale);\n            V.sel = { id: u.ogg.id, base: u.ogg.base, nome: u.ogg.nome || u.locale.nome, dist: u.locale.dist, pos: u.locale.pos, rot: u.locale.rot, scala: u.locale.scala };\n          } else if (!V.sel || V.sel.id !== u.ogg.id) { V.sel = { id: u.ogg.id, base: u.ogg.base, nome: u.ogg.nome }; T = null; }\n        }\n        if (u.tipo === \"piazzato\") tab = \"modifica\";\n      }\n      if (u.tipo === \"eliminato\") { if (V.sel && V.sel.id === u.id) { V.sel = null; V.ogg = null; T = null; daSalvare = false; } }\n      if (u.tipo === \"modifiche\") { V.mod = u; }\n      if (u.msg !== undefined && u.msg !== \"\") V.msg = u.msg; else if (u.tipo !== \"locale\" && u.tipo !== \"msg\") V.msg = /…$/.test(V.msg) ? \"\" : V.msg;\n      if (d && d.style.display !== \"none\") { if (giuMouse || ST.attiva) { rinviato = true; stato(V.msg); return; } disegna(); }   // mai ridisegnare sotto un clic in corso\n    },\n  };\n}"});
+})(ctx, {"tasto":66,"distanza":250,"suolo":true,"ricrea":[28,29,40,24],"raggio":1500,"scalaMin":0.1,"scalaMax":10,"tastoSerr":38,"info":{"tasto":"F8","js":119,"raggio":1500,"scalaMin":0.1,"scalaMax":10,"tastoSerr":"L"},"lib":"function browserLib(INFO) {\n  var W = window, doc = document, d = null, tab = \"modifica\";\n  var V = { vista: null, sel: null, ogg: null, vicini: [], ris: null, mod: null, filtro: \"\", raggio: INFO.raggio, cat: \"\", gr: \"\", q: \"\", msg: \"\", annullabili: 0, recenti: [], h: 0, volo: false, vel: 1 };\n  // T = posizione/rotazione/scala dell'oggetto mentre lo modifichi (la verita' e' nel menu finche' stai lavorando)\n  var T = null, cambiato = 0, daSalvare = false, inviatoT = 0, daInviare = false, ult = Date.now();\n  var K = {}, ST = {};   // tasti premuti, levette trascinate\n  function send(o) { try { W.skyrimPlatform.sendMessage(\"rbCk\", JSON.stringify(o)); } catch (e) { } }\n  function esc(s) { return String(s === undefined || s === null ? \"\" : s).replace(/[&<>\"']/g, function (c) { return { \"&\": \"&amp;\", \"<\": \"&lt;\", \">\": \"&gt;\", '\"': \"&quot;\", \"'\": \"&#39;\" }[c]; }); }\n  function hx(n) { return (Number(n) >>> 0).toString(16); }\n  function r1(v) { return Math.round(v * 10) / 10; }\n  var TIPI = { STAT: \"struttura\", MSTT: \"struttura mobile\", FURN: \"arredo\", CONT: \"contenitore\", LIGH: \"luce\", ACTI: \"attivatore\", DOOR: \"porta\", FLOR: \"pianta\", TREE: \"albero\", MISC: \"oggetto\", WEAP: \"arma\", ARMO: \"armatura\", BOOK: \"libro\", ALCH: \"pozione\", INGR: \"ingrediente\" };\n  function tipo(t) { return TIPI[t] || t || \"\"; }\n  function nome3(gioco, it, ed) { return gioco || it || ed || \"\"; }\n  function css() {\n    if (doc.getElementById(\"rbCkCss\")) return;\n    var s = doc.createElement(\"style\"); s.id = \"rbCkCss\";\n    s.textContent =\n      \"#rbCk{position:fixed;right:12px;top:12px;bottom:12px;width:470px;display:flex;flex-direction:column;z-index:100001;font:15px Georgia,serif;color:#e9f1f2;background:rgba(10,18,22,0.93);border:2px solid #5fa8b0;border-radius:10px;box-shadow:0 0 24px #000;user-select:none}\" +\n      \"#rbCk h1{margin:0;padding:8px 10px;font-size:19px;border-bottom:1px solid #2c4a50;display:flex;align-items:center;gap:6px}\" +\n      \"#rbCk .tabs{display:flex;gap:3px;padding:6px 8px 0}#rbCk .tabs button{flex:1;font-size:14px;padding:9px 2px}\" +\n      \"#rbCk .corpo{overflow-y:auto;padding:10px 12px;flex:1}#rbCk .stato{padding:6px 12px;border-top:1px solid #2c4a50;min-height:18px;color:#9fe0e6;font-size:13px}\" +\n      \"#rbCk button{font:14px Georgia,serif;color:#e9f1f2;background:#173238;border:1px solid #5fa8b0;border-radius:5px;padding:8px 12px;cursor:pointer;min-height:34px}#rbCk button:hover{background:#21505a}#rbCk button.on{background:#2f7480}#rbCk button.rosso{border-color:#c0614f;background:#3d1d17}#rbCk button.rosso:hover{background:#5a2a20}#rbCk button:disabled{opacity:.4;cursor:default}\" +\n      \"#rbCk input,#rbCk select{font:13px Georgia,serif;color:#e9f1f2;background:#061014;border:1px solid #3e7077;border-radius:4px;padding:4px;user-select:text}\" +\n      \"#rbCk .pic{color:#93adb0;font-size:12px}#rbCk .riga{display:flex;gap:6px;align-items:center;margin:7px 0;flex-wrap:wrap}\" +\n      \"#rbCk .box{border:1px solid #2c4a50;border-radius:6px;padding:8px 10px;margin-bottom:10px;background:rgba(255,255,255,0.02)}#rbCk .box h2{margin:0 0 6px;font-size:15px;color:#9fe0e6}\" +\n      \"#rbCk .lista{max-height:52vh;overflow-y:auto;border:1px solid #2c4a50;margin-top:6px}\" +\n      \"#rbCk .ogg{display:flex;justify-content:space-between;gap:8px;padding:9px 10px;cursor:pointer;border-bottom:1px solid #12262b}#rbCk .ogg:hover{background:#173238}#rbCk .ogg.sel{background:#21505a}\" +\n      \"#rbCk .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:8px;background:#21505a;margin-left:6px}#rbCk .tag.n{background:#2d5a2a}#rbCk .tag.h{background:#5a2a20}\" +\n      \"#rbCk table{width:100%;border-collapse:collapse}#rbCk td{padding:4px 3px;border-bottom:1px solid #12262b;vertical-align:top}\" +\n      \"#rbCk .ed{display:flex;gap:12px;align-items:flex-start;justify-content:center;margin:6px 0}\" +\n      \"#rbCk .lev{position:relative;background:#061014;border:1px solid #3e7077;border-radius:8px;cursor:grab;touch-action:none}#rbCk .lev:active{cursor:grabbing}\" +\n      \"#rbCk .pomo{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#5fa8b0;box-shadow:0 0 8px #5fa8b0;pointer-events:none}\" +\n      \"#rbCk .lev .et{position:absolute;font-size:11px;color:#93adb0;pointer-events:none}\" +\n      \"#rbCk .barra{width:100%;height:46px;margin:2px 0 8px}#rbCk .barra .pomo{width:32px;height:32px;margin:-16px 0 0 -16px}\" +\n      \"#rbCkPunt{position:fixed;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 0 6px #000;z-index:100010;pointer-events:none;display:none}#rbCkPunt:after{content:'';position:absolute;left:8px;top:8px;width:6px;height:6px;border-radius:50%;background:#ffde59;box-shadow:0 0 0 1px #000}\" +\n      \"#rbCk .val{display:grid;grid-template-columns:60px repeat(3,1fr);gap:4px 6px;align-items:center;font-size:13px}#rbCk .val input{width:100%;box-sizing:border-box}\" +\n      \"#rbCk details summary{cursor:pointer;color:#9fe0e6;font-size:13px;margin-top:6px}\" +\n      \"#rbCk kbd{display:inline-block;font:12px Consolas,monospace;background:#173238;border:1px solid #3e7077;border-radius:3px;padding:0 4px;margin:0 1px}\" +\n      \"#rbCk .nome{font-size:18px;line-height:1.2}\";\n    doc.head.appendChild(s);\n  }\n  // ---------------------------------------------------------------- parti del menu\n  function testa() {\n    return \"<h1><span>Creation Kit</span><span style='flex:1'></span>\" +\n      \"<button data-op='volo' class='\" + (V.volo ? \"on\" : \"\") + \"' title='Ti stacchi dal personaggio: passi attraverso muri e terreno'>✈ Volo\" + (V.volo ? \" ON\" : \"\") + \"</button>\" +\n      \"<button data-op='libero' title='Il menu resta aperto e torni a muoverti. \" + esc(INFO.tasto) + \" per tornare qui'>🚶 Muoviti</button>\" +\n      \"<button data-op='annulla' \" + (V.annullabili ? \"\" : \"disabled\") + \" title='Annulla la tua ultima modifica'>↶\" + (V.annullabili ? \" \" + V.annullabili : \"\") + \"</button>\" +\n      \"<button data-op='chiudi' title='\" + esc(INFO.tasto) + \" o Esc'>✕</button></h1>\";\n  }\n  function nomeSel() {\n    var o = V.ogg || {}, s = V.sel || {};\n    return nome3(s.nome || o.nome, o.it, o.ed) || (\"oggetto \" + hx(s.id || o.id));\n  }\n  function levetta(id, w, h, et, assi) { return \"<div class='lev' id='\" + id + \"' data-lev='\" + id + \"' data-assi='\" + (assi || \"xy\") + \"' style='width:\" + w + \"px;height:\" + h + \"px'>\" + (et || \"\") + \"<div class='pomo'></div></div>\"; }\n  function barra(id, sx, dx, titolo) {\n    return \"<div class='pic' style='display:flex;justify-content:space-between'><span>◀ \" + sx + \"</span><b style='color:#cfe3e5'>\" + titolo + \"</b><span>\" + dx + \" ▶</span></div>\" +\n      \"<div class='lev barra' id='\" + id + \"' data-lev='\" + id + \"' data-assi='x'><div class='pomo'></div></div>\";\n  }\n  function scalaSlider(s) { var a = Math.log(INFO.scalaMin) / Math.LN10, b = Math.log(INFO.scalaMax) / Math.LN10; return Math.round(((Math.log(s) / Math.LN10) - a) / (b - a) * 1000); }\n  function sliderScala(v) { var a = Math.log(INFO.scalaMin) / Math.LN10, b = Math.log(INFO.scalaMax) / Math.LN10; return Math.round(Math.pow(10, a + (b - a) * v / 1000) * 100) / 100; }\n  function editor() {\n    var x = \"<div class='box'><h2>Sposta · gira · ridimensiona</h2>\";\n    x += \"<div class='ed'><div style='text-align:center'>\" + levetta(\"rbLevMuovi\", 160, 160,\n      \"<span class='et' style='top:3px;left:50%;transform:translateX(-50%)'>avanti</span><span class='et' style='bottom:3px;left:50%;transform:translateX(-50%)'>indietro</span><span class='et' style='left:4px;top:50%;transform:translateY(-50%)'>sin.</span><span class='et' style='right:4px;top:50%;transform:translateY(-50%)'>des.</span>\") +\n      \"<div class='pic'>trascina: sposta<br>(rispetto a dove guardi)</div></div>\";\n    x += \"<div style='text-align:center'>\" + levetta(\"rbLevSu\", 64, 160, \"<span class='et' style='top:3px;left:50%;transform:translateX(-50%)'>su</span><span class='et' style='bottom:3px;left:50%;transform:translateX(-50%)'>giù</span>\", \"y\") + \"<div class='pic'>altezza</div></div></div>\";\n    x += barra(\"rbLevGira\", \"sinistra\", \"destra\", \"Gira\") + barra(\"rbLevIncA\", \"indietro\", \"avanti\", \"Inclina avanti/indietro\") + barra(\"rbLevIncL\", \"sinistra\", \"destra\", \"Inclina di lato\");\n    x += \"<div class='riga'><b style='min-width:52px'>Scala</b><input type='range' id='rbCkScala' min='0' max='1000' value='\" + scalaSlider(T.scala) + \"' style='flex:1'><span id='rbCkScalaV' style='min-width:42px;text-align:right'>\" + T.scala + \"</span><button data-op='scala1' title='Grandezza normale'>1</button></div>\";\n    x += \"<div class='riga'><span class='pic'>Velocità:</span>\" + [[0.25, \"lenta\"], [1, \"normale\"], [4, \"veloce\"]].map(function (v) { return \"<button data-vel='\" + v[0] + \"' class='\" + (V.vel === v[0] ? \"on\" : \"\") + \"'>\" + v[1] + \"</button>\"; }).join(\"\") +\n      \"<span style='flex:1'></span><button data-op='raddrizza' title='Toglie le inclinazioni'>Raddrizza</button></div>\";\n    x += \"<details><summary>Valori esatti</summary><div class='val' style='margin-top:6px'><span></span><span class='pic'>X (est)</span><span class='pic'>Y (nord)</span><span class='pic'>Z (alto)</span><span>Posizione</span>\" +\n      [0, 1, 2].map(function (i) { return \"<input id='rbCkP\" + i + \"' value='\" + r1(T.pos[i]) + \"'>\"; }).join(\"\") + \"<span>Rotazione</span>\" +\n      [0, 1, 2].map(function (i) { return \"<input id='rbCkR\" + i + \"' value='\" + r1(T.rot[i]) + \"'>\"; }).join(\"\") + \"</div></details>\";\n    x += \"<div class='pic' style='margin-top:6px'>Da tastiera: <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> sposta · <kbd>PagSu</kbd><kbd>PagGiù</kbd> su/giù · <kbd>Q</kbd><kbd>E</kbd> gira · <kbd>R</kbd><kbd>F</kbd> <kbd>Z</kbd><kbd>C</kbd> inclina · <kbd>+</kbd><kbd>−</kbd> scala · <kbd>Maiusc</kbd> piano · <kbd>G</kbd> appoggia al suolo. Si salva da solo per tutti.</div>\";\n    return x + \"</div>\";\n  }\n  function modifica() {\n    var s = V.sel, o = V.ogg;\n    var h = \"<div class='box'>\";\n    if (!s && !o) {\n      h += \"<h2>Nessun oggetto selezionato</h2><div class='pic'>Guarda un oggetto e premi \" + esc(INFO.tasto) + \", oppure:</div>\";\n      return h + \"<div class='riga'><button data-op='mirino'>🎯 Quello che ho nel mirino</button><button data-op='davanti'>👁 Quello che ho davanti</button><button data-tab='vicini'>📋 Scegli dagli oggetti vicini</button></div></div>\";\n    }\n    var id = (s && s.id) || (o && o.id), nuovo = (Number(id) >>> 0) >= 0xff000000;\n    h += \"<div class='nome'><b>\" + esc(nomeSel()) + \"</b>\" + (nuovo ? \"<span class='tag n'>aggiunto da voi</span>\" : \"<span class='tag'>della mappa</span>\") +\n      (o && o.nascosto ? \"<span class='tag h'>nascosto</span>\" : o && o.modificato && !nuovo ? \"<span class='tag'>modificato</span>\" : \"\") + \"</div>\";\n    var sotto = [];\n    if (o && o.it && o.it !== nomeSel()) sotto.push(o.it);\n    if (o && o.tipo) sotto.push(tipo(o.tipo));\n    if (s && s.dist !== undefined) sotto.push(\"a \" + s.dist + \" unità da te\");\n    h += \"<div class='pic'>\" + esc(sotto.join(\" · \")) + \"</div><div class='pic' style='font-size:11px'>\" + esc(o && o.ed || \"\") + \" · rif. \" + hx(id) + \" · base \" + hx((o && o.base) || (s && s.base) || 0) + \"</div>\";\n    h += \"<div class='riga'><button data-op='mirino'>🎯 Mirino</button><button data-op='davanti'>👁 Davanti a me</button><button data-tab='vicini'>📋 Vicini</button><button data-op='evidenzia'>✨ Lampeggia</button></div></div>\";\n    if (T) h += editor();\n    else h += \"<div class='box pic'>L'oggetto non è caricato vicino a te: vai lì con 'Vai' nella scheda Modifiche, poi selezionalo.</div>\";\n    h += \"<div class='box'><div class='riga' style='margin:0'><button data-op='appoggia' title='Tasto G'>⬇ Appoggia al suolo</button><button data-op='quiDavanti'>⤵ Mettilo davanti a me</button><button data-op='duplica'>⧉ Duplica</button>\" +\n      (o && o.nascosto ? \"<button data-op='mostra'>Mostra di nuovo</button>\" : \"<button data-op='nascondi'>Nascondi</button>\") +\n      (nuovo ? \"<button data-op='elimina' class='rosso'>Elimina</button>\" : \"\") +\n      (!nuovo && o && o.modificato ? \"<button data-op='ripristina'>Rimetti com'era</button>\" : \"\") + \"</div></div>\";\n    if (o && (o.tipo === \"DOOR\" || o.tipo === \"CONT\" || o.serr)) h += serratura(o);\n    return h;\n  }\n  // ---------------------------------------------------------------- serratura: proprietario, chiave, scasso\n  var LIVELLI = [[0, \"Principiante\"], [25, \"Apprendista\"], [50, \"Adepto\"], [75, \"Esperto\"], [100, \"Maestro\"]];\n  function opzGiocatori(gi, sel) { return gi.map(function (p) { return \"<option value='\" + p[0] + \"'\" + (p[0] === sel ? \" selected\" : \"\") + \">\" + esc(p[1]) + \" (\" + p[0] + \")</option>\"; }).join(\"\"); }\n  function serratura(o) {\n    var sr = o.serr, gi = o.giocatori || [];\n    var h = \"<div class='box' id='rbCkSerr'><h2>🔒 Serratura</h2>\";\n    if (sr) {\n      h += \"<div class='pic'>Proprietario: <b>\" + esc(sr.prop ? sr.prop.nome : \"?\") + \"</b> · chiave: «\" + esc(sr.chiave) + \"»</div>\";\n      h += \"<div class='pic'>\" + (sr.chiusa ? \"<span class='tag h'>chiusa a chiave</span>\" : \"<span class='tag'>aperta</span>\") + \" \" +\n        (sr.scass ? \"si può scassinare (\" + esc(sr.livNome) + \")\" : \"solo con la chiave\") + (sr.scassinataFino ? \" · <b>scassinata adesso</b>\" : \"\") + \"</div>\";\n    } else h += \"<div class='pic'>Nessuna serratura: chiunque lo apre. Scegli il proprietario: la chiave gli arriva nell'inventario e apre solo questo.</div>\";\n    var propSel = sr && sr.prop ? sr.prop.pid : null, opz = opzGiocatori(gi, propSel);\n    if (sr && sr.prop && !gi.some(function (p) { return p[0] === sr.prop.pid; })) opz = \"<option value='\" + sr.prop.pid + \"' selected>\" + esc(sr.prop.nome) + \" (non collegato)</option>\" + opz;\n    h += \"<div class='riga'><b style='min-width:92px'>Proprietario</b><select id='rbSerProp'>\" + (sr ? \"\" : \"<option value=''>— scegli un giocatore —</option>\") + opz + \"</select></div>\";\n    h += \"<div class='riga'><b style='min-width:92px'>Nome</b><input id='rbSerNome' maxlength='60' placeholder='es. Casa di Mario' value='\" + esc(sr ? sr.etichetta : (o.it || \"\")) + \"' style='flex:1'></div>\";\n    h += \"<div class='riga'><label><input type='checkbox' id='rbSerChiusa'\" + (!sr || sr.chiusa ? \" checked\" : \"\") + \"> Chiusa a chiave</label>\" +\n      \"<label style='margin-left:14px'><input type='checkbox' id='rbSerScass'\" + (!sr || sr.scass ? \" checked\" : \"\") + \"> Si può scassinare</label></div>\";\n    var liv = sr ? sr.livello : 50;\n    h += \"<div class='riga'><b style='min-width:92px'>Difficoltà</b><select id='rbSerLiv'>\" + LIVELLI.map(function (l) { return \"<option value='\" + l[0] + \"'\" + (l[0] === liv ? \" selected\" : \"\") + \">\" + l[1] + \"</option>\"; }).join(\"\") + \"</select><span class='pic'>dello scasso</span></div>\";\n    h += \"<div class='riga'><button data-op='serrSalva'>\" + (sr ? \"💾 Salva la serratura\" : \"🔒 Metti la serratura e dai la chiave\") + \"</button>\" +\n      (sr ? \"<button data-op='serrTogli' class='rosso'>Togli serratura</button>\" : \"\") + \"</div>\";\n    if (sr) h += \"<div class='riga'><button data-op='serrChiave'>🔑 Dai una copia della chiave a</button><select id='rbSerCopia'>\" + opzGiocatori(gi, null) + \"</select></div>\";\n    h += \"<div class='pic'>Se cambi proprietario la serratura cambia: le chiavi vecchie non aprono più. Chi ha la chiave la chiude o la apre guardandola e premendo <kbd>\" + esc(INFO.tastoSerr || \"L\") + \"</kbd>.</div>\";\n    return h + \"</div>\";\n  }\n  function serrClic(op) {\n    var o = V.ogg || {}, id = (V.sel && V.sel.id) || o.id, base = o.base || (V.sel && V.sel.base) || 0;\n    if (!id) return;\n    if (op === \"serrSalva\") {\n      var p = val(\"rbSerProp\"); if (!p) { stato(\"Scegli prima il proprietario.\"); return; }\n      var ch = doc.getElementById(\"rbSerChiusa\"), sc = doc.getElementById(\"rbSerScass\");\n      send({ op: \"serratura\", id: id, base: base, prop: Number(p), etichetta: val(\"rbSerNome\"), chiusa: !!(ch && ch.checked), scass: !!(sc && sc.checked), livello: Number(val(\"rbSerLiv\")) });\n      stato(\"…\"); return;\n    }\n    if (op === \"serrChiave\") { var a = val(\"rbSerCopia\"); if (!a) { stato(\"Nessun giocatore collegato.\"); return; } send({ op: \"serratura_chiave\", id: id, a: Number(a) }); stato(\"…\"); return; }\n    if (op === \"serrTogli\") { send({ op: \"serratura_togli\", id: id }); stato(\"…\"); }\n  }\n  function vicini() {\n    return \"<div class='box'><h2>Oggetti vicini <span class='pic'>(clicca per modificarlo)</span></h2><div class='riga'>Entro <select id='rbCkRaggio'>\" +\n      [500, 1500, 3000, 6000].map(function (r) { return \"<option value='\" + r + \"'\" + (V.raggio === r ? \" selected\" : \"\") + \">\" + r + \"</option>\"; }).join(\"\") +\n      \"</select> unità <button data-op='vicini'>Aggiorna</button></div><input id='rbCkFiltro' placeholder='Filtra per nome (es. tavolo, muro, barile)…' value='\" + esc(V.filtro) + \"' style='width:100%;box-sizing:border-box'><div class='lista' id='rbCkVicini'></div></div>\";\n  }\n  function listaVicini() {\n    var el = doc.getElementById(\"rbCkVicini\"); if (!el) return;\n    var q = V.filtro.toLowerCase(), out = \"\", selId = V.sel && V.sel.id;\n    V.vicini.forEach(function (x) {\n      var nome = nome3(x[3], x[7], x[4]) || (\"base \" + hx(x[1]));\n      if (q && (nome + \" \" + (x[7] || \"\") + \" \" + (x[4] || \"\")).toLowerCase().indexOf(q) < 0) return;\n      out += \"<div class='ogg\" + (x[0] === selId ? \" sel\" : \"\") + \"' data-scegli='\" + x[0] + \"' data-base='\" + x[1] + \"'><span>\" + esc(nome) + (x[6] ? \"<span class='tag\" + (x[6] === \"nuovo\" ? \" n\" : x[6] === \"nascosto\" ? \" h\" : \"\") + \"'>\" + esc(x[6]) + \"</span>\" : \"\") +\n        (x[7] && x[7] !== nome ? \"<div class='pic'>\" + esc(x[7]) + \"</div>\" : \"\") + \"</span><span class='pic' style='white-space:nowrap'>\" + esc(tipo(x[5])) + \" · \" + x[2] + \" u</span></div>\";\n    });\n    el.innerHTML = out || \"<div class='ogg pic'>\" + (V.vicini.length ? \"Nessun oggetto con questo nome.\" : \"Premi 'Aggiorna'.\") + \"</div>\";\n  }\n  function aggiungi() {\n    var v = V.vista || { cat: [] }, h = \"\";\n    if (V.recenti && V.recenti.length) {\n      h += \"<div class='box'><h2>Usati di recente</h2><div class='riga'>\";\n      V.recenti.forEach(function (x) { h += \"<button data-piazza='\" + x[0] + \"'>\" + esc(nome3(x[4], x[5], x[2]) || hx(x[0])) + \"</button>\"; });\n      h += \"</div></div>\";\n    }\n    h += \"<div class='box'><h2>Catalogo <span class='pic'>(\" + (v.totCatalogo || 0) + \" oggetti di Skyrim e DLC)</span></h2><div class='riga'><select id='rbCkCat' style='flex:1'><option value=''>Tutte le categorie</option>\";\n    (v.cat || []).forEach(function (c) { h += \"<option value='\" + esc(c.id) + \"'\" + (V.cat === c.id ? \" selected\" : \"\") + \">\" + esc(c.nome) + \" (\" + c.n + \")</option>\"; });\n    h += \"</select><select id='rbCkGr' style='flex:1'><option value=''>Tutti i gruppi</option>\";\n    var cc = (v.cat || []).filter(function (c) { return c.id === V.cat; })[0];\n    if (cc) cc.gruppi.forEach(function (g) { h += \"<option value='\" + esc(g[0]) + \"'\" + (V.gr === g[0] ? \" selected\" : \"\") + \">\" + esc(g[0]) + \" (\" + g[1] + \")</option>\"; });\n    h += \"</select></div><div class='riga'><input id='rbCkQ' placeholder='Cerca (es. tavolo, sedia, letto, barile, muro…)' value='\" + esc(V.q) + \"' style='flex:1'><button data-op='cerca'>Cerca</button></div>\";\n    h += \"<div class='pic'>Clicca un oggetto: compare davanti a te ed è subito pronto da sistemare.</div><div class='lista' id='rbCkRis'></div></div>\";\n    return h;\n  }\n  function listaRis() {\n    var el = doc.getElementById(\"rbCkRis\"); if (!el) return;\n    var r = V.ris;\n    if (!r) { el.innerHTML = \"<div class='ogg pic'>Scegli una categoria o scrivi cosa cerchi.</div>\"; return; }\n    var out = \"\";\n    r.lista.forEach(function (x) {\n      var nome = nome3(x[4], x[5], x[2]) || hx(x[0]);\n      out += \"<div class='ogg' data-piazza='\" + x[0] + \"'><span>\" + esc(nome) + (x[5] && x[5] !== nome ? \"<div class='pic'>\" + esc(x[5]) + \"</div>\" : \"\") + \"</span><span class='pic' style='text-align:right'>\" + esc(tipo(x[1])) + \"<br><span style='font-size:10px'>\" + esc(x[2] || \"\") + \"</span></span></div>\";\n    });\n    if (r.da + r.lista.length < r.tot) out += \"<div class='ogg' data-op='altri'><b>Altri risultati… (\" + (r.tot - r.da - r.lista.length) + \")</b></div>\";\n    el.innerHTML = (r.tot ? \"<div class='ogg pic'>\" + r.tot + \" oggetti\" + (r.da ? \" (da \" + (r.da + 1) + \")\" : \"\") + \"</div>\" : \"\") + (out || \"<div class='ogg pic'>Nessun oggetto trovato.</div>\");\n  }\n  function modifiche() {\n    var m = V.mod, h = \"<div class='box'><h2>Modifiche fatte</h2><div class='riga'><button data-op='modVicine'\" + (m && !m.tutte ? \" class='on'\" : \"\") + \">Vicino a me</button><button data-op='modTutte'\" + (m && m.tutte ? \" class='on'\" : \"\") + \">Tutte</button><span class='pic'>\" + (m ? m.tot + \" nel mondo\" : \"\") + \"</span></div>\";\n    if (!m) return h + \"<div class='pic'>Caricamento…</div></div>\";\n    h += \"<table>\";\n    m.lista.forEach(function (x) {\n      var nuovo = (Number(x.id) >>> 0) >= 0xff000000;\n      h += \"<tr><td>\" + esc(nome3(\"\", x.it, x.ed) || hx(x.id)) + (nuovo ? \"<span class='tag n'>aggiunto</span>\" : x.nascosto ? \"<span class='tag h'>nascosto</span>\" : \"<span class='tag'>spostato</span>\") +\n        \"<div class='pic'>\" + esc(tipo(x.tipo)) + \" · \" + (x.d >= 0 ? x.d + \" u da te\" : \"altrove\") + (x.autore ? \" · \" + esc(x.autore) : \"\") + \"</div></td><td style='text-align:right;white-space:nowrap'>\" +\n        \"<button data-scegli='\" + x.id + \"'>Modifica</button> <button data-vai='\" + x.id + \"'>Vai</button></td></tr>\";\n    });\n    return h + \"</table>\" + (m.lista.length ? \"\" : \"<div class='pic'>Nessuna modifica qui.</div>\") + \"</div>\";\n  }\n  function aiuto() {\n    return \"<div class='box'><h2>Come si usa</h2><ol style='margin:4px 0 0 18px;padding:0;line-height:1.5'>\" +\n      \"<li><b>Modificare:</b> guarda un oggetto e premi \" + esc(INFO.tasto) + \": il menu si apre con quell'oggetto già pronto. Trascina le levette (o usa la tastiera): l'oggetto si muove subito e <b>si salva da solo</b> per tutti.</li>\" +\n      \"<li><b>Scegliere un altro oggetto:</b> 🎯 Mirino, 👁 Davanti a me, oppure la scheda <i>Vicini</i>.</li>\" +\n      \"<li><b>Aggiungere:</b> scheda <i>Aggiungi</i>, clicca un oggetto: compare davanti a te ed è già selezionato.</li>\" +\n      \"<li><b>Togliere:</b> <i>Nascondi</i> (oggetti della mappa) o <i>Elimina</i> (quelli aggiunti da voi). <i>Rimetti com'era</i> riporta un oggetto della mappa all'originale.</li>\" +\n      \"<li><b>✈ Volo:</b> ti stacchi dal personaggio: diventa trasparente, passi attraverso muri e terreno e vai veloce. Ti muovi normalmente (WASD, mouse); premi \" + esc(INFO.tasto) + \" per tornare al menu. Ripremi ✈ per spegnerlo.</li>\" +\n      \"<li><b>🚶 Muoviti:</b> il menu resta aperto e torni a muoverti; \" + esc(INFO.tasto) + \" per tornare al menu.</li>\" +\n      \"<li><b>↶</b> annulla le tue ultime modifiche, una alla volta.</li></ol></div>\" +\n      \"<div class='box'><h2>Tastiera (con il menu attivo)</h2><table>\" +\n      [[\"↑ ↓ ← →\", \"sposta avanti, indietro, a sinistra, a destra (rispetto a dove guardi)\"], [\"PagSu / PagGiù\", \"su / giù\"], [\"Q / E\", \"gira\"], [\"R / F\", \"inclina avanti / indietro\"], [\"Z / C\", \"inclina di lato\"], [\"+ / −\", \"più grande / più piccolo\"], [\"Maiusc\", \"tienilo premuto per andare piano\"], [\"G\", \"appoggia al suolo\"], [INFO.tasto + \" o Esc\", \"chiude il menu\"]]\n        .map(function (r) { return \"<tr><td style='white-space:nowrap'><b>\" + esc(r[0]) + \"</b></td><td>\" + esc(r[1]) + \"</td></tr>\"; }).join(\"\") + \"</table></div>\" +\n      \"<div class='box'><h2>Da sapere</h2><div class='pic' style='font-size:13px;line-height:1.5'>Gli oggetti della mappa non si cancellano dal file del gioco: si nascondono. Montagne, terreno e acqua non sono oggetti e non si possono selezionare. I nomi in italiano sono tradotti dal nome tecnico del gioco. Il catalogo viene letto dai file di Skyrim del server: <button data-op='catalogo_rifai'>Rileggi il catalogo</button></div></div>\";\n  }\n  function disegna() {\n    if (!d) return;\n    var tabs = [[\"modifica\", \"Modifica\"], [\"aggiungi\", \"Aggiungi\"], [\"vicini\", \"Vicini\"], [\"modifiche\", \"Modifiche\"], [\"aiuto\", \"Aiuto\"]];\n    var x = testa() + \"<div class='tabs'>\";\n    tabs.forEach(function (t) { x += \"<button data-tab='\" + t[0] + \"' class='\" + (tab === t[0] ? \"on\" : \"\") + \"'>\" + t[1] + \"</button>\"; });\n    x += \"</div><div class='corpo'>\" + (tab === \"modifica\" ? modifica() : tab === \"aggiungi\" ? aggiungi() : tab === \"vicini\" ? vicini() : tab === \"modifiche\" ? modifiche() : aiuto()) + \"</div><div class='stato' id='rbCkStato'>\" + esc(V.msg) + \"</div>\";\n    var foc = doc.activeElement && doc.activeElement.id, posC = foc && doc.activeElement.selectionStart;\n    var aperti = !!(d.querySelector && d.querySelector(\"details[open]\"));\n    var sc = d.querySelector && d.querySelector(\".corpo\"), scT = sc ? sc.scrollTop : 0;\n    d.innerHTML = x;\n    if (aperti) { var de = d.querySelector(\"details\"); if (de) de.open = true; }\n    var sc2 = d.querySelector(\".corpo\"); if (sc2) sc2.scrollTop = scT;\n    if (tab === \"vicini\") listaVicini();\n    if (tab === \"aggiungi\") listaRis();\n    if (foc) { var f = doc.getElementById(foc); if (f && f.tagName === \"INPUT\") { f.focus(); try { f.selectionStart = f.selectionEnd = posC; } catch (e) { } } }\n  }\n  function stato(t) { V.msg = t || \"\"; var s = doc.getElementById(\"rbCkStato\"); if (s) s.textContent = V.msg; }\n  function val(id) { var e = doc.getElementById(id); return e ? e.value : \"\"; }\n  function cerca(da) { send({ op: \"cerca\", cat: V.cat, gr: V.gr, q: V.q, da: da || 0 }); stato(\"Cerco…\"); }\n  function vaiTab(t) {\n    tab = t;\n    if (tab === \"modifiche\") send({ op: \"modifiche\", tutte: !!(V.mod && V.mod.tutte) });\n    if (tab === \"aggiungi\" && !V.ris) cerca(0);\n    if (tab === \"vicini\") send({ op: \"vicini\", raggio: V.raggio });\n    disegna();\n  }\n  // ---------------------------------------------------------------- modifica dal vivo\n  function mostraValori() {   // aggiorna i numeri senza ridisegnare (non interrompe il trascinamento)\n    if (!T) return;\n    for (var i = 0; i < 3; i++) {\n      var p = doc.getElementById(\"rbCkP\" + i), r = doc.getElementById(\"rbCkR\" + i);\n      if (p && doc.activeElement !== p) p.value = r1(T.pos[i]);\n      if (r && doc.activeElement !== r) r.value = r1(T.rot[i]);\n    }\n    var sv = doc.getElementById(\"rbCkScalaV\"); if (sv) sv.textContent = T.scala;\n    var sl = doc.getElementById(\"rbCkScala\"); if (sl && doc.activeElement !== sl) sl.value = scalaSlider(T.scala);\n  }\n  function toccato() { cambiato = Date.now(); daSalvare = true; daInviare = true; mostraValori(); }\n  function inviaAnteprima(now) {\n    if (!daInviare || !T || now - inviatoT < 50) return;\n    inviatoT = now; daInviare = false;\n    send({ op: \"anteprima\", pos: T.pos.slice(), rot: T.rot.slice(), scala: T.scala });\n  }\n  function salvaOra() {\n    if (!daSalvare || !T) return;\n    daSalvare = false; daInviare = false;\n    send({ op: \"salva\", pos: T.pos.slice(), rot: T.rot.slice(), scala: T.scala });\n    stato(\"Salvato per tutti.\");\n  }\n  function ang(v) { return ((v % 360) + 360) % 360; }\n  function lev(id) { var l = ST[id]; return l ? l : { x: 0, y: 0 }; }\n  function curva(v) { return v * Math.abs(v); }   // piccoli spostamenti della levetta = movimenti fini\n  function ciclo() {\n    var now = Date.now(), dt = Math.min(0.1, (now - ult) / 1000); ult = now;\n    if (!d || d.style.display === \"none\" || !T) return;\n    var piano = K.shift ? 0.25 : 1, f = V.vel * piano;\n    var m = lev(\"rbLevMuovi\"), su = lev(\"rbLevSu\"), gi = lev(\"rbLevGira\"), ia = lev(\"rbLevIncA\"), il = lev(\"rbLevIncL\");\n    var av = (K[38] ? 1 : 0) - (K[40] ? 1 : 0) - curva(m.y), dx = (K[39] ? 1 : 0) - (K[37] ? 1 : 0) + curva(m.x);\n    var up = (K[33] ? 1 : 0) - (K[34] ? 1 : 0) - curva(su.y);\n    var rz = (K[69] ? 1 : 0) - (K[81] ? 1 : 0) + curva(gi.x), rx = (K[82] ? 1 : 0) - (K[70] ? 1 : 0) + curva(ia.x), ry = (K[67] ? 1 : 0) - (K[90] ? 1 : 0) + curva(il.x);\n    var sc = (K[187] || K[107] ? 1 : 0) - (K[189] || K[109] ? 1 : 0);\n    if (av || dx || up || rz || rx || ry || sc) {\n      var h = V.h * Math.PI / 180, fw = [Math.sin(h), Math.cos(h)], rt = [Math.cos(h), -Math.sin(h)], v = 300 * f * dt;\n      T.pos[0] += (fw[0] * av + rt[0] * dx) * v; T.pos[1] += (fw[1] * av + rt[1] * dx) * v; T.pos[2] += up * v;\n      var g = 60 * f * dt;\n      T.rot[0] = ang(T.rot[0] + rx * g); T.rot[1] = ang(T.rot[1] + ry * g); T.rot[2] = ang(T.rot[2] + rz * g);\n      if (sc) T.scala = Math.max(INFO.scalaMin, Math.min(INFO.scalaMax, Math.round(T.scala * Math.pow(1.6, sc * f * dt) * 1000) / 1000));\n      toccato();\n    }\n    inviaAnteprima(now);\n    if (daSalvare && now - cambiato > 700 && !ST.attiva && !K.qualcuno()) salvaOra();\n  }\n  K.qualcuno = function () { for (var k in K) if (K[k] === true) return true; return false; };\n  // levette: trascini il pomello, torna al centro quando lasci\n  function levGiu(ev) {\n    var t = ev.target; while (t && t !== d && !(t.dataset && t.dataset.lev)) t = t.parentNode;\n    if (!t || t === d) return false;\n    ST.attiva = t.dataset.lev; ST[ST.attiva] = { x: 0, y: 0 };\n    levMuovi(ev); ev.preventDefault(); return true;\n  }\n  function levMuovi(ev) {\n    if (!ST.attiva) return;\n    var el = doc.getElementById(ST.attiva); if (!el) { ST.attiva = null; return; }\n    var b = el.getBoundingClientRect(), rx = b.width / 2, ry = b.height / 2;\n    var x = (ev.clientX - b.left - rx) / Math.max(1, rx - 12), y = (ev.clientY - b.top - ry) / Math.max(1, ry - 12);\n    var assi = el.getAttribute(\"data-assi\") || \"xy\";\n    if (assi === \"y\") x = 0; if (assi === \"x\") y = 0;   // levetta solo su/giu' o solo destra/sinistra\n    x = Math.max(-1, Math.min(1, x)); y = Math.max(-1, Math.min(1, y));\n    ST[ST.attiva] = { x: x, y: y };\n    var p = el.querySelector(\".pomo\"); if (p) p.style.transform = \"translate(\" + (x * (rx - 12)) + \"px,\" + (y * (ry - 12)) + \"px)\";\n  }\n  // puntatore disegnato dal menu nel punto esatto dove il browser riceve il mouse (quello di Skyrim puo' essere spostato)\n  var punt = null, giuMouse = false, rinviato = false, selT = 0;   // selT: quando e' cambiato l'oggetto selezionato\n  function puntatore(ev) {\n    if (!d || d.style.display === \"none\") return;\n    if (!punt) { punt = doc.createElement(\"div\"); punt.id = \"rbCkPunt\"; doc.body.appendChild(punt); }\n    punt.style.display = \"block\"; punt.style.transform = \"translate(\" + ev.clientX + \"px,\" + ev.clientY + \"px)\";\n  }\n  function levSu() {\n    if (!ST.attiva) return;\n    var el = doc.getElementById(ST.attiva); if (el) { var p = el.querySelector(\".pomo\"); if (p) p.style.transform = \"\"; }\n    ST[ST.attiva] = { x: 0, y: 0 }; ST.attiva = null;\n  }\n  // ---------------------------------------------------------------- clic, campi, tastiera\n  // Pulsanti che cambiano qualcosa nel mondo: un clic doppio (o il pulsante che subito dopo diventa il suo contrario,\n  // come Nascondi -> Mostra di nuovo) li faceva scattare due o tre volte. Ora: niente clic appena si apre il menu,\n  // niente secondo clic di un doppio clic, e la stessa azione (o il suo contrario) non si ripete entro un secondo.\n  // Nascondi, Elimina e Rimetti com'era chiedono conferma (\"Sicuro? Clicca ancora\").\n  var AZIONI = { nascondi: \"mostra\", mostra: \"nascondi\", elimina: 1, ripristina: 1, duplica: 1, appoggia: 1, quiDavanti: 1, annulla: 1, serrSalva: 1, serrChiave: 1, serrTogli: 1 };\n  var apertoT = 0, azioneT = 0, azioneOp = \"\";\n  function clic(ev) {\n    var t = ev.target;\n    var ora = Date.now();\n    if (ora - apertoT < 1000) return;   // riaprendo il menu il cursore e' ancora sopra il pulsante di prima\n    while (t && t !== d && !(t.dataset && (t.dataset.op || t.dataset.tab || t.dataset.piazza || t.dataset.scegli || t.dataset.vai || t.dataset.vel))) t = t.parentNode;\n    if (!t || t === d || t.disabled) return;\n    if (ev.preventDefault) ev.preventDefault();\n    var ds = t.dataset;\n    if (ds.tab) { vaiTab(ds.tab); return; }\n    if (ds.vel) { V.vel = Number(ds.vel); disegna(); return; }\n    if (ds.piazza) { salvaOra(); send({ op: \"piazza\", base: Number(ds.piazza) }); stato(\"Aggiungo l'oggetto…\"); return; }\n    if (ds.scegli) { salvaOra(); send({ op: \"scegli\", id: Number(ds.scegli), base: Number(ds.base) || 0 }); stato(\"Seleziono…\"); return; }\n    if (ds.vai) { salvaOra(); send({ op: \"vai\", id: Number(ds.vai) }); stato(\"Ti porto lì…\"); return; }\n    var op = ds.op;\n    if (AZIONI[op] && ((ev.detail || 1) > 1 || (ora - azioneT < 1000 && (azioneOp === op || AZIONI[op] === azioneOp)))) return;\n    if (op === \"scala1\") { if (T) { T.scala = 1; toccato(); } return; }\n    if (op === \"raddrizza\") { if (T) { T.rot[0] = 0; T.rot[1] = 0; toccato(); } return; }\n    if (op === \"altri\") { cerca(V.ris.da + V.ris.lista.length); return; }\n    if (op === \"cerca\") { V.q = val(\"rbCkQ\"); cerca(0); return; }\n    if (op === \"vicini\") { V.raggio = Number(val(\"rbCkRaggio\")) || INFO.raggio; send({ op: \"vicini\", raggio: V.raggio }); stato(\"Cerco gli oggetti vicini…\"); return; }\n    if (op === \"modVicine\" || op === \"modTutte\") { send({ op: \"modifiche\", tutte: op === \"modTutte\" }); return; }\n    var suOggetto = op === \"nascondi\" || op === \"mostra\" || op === \"elimina\" || op === \"ripristina\";\n    if (suOggetto && Date.now() - selT < 800) { stato(\"Hai appena cambiato oggetto: controlla quale è selezionato e riprova.\"); return; }\n    if (op === \"elimina\" || op === \"ripristina\" || op === \"nascondi\" || op === \"serrTogli\") { if (ds.conferma !== \"1\") { ds.conferma = \"1\"; t.textContent = \"Sicuro? Clicca ancora\"; return; } }\n    if (AZIONI[op]) { azioneT = ora; azioneOp = op; }\n    if (op === \"serrSalva\" || op === \"serrChiave\" || op === \"serrTogli\") { serrClic(op); return; }\n    salvaOra();\n    send(suOggetto ? { op: op, id: V.sel ? V.sel.id : 0 } : { op: op });\n    if (op !== \"chiudi\" && op !== \"volo\" && op !== \"libero\") stato(\"…\");\n  }\n  function input(ev) {\n    var t = ev.target;\n    if (t.id === \"rbCkFiltro\" && ev.type === \"input\") { V.filtro = t.value; listaVicini(); }\n    if (t.id === \"rbCkQ\") V.q = t.value;\n    if (t.id === \"rbCkScala\" && T) { T.scala = sliderScala(Number(t.value)); toccato(); }\n    if (/^rbCk[PR][012]$/.test(t.id || \"\") && T && ev.type === \"change\") {\n      var n = parseFloat(String(t.value).replace(\",\", \".\")); if (!isFinite(n)) return;\n      var i = Number(t.id.charAt(5));\n      if (t.id.charAt(4) === \"P\") T.pos[i] = n; else T.rot[i] = ang(n);\n      toccato();\n    }\n    if (ev.type === \"change\") {\n      if (t.id === \"rbCkCat\") { V.cat = t.value; V.gr = \"\"; cerca(0); disegna(); }\n      if (t.id === \"rbCkGr\") { V.gr = t.value; cerca(0); }\n      if (t.id === \"rbCkRaggio\") { V.raggio = Number(t.value); send({ op: \"vicini\", raggio: V.raggio }); }\n    }\n  }\n  var MOV = { 37: 1, 38: 1, 39: 1, 40: 1, 33: 1, 34: 1, 81: 1, 69: 1, 82: 1, 70: 1, 90: 1, 67: 1, 187: 1, 189: 1, 107: 1, 109: 1 };\n  function scrive(ev) { var tg = ev.target && ev.target.tagName; return tg === \"INPUT\" && ev.target.type !== \"range\" || tg === \"SELECT\" || tg === \"TEXTAREA\"; }\n  function giuTasto(ev) {\n    if (!d || d.style.display === \"none\") return;\n    K.shift = ev.shiftKey;\n    if (ev.keyCode === INFO.js && (ev.repeat || Date.now() - apertoT < 500)) return;   // e' ancora il tasto che ha aperto il menu\n    if (ev.keyCode === INFO.js || ev.keyCode === 27) { salvaOra(); send({ op: \"chiudi\" }); return; }\n    if (ev.keyCode === 13 && ev.target && ev.target.id === \"rbCkQ\") { V.q = ev.target.value; cerca(0); return; }\n    if (scrive(ev)) return;\n    if (ev.keyCode === 71 && tab === \"modifica\" && T && !ev.repeat) { salvaOra(); send({ op: \"appoggia\" }); stato(\"…\"); return; }   // G: appoggia al suolo\n    if (MOV[ev.keyCode] && tab === \"modifica\" && T) { K[ev.keyCode] = true; ev.preventDefault(); }\n  }\n  function suTasto(ev) { K.shift = ev.shiftKey; if (MOV[ev.keyCode]) K[ev.keyCode] = false; }\n  function nuovoT(l) { return l && l.pos ? { pos: l.pos.slice(), rot: l.rot.slice(), scala: Number(l.scala) || 1 } : null; }\n  function staModificando(id) { return T && V.sel && V.sel.id === id && (daSalvare || ST.attiva || K.qualcuno() || Date.now() - cambiato < 1500); }\n  W.__rbCk = {\n    show: function () {\n      css();\n      if (!d) {\n        d = doc.createElement(\"div\"); d.id = \"rbCk\";\n        // I pulsanti scattano quando premi il tasto del mouse (non al rilascio): col cursore di Skyrim che si muove un po'\n        // tra pressione e rilascio, o con il menu che si aggiorna in mezzo, il \"click\" del browser andava perso.\n        d.addEventListener(\"mousedown\", function (ev) { giuMouse = true; if (ev.button !== 0) return; if (!levGiu(ev)) clic(ev); });\n        d.addEventListener(\"dblclick\", function (ev) { if (ev.preventDefault) ev.preventDefault(); });\n        d.addEventListener(\"input\", input); d.addEventListener(\"change\", input);\n        doc.addEventListener(\"mousemove\", function (ev) { puntatore(ev); levMuovi(ev); });\n        doc.addEventListener(\"mouseup\", function () { giuMouse = false; levSu(); if (rinviato) { rinviato = false; disegna(); } });\n        doc.addEventListener(\"keydown\", giuTasto); doc.addEventListener(\"keyup\", suTasto);\n        W.addEventListener(\"blur\", function () { for (var k in K) if (K[k] === true) K[k] = false; levSu(); });\n        doc.body.appendChild(d);\n        setInterval(ciclo, 33);\n      }\n      d.style.display = \"flex\";\n      apertoT = Date.now();\n      disegna();\n      send({ op: \"mostrato\" });   // la parte di gioco sa che il menu e' davvero sullo schermo\n    },\n    hide: function () { salvaOra(); levSu(); for (var k in K) if (K[k] === true) K[k] = false; if (d) d.style.display = \"none\"; if (punt) punt.style.display = \"none\"; },\n    dati: function (u) {\n      if (!u) return;\n      if (u.tipo === \"gioco\") { V.h = Number(u.h) || 0; return; }   // dove guardi: serve solo per le levette\n      if (u.tipo === \"volo\") { V.volo = !!u.on; disegna(); return; }\n      if (u.annullabili !== undefined) V.annullabili = u.annullabili;\n      if (u.recenti) V.recenti = u.recenti;\n      if (u.tipo === \"vista\") { V.vista = u; }\n      if (u.tipo === \"risultati\") { V.ris = u; if (tab === \"aggiungi\") { listaRis(); stato(\"\"); } return; }\n      if (u.tipo === \"vicini\") { V.vicini = u.lista || []; stato(V.vicini.length + \" oggetti vicini.\"); if (tab === \"vicini\") listaVicini(); return; }\n      if (u.tipo === \"locale\") {\n        var stesso = V.sel && V.sel.id === u.sel.id;\n        if (!stesso || u.forza || !staModificando(u.sel.id)) T = nuovoT(u.sel);\n        if (!stesso) { V.ogg = null; daSalvare = false; daInviare = false; selT = Date.now(); }\n        V.sel = u.sel; tab = \"modifica\";\n      }\n      if (u.tipo === \"selezione\" || u.tipo === \"piazzato\") {\n        if (u.ogg) {\n          if (!V.sel || V.sel.id !== u.ogg.id) selT = Date.now();\n          V.ogg = u.ogg;\n          if (u.locale) {\n            if (!staModificando(u.ogg.id) || !V.sel || V.sel.id !== u.ogg.id) T = nuovoT(u.locale);\n            V.sel = { id: u.ogg.id, base: u.ogg.base, nome: u.ogg.nome || u.locale.nome, dist: u.locale.dist, pos: u.locale.pos, rot: u.locale.rot, scala: u.locale.scala };\n          } else if (!V.sel || V.sel.id !== u.ogg.id) { V.sel = { id: u.ogg.id, base: u.ogg.base, nome: u.ogg.nome }; T = null; }\n        }\n        if (u.tipo === \"piazzato\") tab = \"modifica\";\n      }\n      if (u.tipo === \"eliminato\") { if (V.sel && V.sel.id === u.id) { V.sel = null; V.ogg = null; T = null; daSalvare = false; } }\n      if (u.tipo === \"modifiche\") { V.mod = u; }\n      if (u.msg !== undefined && u.msg !== \"\") V.msg = u.msg; else if (u.tipo !== \"locale\" && u.tipo !== \"msg\") V.msg = /…$/.test(V.msg) ? \"\" : V.msg;\n      if (d && d.style.display !== \"none\") { if (giuMouse || ST.attiva) { rinviato = true; stato(V.msg); return; } disegna(); }   // mai ridisegnare sotto un clic in corso\n    },\n  };\n}"});
     } catch (e) { dbgSend("errore all'avvio: " + (e && e.stack || e)); }
 })();

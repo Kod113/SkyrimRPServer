@@ -42,7 +42,7 @@ const DIR = process.cwd();
 const OWNER_IDS = [1];
 const MONDO_FILE = "creation-kit-mondo.json";
 const CATALOGO_FILE = "creation-kit-catalogo.json";
-const CATALOGO_VERSIONE = 3;
+const CATALOGO_VERSIONE = 4;   // 4: anche le chiavi (KEYM), per le serrature
 
 function fileOf(n) { return path.join(DIR, n); }
 function readJson(n, def) { try { return JSON.parse(fs.readFileSync(fileOf(n), "utf8")); } catch (e) { return def; } }
@@ -59,12 +59,23 @@ const CFG_DEF = {
   annulla_max: 50,               // quante modifiche si possono annullare (per admin)
   sposta_dopo_piazzato: true,    // dopo "Aggiungi" parte subito lo spostamento con il tastierino
   blocca_raccolta_oggetti: true, // gli oggetti piccoli piazzati (MISC) non si possono raccogliere: sono decorazioni
+  appoggia_al_suolo_piazzando: true, // l'oggetto nuovo compare con la base sul suolo (misurato nel gioco), non all'altezza dei tuoi piedi
+  ricrea_dopo_spostamento: ["CONT", "DOOR", "FURN", "ACTI"], // questi oggetti creati da voi, quando li spostate, il server li ricrea nel punto nuovo
+  contenitori_vuoti: true,       // i contenitori aggiunti (bauli, sacchi, barili...) nascono vuoti, senza il bottino del gioco
+  // serrature (porte e contenitori): proprietario, chiave nell'inventario, scasso
+  scasso_minuti: 5,              // dopo uno scasso riuscito la serratura resta aperta per tutti per questi minuti, poi si richiude da sola
+  admin_passepartout: false,     // true = gli admin aprono tutte le serrature anche senza chiave
+  chiave_base: 0,                // oggetto del gioco usato per le chiavi (0 = il server sceglie una chiave di Skyrim.esm)
+  tasto_serratura: 38,           // tasto (DirectX) con cui chi ha la chiave chiude o apre la serratura che guarda (38 = L)
+  tasto_serratura_nome: "L",
   proteggi_strutture: true,      // Nascondi non vale per muri, pavimenti, scale, ponti, pezzi dei dungeon, marcatori e trigger
 };
 const CFG = Object.assign({}, CFG_DEF, readJson("creation-kit.json", {}));
 
 // Stato che resta vivo quando SkyMP ricarica la gamemode (si azzera solo al riavvio del server)
 const ST = global.__rbCk = global.__rbCk || { annulla: {}, recenti: {}, seq: 0, utenti: {}, catalogo: null, ripristinatoAvvio: false };
+if (!ST.ricreati) ST.ricreati = {};   // id vecchio -> id nuovo degli oggetti ricreati dopo uno spostamento (per annulla)
+function finale(id) { let x = id; for (let i = 0; i < 1000 && ST.ricreati[x]; i++) x = ST.ricreati[x]; return x; }
 
 // ------------------------------------------------------------------ admin (gli stessi del mod-menu)
 function pidOf(actor) { try { const p = mp.get(actor, "profileId"); return typeof p === "number" ? p : -1; } catch (e) { return -1; } }
@@ -144,6 +155,37 @@ function muoviNuovo(id, pos, rot, ancora) {
   papyrus("SetAngle", id, [rot[0], rot[1], rot[2]]);
   papyrus("MoveTo", id, [forma(a), pos[0] - ap[0], pos[1] - ap[1], pos[2] - ap[2], false]);
 }
+// Bauli, porte, mobili, attivatori creati da noi: nel gioco, una volta comparsi, non si ridisegnano dove li spostiamo
+// (il gioco aggiorna la posizione ma il modello resta dov'era). Allora il server li ricrea nel punto nuovo: SkyMP li fa
+// comparire a tutti gia' nel posto e nella rotazione giusti. Il contenuto del baule passa a quello nuovo.
+function daRicreare(e) { return Array.isArray(CFG.ricrea_dopo_spostamento) && CFG.ricrea_dopo_spostamento.indexOf(e.tipo) >= 0; }
+function cambiato(e, pos, rot) {
+  if (!e.pos || !e.rot) return true;
+  const dp = Math.hypot(pos[0] - e.pos[0], pos[1] - e.pos[1], pos[2] - e.pos[2]);
+  const da = [0, 1, 2].reduce(function (m, i) { return Math.max(m, Math.abs(((rot[i] - e.rot[i]) % 360 + 540) % 360 - 180)); }, 0);
+  return dp > 1 || da > 0.5;
+}
+// SkyMP riempie un contenitore con il bottino del gioco la prima volta che qualcuno lo apre, se nessuno gli ha mai
+// dato un contenuto. Dargli un contenuto vuoto basta: non si riempie piu' (e quelli aggiunti da noi non si "ricaricano").
+function svuota(id) {
+  try { mp.set(id, "inventory", { entries: [] }); return true; } catch (x) { log("[VUOTO] " + hex(id) + " non svuotato: " + x); return false; }
+}
+function vuotoDaFare(tipo) { return !!CFG.contenitori_vuoti && tipo === "CONT"; }
+function ricrea(actor, id, e, pos, rot) {
+  const nid = mp.place(e.base);
+  if (!nid) throw new Error("il server non ha ricreato l'oggetto (base 0x" + hex(e.base) + ")");
+  const ancora = esiste(id) && cellaOf(id) === e.cella ? id : actor;
+  try { muoviNuovo(nid, pos, rot, ancora); } catch (x) { try { papyrus("Delete", nid); } catch (x2) { } throw x; }
+  let inv = null; try { inv = mp.get(id, "inventory"); } catch (x) { }
+  if (inv && Array.isArray(inv.entries) && inv.entries.length) { try { mp.set(nid, "inventory", inv); } catch (x) { log("[RICREA] contenuto non copiato in " + hex(nid) + ": " + x); } }
+  else if (vuotoDaFare(e.tipo)) svuota(nid);
+  if (CFG.blocca_raccolta_oggetti && e.tipo === "MISC") { try { papyrus("BlockActivation", nid, [true]); } catch (x) { } }
+  if (e.nascosto) { try { papyrus("Disable", nid, [false]); } catch (x) { } }
+  try { papyrus("Delete", id); } catch (x) { log("[RICREA] Delete di " + hex(id) + " errore " + x); }
+  ST.ricreati[id] = nid;
+  spostaSerratura(id, nid);
+  return nid;
+}
 function nascondi(id, si) {
   if (isNuovo(id)) { try { papyrus(si ? "Disable" : "Enable", id, [false]); } catch (e) { log("[NASCONDI] " + hex(id) + " errore " + e); } return; }
   let ok = false;
@@ -160,6 +202,7 @@ function muoviOriginale(id, pos, rot) {
 // ------------------------------------------------------------------ sincronizzazione con i giocatori
 function perClient(e) {
   const o = { i: e.id, p: e.pos, r: e.rot, s: e.scala, h: e.nascosto ? 1 : 0, n: e.nuovo ? 1 : 0 };
+  if (e.nuovo && e.base) o.b = e.base;   // la base serve al gioco per riconoscere le copie fantasma dell'oggetto
   return o;
 }
 function mandaA(u, obj) { try { mp.sendCustomPacket(u, JSON.stringify(obj)); } catch (e) { } }
@@ -207,7 +250,7 @@ function leggiEsm(file, indice, out) {
       const tag = hb.toString("latin1", 0, 4), gsize = hb.readUInt32LE(4);
       if (tag !== "GRUP" || gsize < 24) break;
       const label = hb.toString("latin1", 8, 12), gtype = hb.readInt32LE(12);
-      if (gtype === 0 && TIPI_CATALOGO.indexOf(label) >= 0) {
+      if (gtype === 0 && (TIPI_CATALOGO.indexOf(label) >= 0 || label === "KEYM")) {
         const blocco = rd(pos + 24, gsize - 24);
         let o = 0;
         while (o + 24 <= blocco.length) {
@@ -278,25 +321,26 @@ function costruisciCatalogo(motivo) {
   const files = loadOrder();
   const firma = CATALOGO_VERSIONE + "#" + firmaFile(files);
   const vecchio = readJson(CATALOGO_FILE, null);
-  if (vecchio && vecchio.firma === firma && Array.isArray(vecchio.voci)) { ST.catalogo = indicizza(vecchio.voci); return ST.catalogo; }
+  if (vecchio && vecchio.firma === firma && Array.isArray(vecchio.voci)) { ST.catalogo = indicizza(vecchio.voci, vecchio.chiavi); return ST.catalogo; }
   const t0 = Date.now();
   const grezzi = [];
   files.forEach(function (f, i) { try { leggiEsm(f, i, grezzi); } catch (e) { log("[CATALOGO] " + path.basename(f) + ": " + e); } });
-  const voci = [];
+  const voci = [], chiavi = [];
   grezzi.forEach(function (r) {
     const base = r[0], tipo = r[1], ed = r[2], mod = r[3];
+    if (tipo === "KEYM") { chiavi.push([base, ed, mod]); return; }   // le chiavi non si piazzano: servono alle serrature
     if (!mod && tipo !== "LIGH") return;                                  // niente modello: non si vede
     if (/marker/i.test(mod) || /marker$/i.test(ed) && tipo === "STAT") return;
     if (mod && daSaltare(mod, ed)) return;                              // cielo, schermate di caricamento, armi in prima persona, LOD...
     const c = categoria(tipo, mod, ed);
     voci.push([base, tipo, ed, mod.replace(/\.nif$/i, ""), c, gruppo(mod, tipo), NOMI.nomeItaliano(ed, mod, tipo)]);
   });
-  try { fs.writeFileSync(fileOf(CATALOGO_FILE), JSON.stringify({ firma: firma, creato: new Date().toISOString(), voci: voci })); } catch (e) { log("[CATALOGO] scrittura fallita " + e); }
-  log("[CATALOGO] (" + motivo + ") " + voci.length + " oggetti da " + files.length + " file in " + (Date.now() - t0) + " ms");
-  ST.catalogo = indicizza(voci);
+  try { fs.writeFileSync(fileOf(CATALOGO_FILE), JSON.stringify({ firma: firma, creato: new Date().toISOString(), voci: voci, chiavi: chiavi })); } catch (e) { log("[CATALOGO] scrittura fallita " + e); }
+  log("[CATALOGO] (" + motivo + ") " + voci.length + " oggetti e " + chiavi.length + " chiavi da " + files.length + " file in " + (Date.now() - t0) + " ms");
+  ST.catalogo = indicizza(voci, chiavi);
   return ST.catalogo;
 }
-function indicizza(voci) {
+function indicizza(voci, chiavi) {
   const cat = {}, perBase = {};
   voci.forEach(function (v, i) {
     perBase[v[0]] = i;
@@ -306,7 +350,7 @@ function indicizza(voci) {
   const indice = Object.keys(NOMI_CATEGORIE).filter(function (k) { return cat[k]; }).map(function (k) {
     return { id: k, nome: NOMI_CATEGORIE[k], n: cat[k].n, gruppi: Object.keys(cat[k].g).sort().map(function (g) { return [g, cat[k].g[g]]; }) };
   });
-  return { voci: voci, perBase: perBase, indice: indice };
+  return { voci: voci, perBase: perBase, indice: indice, chiavi: Array.isArray(chiavi) ? chiavi : [] };
 }
 function catalogo() {
   if (!ST.catalogo) { try { costruisciCatalogo("primo uso"); } catch (e) { log("[CATALOGO] errore " + (e && e.stack || e)); ST.catalogo = indicizza([]); } }
@@ -392,7 +436,13 @@ function infoOggetto(id, extra) {
   const e = MONDO.oggetti[id];
   const base = Number((extra && extra.base) || (e && e.base) || 0);
   const ib = infoBase(base);
-  return Object.assign({ id: id, base: base, ed: ib.ed, it: ib.it, tipo: ib.tipo, mod: ib.mod, nuovo: isNuovo(id), modificato: !!e, nascosto: !!(e && e.nascosto), orig: e && e.orig || null }, e ? { pos: e.pos, rot: e.rot, scala: e.scala } : {});
+  const o = Object.assign({ id: id, base: base, ed: ib.ed, it: ib.it, tipo: ib.tipo, mod: ib.mod, nuovo: isNuovo(id), modificato: !!e, nascosto: !!(e && e.nascosto), orig: e && e.orig || null }, e ? { pos: e.pos, rot: e.rot, scala: e.scala } : {});
+  const sr = MONDO.serrature && MONDO.serrature[id];
+  if (sr || ib.tipo === "DOOR" || ib.tipo === "CONT") {
+    o.serr = sr ? serrPerAdmin(sr) : null;
+    o.giocatori = online().map(function (a) { return [pidOf(a), nomeOf(a)]; }).filter(function (x) { return x[0] >= 0; });
+  }
+  return o;
 }
 
 // ------------------------------------------------------------------ annulla
@@ -434,6 +484,7 @@ function piazza(actor, base, pos, rot, scala, chi) {
   try { muoviNuovo(id, pos, rot, actor); } catch (e) { try { papyrus("Delete", id); } catch (e2) { } throw e; }
   const ib = infoBase(base);
   if (CFG.blocca_raccolta_oggetti && ib.tipo === "MISC") { try { papyrus("BlockActivation", id, [true]); } catch (e) { } }
+  if (vuotoDaFare(ib.tipo)) svuota(id);
   const e = { id: id, nuovo: true, base: base, ed: ib.ed, tipo: ib.tipo, pos: posOf(id) || pos, rot: rot, scala: scala, nascosto: false, cella: cellaOf(id), autore: chi, data: new Date().toISOString() };
   MONDO.oggetti[id] = e;
   salvaMondo();
@@ -443,9 +494,16 @@ function piazza(actor, base, pos, rot, scala, chi) {
 function trasforma(actor, id, pos, rot, scala, nascosto, prima, chi) {
   const vecchio = MONDO.oggetti[id];
   let e = vecchio ? copia(vecchio) : null;
+  const idPrima = id;
   if (isNuovo(id)) {
     if (!e) throw new Error("questo oggetto l'ha creato un altro sistema della gamemode (per esempio i forzieri dei giganti): non lo tocco per non romperlo");
-    if (pos && rot) muoviNuovo(id, pos, rot, esiste(id) && cellaOf(id) === e.cella ? null : actor);
+    if (pos && rot) {
+      if (daRicreare(e) && cambiato(e, pos, rot)) {
+        id = ricrea(actor, id, e, pos, rot);
+        delete MONDO.oggetti[idPrima]; e.id = id;
+        annunciaTolto(idPrima, { d: 1 });
+      } else muoviNuovo(id, pos, rot, esiste(id) && cellaOf(id) === e.cella ? null : actor);
+    }
   } else {
     if (!e) {
       const p0 = posOf(id) || (prima && vec(prima.pos, 1e7)), r0 = rotOf(id) || (prima && rotN(prima.rot)) || [0, 0, 0];
@@ -463,7 +521,7 @@ function trasforma(actor, id, pos, rot, scala, nascosto, prima, chi) {
   MONDO.oggetti[id] = e;
   salvaMondo();
   annuncia(e);
-  return { e: e, prima: vecchio };
+  return { e: e, prima: vecchio, ricreato: id !== idPrima };
 }
 // riporta un oggetto allo stato "prima" (null = come non fosse mai stato toccato)
 function riportaA(actor, id, prima) {
@@ -477,6 +535,7 @@ function riportaA(actor, id, prima) {
     if (!ora || !esiste(id)) {   // era stato eliminato: lo ricreo uguale (con un ID nuovo)
       if (!vicinoA(actor, prima.pos)) throw new Error("per ricrearlo devi essere vicino a dove stava");
       const e = piazza(actor, prima.base, prima.pos, prima.rot, prima.scala, prima.autore || "");
+      if (e.id !== id) ST.ricreati[id] = e.id;
       if (prima.nascosto) trasforma(actor, e.id, null, null, null, true, null, prima.autore || "");
       return "ricreato";
     }
@@ -501,12 +560,211 @@ function riportaA(actor, id, prima) {
   return "riportato com'era";
 }
 
+// ------------------------------------------------------------------ serrature e chiavi
+// serrature[id] = { id, base, ed, tipo, prop: {pid, nome}, etichetta, codice, chiave (nome della chiave), chiusa, scass,
+//                   livello (0 principiante ... 100 maestro), apertaFino (scasso riuscito), da, data }
+// La chiave e' un oggetto vero nell'inventario, con un nome tutto suo ("Chiave: Casa di Mario [K7Q2]"): apre quella
+// serratura e solo quella. Il server controlla la chiave quando qualcuno apre la porta o il baule (mp.onActivate).
+if (!MONDO.serrature) MONDO.serrature = {};
+const LIVELLI = [[0, "Principiante"], [25, "Apprendista"], [50, "Adepto"], [75, "Esperto"], [100, "Maestro"]];
+const GRIMALDELLO = 0xA;
+function livelloN(v) { v = Number(v); if (!isFinite(v)) v = 50; return LIVELLI.reduce(function (b, x) { return Math.abs(x[0] - v) < Math.abs(b - v) ? x[0] : b; }, 50); }
+function nomeLivello(l) { const x = LIVELLI.find(function (y) { return y[0] === l; }); return x ? x[1] : String(l); }
+function aperta(s) { return !s.chiusa || (s.apertaFino && Date.now() < s.apertaFino); }
+function serrPerAdmin(s) {
+  return { prop: s.prop, etichetta: s.etichetta, chiave: s.chiave, chiusa: !!s.chiusa, scass: !!s.scass, livello: s.livello, livNome: nomeLivello(s.livello),
+    scassinataFino: s.apertaFino && Date.now() < s.apertaFino ? s.apertaFino : 0, da: s.da, data: s.data };
+}
+function chiaveBase() {
+  if (Number(CFG.chiave_base) > 0) return Number(CFG.chiave_base) >>> 0;
+  if (ST.chiaveBase) return ST.chiaveBase;
+  const ch = (catalogo().chiavi || []).filter(function (k) { return (k[0] >>> 24) === 0; });   // solo Skyrim.esm
+  const pref = ch.filter(function (k) { return /key/i.test(k[2] || "") && !/dlc|cc|test/i.test(k[1] || ""); });
+  const k = (pref.length ? pref : ch).sort(function (a, b) { return a[0] - b[0]; })[0];
+  if (!k) throw new Error("non trovo nessuna chiave nei file del gioco: metti \"chiave_base\" in creation-kit.json");
+  ST.chiaveBase = k[0] >>> 0;
+  log("[SERRATURA] per le chiavi uso " + (k[1] || "?") + " [0x" + hex(k[0]) + "]");
+  return ST.chiaveBase;
+}
+function nuovoCodice() {
+  const lettere = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let c = "";
+  for (let i = 0; i < 4; i++) c += lettere.charAt(Math.floor(Math.random() * lettere.length));
+  const usati = {}; Object.keys(MONDO.serrature).forEach(function (k) { usati[MONDO.serrature[k].codice] = 1; });
+  return usati[c] ? nuovoCodice() : c;
+}
+function nomeChiave(etichetta, codice) { return "Chiave: " + String(etichetta).slice(0, 60) + " [" + codice + "]"; }
+function inventario(actor) { let inv = null; try { inv = mp.get(actor, "inventory"); } catch (e) { } return inv && Array.isArray(inv.entries) ? inv : { entries: [] }; }
+function chiaviDi(actor) {   // nomi delle chiavi che il giocatore ha addosso
+  const n = {}; inventario(actor).entries.forEach(function (e) { if (e && e.name && e.count > 0 && /^Chiave: .*\[[A-Z0-9]{4}\]$/.test(e.name)) n[e.name] = 1; }); return n;
+}
+function haChiave(actor, s) { return !!chiaviDi(actor)[s.chiave]; }
+function daiChiave(actor, s) {
+  const inv = inventario(actor);
+  const entries = inv.entries.slice();
+  entries.push({ baseId: chiaveBase(), count: 1, name: s.chiave });
+  mp.set(actor, "inventory", { entries: entries });
+}
+function attoreDiPid(pid) { const a = online().find(function (x) { return pidOf(x) === pid; }); return a || 0; }
+function spostaSerratura(da, a) {
+  const s = MONDO.serrature[da]; if (!s) return;
+  delete MONDO.serrature[da]; s.id = a; MONDO.serrature[a] = s; salvaMondo(); sincronizzaSerrature(true);
+}
+function avvisa(actor, t) { const u = userOf(actor); if (u >= 0) mandaA(u, { customPacketType: "rbNotify", text: String(t) }); }
+// Stato delle serrature per un giocatore: k = ha la chiave (o e' admin con il passepartout), a = aperta per tutti
+function serrPerGiocatore(actor, admin) {
+  const mie = chiaviDi(actor), now = Date.now();
+  return Object.keys(MONDO.serrature).map(function (k) {
+    const s = MONDO.serrature[k];
+    return { i: s.id, c: s.chiusa ? 1 : 0, s: s.scass ? 1 : 0, l: s.livello, a: s.apertaFino && now < s.apertaFino ? 1 : 0, k: mie[s.chiave] || (admin && CFG.admin_passepartout) ? 1 : 0 };
+  });
+}
+function sincronizzaSerrature(subito) {
+  if (!ST.serrInviate) ST.serrInviate = {};
+  online().forEach(function (a) {
+    const u = userOf(a); if (u < 0) return;
+    const lista = serrPerGiocatore(a, isAdmin(a)), j = JSON.stringify(lista);
+    if (!subito && ST.serrInviate[u] === j) return;
+    ST.serrInviate[u] = j;
+    mandaA(u, { customPacketType: "rbCkSerr", lista: lista, tasto: CFG.tasto_serratura, tastoNome: CFG.tasto_serratura_nome });
+  });
+}
+// ogni 2 secondi: chi ha preso o perso una chiave, scassi scaduti (la serratura si richiude)
+if (ST.serrTimer) clearInterval(ST.serrTimer);
+ST.serrTimer = setInterval(function () {
+  try {
+    const now = Date.now(); let cambio = false;
+    Object.keys(MONDO.serrature).forEach(function (k) { const s = MONDO.serrature[k]; if (s.apertaFino && now >= s.apertaFino) { s.apertaFino = 0; cambio = true; log("[SERRATURA] " + descSerr(s) + ": lo scasso e' scaduto, di nuovo chiusa"); } });
+    if (cambio) salvaMondo();
+    sincronizzaSerrature(false);
+  } catch (e) { }
+}, 2000);
+function descSerr(s) { return (s.etichetta || s.ed || "?") + " (" + hex(s.id) + ", di " + (s.prop && s.prop.nome || "?") + ")"; }
+function vicinoOggetto(actor, id, max) {
+  const ld = luogoOf(actor), p = posOf(id);
+  if (!ld || !p) return false;
+  return Math.hypot(ld.pos[0] - p[0], ld.pos[1] - p[1], ld.pos[2] - p[2]) <= max;
+}
+// Apertura di porte e contenitori: chiuso a chiave e niente chiave -> bloccato
+function serraturaBlocca(target, caster) {
+  const s = MONDO.serrature[target >>> 0];
+  if (!s || aperta(s)) return false;
+  if (userOf(caster) < 0) return false;   // non e' un giocatore (NPC, creature): non tocchiamo
+  if (haChiave(caster, s)) return false;
+  if (CFG.admin_passepartout && isAdmin(caster)) return false;
+  const now = Date.now(), k = caster + ":" + target;
+  ST.serrAvvisi = ST.serrAvvisi || {};
+  if (!ST.serrAvvisi[k] || now - ST.serrAvvisi[k] > 3000) {
+    ST.serrAvvisi[k] = now;
+    avvisa(caster, s.scass ? "Chiuso a chiave (serratura: " + nomeLivello(s.livello) + "). Serve la chiave, o un grimaldello." : "Chiuso a chiave: serve la chiave.");
+  }
+  return true;
+}
+const _prevAttiva = typeof mp.onActivate === "function" ? (mp.onActivate.__rbCk ? mp.onActivate.__prev : mp.onActivate) : null;
+const _ckAttiva = function (target, caster) {
+  try { if (global.__rbCkPorta && global.__rbCkPorta(target, caster)) return false; } catch (e) { log("[PORTA] errore " + e); }   // porte aggiunte: decorazioni
+  try { if (serraturaBlocca(target, caster)) return false; } catch (e) { log("[SERRATURA] errore " + e); }
+  return _prevAttiva ? _prevAttiva(target, caster) : true;
+};
+_ckAttiva.__rbCk = true; _ckAttiva.__prev = _prevAttiva;
+mp.onActivate = _ckAttiva;
+
+// richieste dei giocatori (anche non admin): scasso e chiudi/apri con la propria chiave
+function gestisciGiocatore(actor, req, op, id) {
+  const s = MONDO.serrature[id];
+  const chi = nomeOf(actor) + " (" + pidOf(actor) + ")";
+  if (op === "scasso") {   // minigioco finito: grimaldelli rotti tolti anche sul server; se e' riuscito la serratura si apre per qualche minuto
+    const usati = Math.max(0, Math.min(50, Math.floor(Number(req.usati) || 0)));
+    if (usati > 0) {
+      const inv = inventario(actor);
+      let resto = usati;
+      const out = inv.entries.map(function (e) { if (e.baseId !== GRIMALDELLO || resto <= 0) return e; const tolti = Math.min(resto, e.count); resto -= tolti; return Object.assign({}, e, { count: e.count - tolti }); }).filter(function (e) { return e.count > 0; });
+      try { mp.set(actor, "inventory", { entries: out }); } catch (e) { }
+    }
+    if (!s) return true;
+    if (!req.ok) { log("[SCASSO] " + chi + " ha provato a scassinare " + descSerr(s) + " senza riuscirci (grimaldelli rotti " + usati + ")"); return true; }
+    if (!s.chiusa || aperta(s)) return true;
+    if (!s.scass) { log("[SCASSO] " + chi + ": " + descSerr(s) + " non si puo' scassinare, richiesta ignorata"); return true; }
+    if (!vicinoOggetto(actor, id, 600)) { log("[SCASSO] " + chi + ": troppo lontano da " + descSerr(s) + ", richiesta ignorata"); return true; }
+    s.apertaFino = Date.now() + Math.max(1, Number(CFG.scasso_minuti) || 5) * 60000;
+    salvaMondo();
+    log("[SCASSO] " + chi + " ha scassinato " + descSerr(s) + " (grimaldelli rotti " + usati + ")");
+    avvisa(actor, "Serratura scassinata: resta aperta per " + (Number(CFG.scasso_minuti) || 5) + " minuti.");
+    const prop = s.prop && attoreDiPid(s.prop.pid);
+    if (prop && prop !== actor) avvisa(prop, "Qualcuno ha scassinato la serratura: " + (s.etichetta || s.ed || "un tuo oggetto") + ".");
+    sincronizzaSerrature(true);
+    return true;
+  }
+  if (op === "serratura_gira") {   // chi ha la chiave chiude o apre la serratura che guarda
+    if (!s) return true;
+    if (!haChiave(actor, s) && !isAdmin(actor)) { avvisa(actor, "Non hai la chiave di questa serratura."); return true; }
+    if (!vicinoOggetto(actor, id, 400)) { avvisa(actor, "Sei troppo lontano."); return true; }
+    s.chiusa = !s.chiusa; s.apertaFino = 0;
+    salvaMondo();
+    log("[SERRATURA] " + chi + (s.chiusa ? " chiude a chiave " : " apre ") + descSerr(s));
+    avvisa(actor, s.chiusa ? "Chiuso a chiave." : "Serratura aperta: ora chiunque puo' entrare.");
+    sincronizzaSerrature(true);
+    return true;
+  }
+  return false;
+}
+// richieste dell'admin dal Creation Kit
+function gestisciSerratura(actor, req, op, id, chi) {
+  if (op === "serratura") {   // crea o cambia: proprietario, nome, chiusa, scassinabile, difficolta'
+    if (!id) { msg(actor, "Nessun oggetto."); return; }
+    const ib = infoBase(Number(req.base) || (MONDO.oggetti[id] && MONDO.oggetti[id].base) || (MONDO.serrature[id] && MONDO.serrature[id].base) || 0);
+    if (!MONDO.serrature[id] && ib.tipo !== "DOOR" && ib.tipo !== "CONT") { msg(actor, "Si possono chiudere a chiave solo porte, cancelli e contenitori."); return; }
+    if (!MONDO.serrature[id] && portaAggiunta(id)) { msg(actor, "Le porte aggiunte col Creation Kit sono decorazioni e non si aprono: la serratura va su porte originali e contenitori."); return; }
+    const pid = Math.floor(Number(req.prop));
+    const pa = attoreDiPid(pid);
+    let s = MONDO.serrature[id];
+    const nuovoProp = !s || !s.prop || s.prop.pid !== pid;
+    if (nuovoProp && !pa) { msg(actor, "Scegli un proprietario tra i giocatori collegati: la chiave gli arriva nell'inventario."); return; }
+    const etichetta = String(req.etichetta || "").replace(/[\[\]\r\n]/g, " ").trim().slice(0, 60) || (s && s.etichetta) || ib.it || ib.ed || "serratura";
+    if (!s) s = MONDO.serrature[id] = { id: id, base: ib.base, ed: ib.ed, tipo: ib.tipo, codice: nuovoCodice(), da: chi, data: new Date().toISOString() };
+    if (nuovoProp) { s.codice = nuovoCodice(); s.prop = { pid: pid, nome: nomeOf(pa) }; }   // nuovo proprietario: serratura cambiata, le chiavi vecchie non aprono piu'
+    s.etichetta = etichetta;
+    s.chiave = nomeChiave(etichetta, s.codice);
+    s.chiusa = req.chiusa === undefined ? true : !!req.chiusa;
+    s.scass = !!req.scass;
+    s.livello = livelloN(req.livello);
+    s.apertaFino = 0; s.modificata_da = chi; s.data = new Date().toISOString();
+    if (nuovoProp) daiChiave(pa, s);
+    salvaMondo();
+    log("[SERRATURA] " + chi + (nuovoProp ? " mette la serratura a " : " cambia ") + descSerr(s) + ": " + (s.chiusa ? "chiusa" : "aperta") + ", " + (s.scass ? "scassinabile (" + nomeLivello(s.livello) + ")" : "solo con la chiave") + (nuovoProp ? ", chiave data a " + s.prop.nome : ""));
+    if (nuovoProp && pa !== actor) avvisa(pa, "Hai ricevuto una chiave: " + s.chiave);
+    sincronizzaSerrature(true);
+    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id, { base: s.base }), msg: nuovoProp ? "Serratura messa: chiave data a " + s.prop.nome + "." : "Serratura aggiornata." });
+    return;
+  }
+  if (op === "serratura_chiave") {   // una copia della chiave a un altro giocatore
+    const s = MONDO.serrature[id]; if (!s) { msg(actor, "Questo oggetto non ha una serratura."); return; }
+    const pa = attoreDiPid(Math.floor(Number(req.a)));
+    if (!pa) { msg(actor, "Quel giocatore non è collegato."); return; }
+    daiChiave(pa, s);
+    log("[SERRATURA] " + chi + " da' una copia della chiave di " + descSerr(s) + " a " + nomeOf(pa));
+    if (pa !== actor) avvisa(pa, "Hai ricevuto una chiave: " + s.chiave);
+    sincronizzaSerrature(true);
+    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id, { base: s.base }), msg: "Copia della chiave data a " + nomeOf(pa) + "." });
+    return;
+  }
+  if (op === "serratura_togli") {
+    const s = MONDO.serrature[id]; if (!s) { msg(actor, "Questo oggetto non ha una serratura."); return; }
+    delete MONDO.serrature[id]; salvaMondo();
+    log("[SERRATURA] " + chi + " toglie la serratura di " + descSerr(s));
+    sincronizzaSerrature(true);
+    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id, { base: s.base }), msg: "Serratura tolta: ora chiunque lo apre (le chiavi non servono più)." });
+    return;
+  }
+}
+const OPS_SERRATURA = { serratura: 1, serratura_chiave: 1, serratura_togli: 1 };
+
 function gestisci(actor, req) {
   if (!actor || !req || typeof req !== "object") return;
   const op = String(req.op || "");
   const u = userOf(actor);
-  if (op === "ciao") { log("[CLIENT] la parte di gioco è partita per il giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : "")); if (u >= 0) { ST.utenti[u] = actor; mondoCompleto(u); } return; }
+  if (op === "ciao") { log("[CLIENT] la parte di gioco è partita per il giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : "")); if (u >= 0) { ST.utenti[u] = actor; mondoCompleto(u); if (ST.serrInviate) delete ST.serrInviate[u]; sincronizzaSerrature(false); } return; }
   if (op === "apri") log("[APRI] richiesta dal giocatore " + pidOf(actor) + (isAdmin(actor) ? " (admin)" : " (non admin)"));   // tutti i giocatori: ricevono le modifiche
+  if (op === "scasso" || op === "serratura_gira") { gestisciGiocatore(actor, req, op, finale(Number(req.id) >>> 0)); return; }
   if (!isAdmin(actor)) {
     log("[RIFIUTO] " + op + " da giocatore " + pidOf(actor) + " (non admin)");
     mandaUi(actor, { tipo: "vista", admin: false });
@@ -515,9 +773,10 @@ function gestisci(actor, req) {
   }
   if (u >= 0) ST.utenti[u] = actor;
   const chi = nomeOf(actor) + " (" + pidOf(actor) + ")";
-  const id = Number(req.id) >>> 0;
+  const id = finale(Number(req.id) >>> 0);   // un oggetto ricreato dopo uno spostamento ha un ID nuovo
 
   if (op === "apri") { mandaUi(actor, vista(actor)); return; }
+  if (OPS_SERRATURA[op]) { gestisciSerratura(actor, req, op, id, chi); return; }
   if (op === "cerca") { mandaUi(actor, cerca(req)); return; }
   if (op === "catalogo_rifai") { ST.catalogo = null; try { fs.unlinkSync(fileOf(CATALOGO_FILE)); } catch (e) { } catalogo(); mandaUi(actor, vista(actor, "Catalogo riletto: " + ST.catalogo.voci.length + " oggetti.")); return; }
 
@@ -536,7 +795,8 @@ function gestisci(actor, req) {
     const e = piazza(actor, base, pos, rot, scala, chi);
     ricordaAnnulla(actor, e.id, null, "aggiunto " + (e.ed || hex(base)));
     recente(actor, infoBase(base));
-    log("[PIAZZA] " + chi + " aggiunge " + (e.ed || "?") + " [0x" + hex(base) + "] id " + hex(e.id) + " a " + e.pos.map(Math.round).join(",") + " (" + e.cella + ")");
+    const suolo = op !== "piazza" || req.suolo === undefined ? "" : (req.suolo ? ", suolo misurato" : ", suolo non trovato: altezza dell'admin");
+    log("[PIAZZA] " + chi + " aggiunge " + (e.ed || "?") + " [0x" + hex(base) + "] id " + hex(e.id) + " a " + e.pos.map(Math.round).join(",") + " (" + e.cella + suolo + ")");
     mandaUi(actor, { tipo: "piazzato", ogg: infoOggetto(e.id), msg: (op === "duplica" ? "Duplicato: " : "Aggiunto: ") + (e.ed || "0x" + hex(base)) + ".", recenti: ST.recenti[pidOf(actor)], annullabili: ST.annulla[pidOf(actor)].length, sposta: !!CFG.sposta_dopo_piazzato });
     return;
   }
@@ -562,8 +822,8 @@ function gestisci(actor, req) {
     if (!vicinoA(actor, pos)) { msg(actor, "Troppo lontano da te: avvicinati (massimo " + CFG.distanza_max + " unità)."); return; }
     const r = trasforma(actor, id, pos, rot, scala, undefined, req.prima, chi);
     ricordaAnnulla(actor, id, r.prima, "spostato " + (r.e.ed || hex(id)));
-    log("[SPOSTA] " + chi + " " + (r.e.ed || "?") + " id " + hex(id) + " -> pos " + pos.map(Math.round).join(",") + " rot " + rot.join(",") + " scala " + scala);
-    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id), msg: "Salvato per tutti.", annullabili: ST.annulla[pidOf(actor)].length });
+    log("[SPOSTA] " + chi + " " + (r.e.ed || "?") + " id " + hex(id) + (r.ricreato ? " (ricreato nel punto nuovo come " + hex(r.e.id) + ")" : "") + " -> pos " + pos.map(Math.round).join(",") + " rot " + rot.join(",") + " scala " + scala);
+    mandaUi(actor, Object.assign({ tipo: "selezione", ogg: infoOggetto(r.e.id), msg: "Salvato per tutti.", annullabili: ST.annulla[pidOf(actor)].length }, r.ricreato ? { ricreato: 1, vecchio: id } : {}));
     return;
   }
 
@@ -592,7 +852,7 @@ function gestisci(actor, req) {
     const e = MONDO.oggetti[id];
     if (!e) { msg(actor, "Questo oggetto non è stato creato col Creation Kit: non lo elimino."); return; }
     try { papyrus("Delete", id); } catch (x) { log("[ELIMINA] Delete errore " + x); }
-    delete MONDO.oggetti[id]; salvaMondo(); annunciaTolto(id, { d: 1 });
+    delete MONDO.oggetti[id]; if (MONDO.serrature[id]) { delete MONDO.serrature[id]; sincronizzaSerrature(true); } salvaMondo(); annunciaTolto(id, { d: 1 });
     ricordaAnnulla(actor, id, e, "eliminato " + (e.ed || hex(id)));
     log("[ELIMINA] " + chi + " " + (e.ed || "?") + " id " + hex(id));
     mandaUi(actor, { tipo: "eliminato", id: id, msg: "Eliminato.", annullabili: ST.annulla[pidOf(actor)].length });
@@ -615,10 +875,12 @@ function gestisci(actor, req) {
     const a = s.pop();
     if (!a) { msg(actor, "Non c'è niente da annullare."); return; }
     let esito;
-    try { esito = riportaA(actor, a.id, a.prima); } catch (x) { s.push(a); msg(actor, "Non posso annullare: " + (x && x.message || x)); return; }
-    log("[ANNULLA] " + chi + " annulla '" + a.cosa + "' (id " + hex(a.id) + "): " + esito);
-    const o = MONDO.oggetti[a.id] ? infoOggetto(a.id) : null;
-    mandaUi(actor, { tipo: o ? "selezione" : "eliminato", ogg: o, id: a.id, msg: "Annullato: " + a.cosa + " (" + esito + ").", annullabili: s.length });
+    const aid = isNuovo(a.id) ? finale(a.id) : a.id;
+    try { esito = riportaA(actor, aid, a.prima); } catch (x) { s.push(a); msg(actor, "Non posso annullare: " + (x && x.message || x)); return; }
+    const fid = isNuovo(aid) ? finale(aid) : aid;
+    log("[ANNULLA] " + chi + " annulla '" + a.cosa + "' (id " + hex(fid) + "): " + esito);
+    const o = MONDO.oggetti[fid] ? infoOggetto(fid) : null;
+    mandaUi(actor, Object.assign({ tipo: o ? "selezione" : "eliminato", ogg: o, id: o ? fid : aid, msg: "Annullato: " + a.cosa + " (" + esito + ").", annullabili: s.length }, fid !== aid ? { ricreato: 1, vecchio: aid } : {}));
     return;
   }
 
@@ -653,7 +915,6 @@ function gestisci(actor, req) {
 // server (id ff...) quella scheda non ce l'ha e il server si chiude di colpo: successo ad Alessio il 13/12/2026 con una
 // RiftenDoorLoad01MinUseDoor aggiunta (mondo spento, mod-menu e Creation Kit spariti a lui e a Giacomo). Quindi le porte
 // aggiunte dal Creation Kit restano decorazioni: chi le attiva riceve un avviso e il server non va avanti con l'apertura.
-// L'aggancio a mp.onActivate si fa una volta sola (anche se il modulo si ricarica) e chiama il controllo di prima (gamemode).
 function portaAggiunta(target) { const e = MONDO.oggetti[Number(target) >>> 0]; return !!(e && e.nuovo && e.tipo === "DOOR"); }
 global.__rbCkPorta = function (target, caster) {
   if (!portaAggiunta(target)) return false;
@@ -662,15 +923,7 @@ global.__rbCkPorta = function (target, caster) {
   log("[PORTA] " + (u >= 0 ? "giocatore " + pidOf(caster) : "attore " + hex(caster)) + " ha attivato la porta aggiunta " + hex(target) + ": bloccata (aprirla spegnerebbe il server)");
   return true;
 };
-if (!(mp.onActivate && mp.onActivate.__rbCk)) {
-  const prevAct = mp.onActivate;
-  const onActivateCk = function (target, caster) {
-    try { if (global.__rbCkPorta && global.__rbCkPorta(target, caster)) return false; } catch (e) { }
-    return typeof prevAct === "function" ? prevAct(target, caster) : true;
-  };
-  onActivateCk.__rbCk = true;
-  mp.onActivate = onActivateCk;
-}
+// Il controllo si fa nell'aggancio a mp.onActivate delle serrature (_ckAttiva), prima della serratura.
 
 // ------------------------------------------------------------------ all'avvio del server: gli originali spostati tornano nella posizione nuova anche sul server
 if (!ST.ripristinatoAvvio) {
@@ -690,6 +943,18 @@ if (!ST.ripristinatoAvvio) {
   }, 3000);
   setTimeout(function () { try { catalogo(); } catch (e) { } }, 8000);   // il catalogo si prepara subito dopo l'avvio, cosi' il primo F8 e' veloce
 }
+
+// contenitori aggiunti e mai riempiti (anche quelli di prima di questa regola): li segno come vuoti, a ogni caricamento.
+// Quelli con dentro qualcosa restano come sono.
+setTimeout(function () {
+  let nv = 0;
+  Object.keys(MONDO.oggetti).forEach(function (k) {
+    const e = MONDO.oggetti[k]; if (!e.nuovo || !vuotoDaFare(e.tipo) || !esiste(Number(k))) return;
+    let inv = null; try { inv = mp.get(Number(k), "inventory"); } catch (x) { return; }
+    if (!inv || !Array.isArray(inv.entries) || !inv.entries.length) { if (svuota(Number(k))) nv++; }
+  });
+  if (nv) log("[AVVIO] " + nv + " contenitori aggiunti segnati come vuoti (niente bottino del gioco)");
+}, 3000);
 
 // ------------------------------------------------------------------ collegamento con il gioco
 // Il gioco manda {customPacketType: "rbCk", req} (codice in creation-kit-client.js, inserito dal launcher nel client).
