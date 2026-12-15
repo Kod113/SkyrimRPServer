@@ -60,11 +60,14 @@ const CFG_DEF = {
   sposta_dopo_piazzato: true,    // dopo "Aggiungi" parte subito lo spostamento con il tastierino
   blocca_raccolta_oggetti: true, // gli oggetti piccoli piazzati (MISC) non si possono raccogliere: sono decorazioni
   appoggia_al_suolo_piazzando: true, // l'oggetto nuovo compare con la base sul suolo (misurato nel gioco), non all'altezza dei tuoi piedi
+  ricrea_dopo_spostamento: ["CONT", "DOOR", "FURN", "ACTI"], // questi oggetti creati da voi, quando li spostate, il server li ricrea nel punto nuovo
 };
 const CFG = Object.assign({}, CFG_DEF, readJson("creation-kit.json", {}));
 
 // Stato che resta vivo quando SkyMP ricarica la gamemode (si azzera solo al riavvio del server)
 const ST = global.__rbCk = global.__rbCk || { annulla: {}, recenti: {}, seq: 0, utenti: {}, catalogo: null, ripristinatoAvvio: false };
+if (!ST.ricreati) ST.ricreati = {};   // id vecchio -> id nuovo degli oggetti ricreati dopo uno spostamento (per annulla)
+function finale(id) { let x = id; for (let i = 0; i < 1000 && ST.ricreati[x]; i++) x = ST.ricreati[x]; return x; }
 
 // ------------------------------------------------------------------ admin (gli stessi del mod-menu)
 function pidOf(actor) { try { const p = mp.get(actor, "profileId"); return typeof p === "number" ? p : -1; } catch (e) { return -1; } }
@@ -143,6 +146,29 @@ function muoviNuovo(id, pos, rot, ancora) {
   // prima la rotazione: MoveTo (senza "matchRotation") tiene quella dell'oggetto, e chi lo vede comparire lo riceve gia' girato
   papyrus("SetAngle", id, [rot[0], rot[1], rot[2]]);
   papyrus("MoveTo", id, [forma(a), pos[0] - ap[0], pos[1] - ap[1], pos[2] - ap[2], false]);
+}
+// Bauli, porte, mobili, attivatori creati da noi: nel gioco, una volta comparsi, non si ridisegnano dove li spostiamo
+// (il gioco aggiorna la posizione ma il modello resta dov'era). Allora il server li ricrea nel punto nuovo: SkyMP li fa
+// comparire a tutti gia' nel posto e nella rotazione giusti. Il contenuto del baule passa a quello nuovo.
+function daRicreare(e) { return Array.isArray(CFG.ricrea_dopo_spostamento) && CFG.ricrea_dopo_spostamento.indexOf(e.tipo) >= 0; }
+function cambiato(e, pos, rot) {
+  if (!e.pos || !e.rot) return true;
+  const dp = Math.hypot(pos[0] - e.pos[0], pos[1] - e.pos[1], pos[2] - e.pos[2]);
+  const da = [0, 1, 2].reduce(function (m, i) { return Math.max(m, Math.abs(((rot[i] - e.rot[i]) % 360 + 540) % 360 - 180)); }, 0);
+  return dp > 1 || da > 0.5;
+}
+function ricrea(actor, id, e, pos, rot) {
+  const nid = mp.place(e.base);
+  if (!nid) throw new Error("il server non ha ricreato l'oggetto (base 0x" + hex(e.base) + ")");
+  const ancora = esiste(id) && cellaOf(id) === e.cella ? id : actor;
+  try { muoviNuovo(nid, pos, rot, ancora); } catch (x) { try { papyrus("Delete", nid); } catch (x2) { } throw x; }
+  let inv = null; try { inv = mp.get(id, "inventory"); } catch (x) { }
+  if (inv && Array.isArray(inv.entries) && inv.entries.length) { try { mp.set(nid, "inventory", inv); } catch (x) { log("[RICREA] contenuto non copiato in " + hex(nid) + ": " + x); } }
+  if (CFG.blocca_raccolta_oggetti && e.tipo === "MISC") { try { papyrus("BlockActivation", nid, [true]); } catch (x) { } }
+  if (e.nascosto) { try { papyrus("Disable", nid, [false]); } catch (x) { } }
+  try { papyrus("Delete", id); } catch (x) { log("[RICREA] Delete di " + hex(id) + " errore " + x); }
+  ST.ricreati[id] = nid;
+  return nid;
 }
 function nascondi(id, si) {
   if (isNuovo(id)) { try { papyrus(si ? "Disable" : "Enable", id, [false]); } catch (e) { log("[NASCONDI] " + hex(id) + " errore " + e); } return; }
@@ -418,9 +444,16 @@ function piazza(actor, base, pos, rot, scala, chi) {
 function trasforma(actor, id, pos, rot, scala, nascosto, prima, chi) {
   const vecchio = MONDO.oggetti[id];
   let e = vecchio ? copia(vecchio) : null;
+  const idPrima = id;
   if (isNuovo(id)) {
     if (!e) throw new Error("questo oggetto l'ha creato un altro sistema della gamemode (per esempio i forzieri dei giganti): non lo tocco per non romperlo");
-    if (pos && rot) muoviNuovo(id, pos, rot, esiste(id) && cellaOf(id) === e.cella ? null : actor);
+    if (pos && rot) {
+      if (daRicreare(e) && cambiato(e, pos, rot)) {
+        id = ricrea(actor, id, e, pos, rot);
+        delete MONDO.oggetti[idPrima]; e.id = id;
+        annunciaTolto(idPrima, { d: 1 });
+      } else muoviNuovo(id, pos, rot, esiste(id) && cellaOf(id) === e.cella ? null : actor);
+    }
   } else {
     if (!e) {
       const p0 = posOf(id) || (prima && vec(prima.pos, 1e7)), r0 = rotOf(id) || (prima && rotN(prima.rot)) || [0, 0, 0];
@@ -438,7 +471,7 @@ function trasforma(actor, id, pos, rot, scala, nascosto, prima, chi) {
   MONDO.oggetti[id] = e;
   salvaMondo();
   annuncia(e);
-  return { e: e, prima: vecchio };
+  return { e: e, prima: vecchio, ricreato: id !== idPrima };
 }
 // riporta un oggetto allo stato "prima" (null = come non fosse mai stato toccato)
 function riportaA(actor, id, prima) {
@@ -452,6 +485,7 @@ function riportaA(actor, id, prima) {
     if (!ora || !esiste(id)) {   // era stato eliminato: lo ricreo uguale (con un ID nuovo)
       if (!vicinoA(actor, prima.pos)) throw new Error("per ricrearlo devi essere vicino a dove stava");
       const e = piazza(actor, prima.base, prima.pos, prima.rot, prima.scala, prima.autore || "");
+      if (e.id !== id) ST.ricreati[id] = e.id;
       if (prima.nascosto) trasforma(actor, e.id, null, null, null, true, null, prima.autore || "");
       return "ricreato";
     }
@@ -490,7 +524,7 @@ function gestisci(actor, req) {
   }
   if (u >= 0) ST.utenti[u] = actor;
   const chi = nomeOf(actor) + " (" + pidOf(actor) + ")";
-  const id = Number(req.id) >>> 0;
+  const id = finale(Number(req.id) >>> 0);   // un oggetto ricreato dopo uno spostamento ha un ID nuovo
 
   if (op === "apri") { mandaUi(actor, vista(actor)); return; }
   if (op === "cerca") { mandaUi(actor, cerca(req)); return; }
@@ -538,8 +572,8 @@ function gestisci(actor, req) {
     if (!vicinoA(actor, pos)) { msg(actor, "Troppo lontano da te: avvicinati (massimo " + CFG.distanza_max + " unità)."); return; }
     const r = trasforma(actor, id, pos, rot, scala, undefined, req.prima, chi);
     ricordaAnnulla(actor, id, r.prima, "spostato " + (r.e.ed || hex(id)));
-    log("[SPOSTA] " + chi + " " + (r.e.ed || "?") + " id " + hex(id) + " -> pos " + pos.map(Math.round).join(",") + " rot " + rot.join(",") + " scala " + scala);
-    mandaUi(actor, { tipo: "selezione", ogg: infoOggetto(id), msg: "Salvato per tutti.", annullabili: ST.annulla[pidOf(actor)].length });
+    log("[SPOSTA] " + chi + " " + (r.e.ed || "?") + " id " + hex(id) + (r.ricreato ? " (ricreato nel punto nuovo come " + hex(r.e.id) + ")" : "") + " -> pos " + pos.map(Math.round).join(",") + " rot " + rot.join(",") + " scala " + scala);
+    mandaUi(actor, Object.assign({ tipo: "selezione", ogg: infoOggetto(r.e.id), msg: "Salvato per tutti.", annullabili: ST.annulla[pidOf(actor)].length }, r.ricreato ? { ricreato: 1, vecchio: id } : {}));
     return;
   }
 
@@ -587,10 +621,12 @@ function gestisci(actor, req) {
     const a = s.pop();
     if (!a) { msg(actor, "Non c'è niente da annullare."); return; }
     let esito;
-    try { esito = riportaA(actor, a.id, a.prima); } catch (x) { s.push(a); msg(actor, "Non posso annullare: " + (x && x.message || x)); return; }
-    log("[ANNULLA] " + chi + " annulla '" + a.cosa + "' (id " + hex(a.id) + "): " + esito);
-    const o = MONDO.oggetti[a.id] ? infoOggetto(a.id) : null;
-    mandaUi(actor, { tipo: o ? "selezione" : "eliminato", ogg: o, id: a.id, msg: "Annullato: " + a.cosa + " (" + esito + ").", annullabili: s.length });
+    const aid = isNuovo(a.id) ? finale(a.id) : a.id;
+    try { esito = riportaA(actor, aid, a.prima); } catch (x) { s.push(a); msg(actor, "Non posso annullare: " + (x && x.message || x)); return; }
+    const fid = isNuovo(aid) ? finale(aid) : aid;
+    log("[ANNULLA] " + chi + " annulla '" + a.cosa + "' (id " + hex(fid) + "): " + esito);
+    const o = MONDO.oggetti[fid] ? infoOggetto(fid) : null;
+    mandaUi(actor, Object.assign({ tipo: o ? "selezione" : "eliminato", ogg: o, id: o ? fid : aid, msg: "Annullato: " + a.cosa + " (" + esito + ").", annullabili: s.length }, fid !== aid ? { ricreato: 1, vecchio: aid } : {}));
     return;
   }
 

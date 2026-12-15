@@ -102,8 +102,9 @@ function clientMain(ctx, D) {
   function locDi(r) { try { return r.getFormID(); } catch (e) { return 0; } }
   function tipoDi(r) { try { var b = r.getBaseObject(); return b ? b.getType() : 0; } catch (e) { return 0; } }
   function programmaRidisegno(r, ritardo) {
-    var loc = locDi(r);
-    if (!loc || SI_RIDISEGNANO[tipoDi(r)]) return;
+    var loc = locDi(r), tipo = tipoDi(r);
+    if (!loc || SI_RIDISEGNANO[tipo]) return;
+    if ((D.ricrea || []).indexOf(tipo) >= 0 && (ctx.toRemote(loc) >>> 0) >= 0xff000000) return;   // bauli, porte... aggiunti da voi: li ricrea il server nel punto nuovo
     var x = S.ridisegna[loc];
     if (x && x.fase === 1) { x.ancora = true; return; }   // e' spento proprio ora: lo ridisegno di nuovo dopo
     S.ridisegna[loc] = { r: r, fase: 0, t: Date.now() + (ritardo || 400) };   // 400 ms dopo l'ultimo spostamento (non mentre trascini)
@@ -177,6 +178,7 @@ function clientMain(ctx, D) {
     var loc = S.loc[id] || ctx.toLocal(id);
     delete S.loc[id]; delete S.basi[id]; delete S.spento[id];
     if (!loc) return;
+    delete S.ridisegna[loc];   // non riaccenderlo dopo (tornerebbe visibile una copia che non c'e' piu')
     var r = refLocale(loc); if (!r) return;
     try { r.disable(false); } catch (e) { }
     try { r.delete(); } catch (e) { }
@@ -396,7 +398,7 @@ function clientMain(ctx, D) {
     try { sonda = pl.placeAtMe(sp.Game.getFormEx(SONDA), 1, false, false); } catch (e) { }
     if (!sonda) { fine(null, "non riesco a creare la moneta"); return null; }
     var M = { sonda: sonda, x: x, y: y, z0: z0, fine: fine, t0: Date.now(), via: 0, minZ: null, zFerma: null, tFerma: 0, fatto: false };
-    var parti = function () { if (M.via) return; M.via = Date.now(); try { sonda.applyHavokImpulse(0, 0, -1, 0.5); } catch (e) { } };
+    var parti = function () { if (!M.via) M.via = Date.now(); };
     S.misure.push(M);
     try { var p = sonda.setPosition(x, y, z0); if (p && typeof p.then === "function") p.then(parti, parti); else parti(); } catch (e) { parti(); }
     return M;
@@ -413,9 +415,14 @@ function clientMain(ctx, D) {
       var M = lista[i];
       if (M.fatto) continue;
       if (!M.via) { if (now - M.t0 > 3000) chiudiMisura(M, null, "la moneta non e' partita"); continue; }
+      // a volte il gioco non risponde per qualche istante (anche la versione di prima lo ignorava): si riprova al giro dopo
       var x = M.x, y = M.y, z = null;
-      try { x = M.sonda.getPositionX(); y = M.sonda.getPositionY(); z = M.sonda.getPositionZ(); } catch (e) { }
-      if (z === null || !isFinite(z)) { chiudiMisura(M, null, "moneta sparita"); continue; }
+      try { x = M.sonda.getPositionX(); y = M.sonda.getPositionY(); z = M.sonda.getPositionZ(); } catch (e) { if (!M.errore) { M.errore = 1; dbg("misura del suolo: posizione della moneta non letta (" + e + "), riprovo"); } }
+      if (typeof z !== "number" || !isFinite(z) || typeof x !== "number" || typeof y !== "number") {
+        if (now - (M.letta || M.via) > 2500) chiudiMisura(M, null, "moneta sparita");
+        continue;
+      }
+      M.letta = now;
       if (M.z0 - z > 2500) { chiudiMisura(M, null, "sotto non c'e' niente (la moneta continua a cadere)"); continue; }
       var sopra = Math.abs(x - M.x) < 25 && Math.abs(y - M.y) < 25;
       if (sopra && M.z0 - z > 2 && (M.minZ === null || z < M.minZ)) M.minZ = z;
@@ -579,7 +586,8 @@ function clientMain(ctx, D) {
         if (r && carico) { u.locale = infoLocale(r); if (!S.inizio) S.inizio = { pos: u.locale.pos, rot: u.locale.rot, scala: u.locale.scala }; }
       }
     }
-    if (u.tipo === "piazzato" && u.ogg) S.attendo = { id: u.ogg.id, t: Date.now() };
+    if ((u.tipo === "piazzato" || u.ricreato) && u.ogg) S.attendo = { id: u.ogg.id, t: Date.now(), quando: u.ricreato ? "ricreato nel punto nuovo" : "appena comparso" };
+    if (u.ricreato && u.vecchio) { var vec = u.vecchio; S.diag = S.diag.filter(function (d) { return d.id !== vec; }); }   // il vecchio non c'e' piu': niente controllo su di lui
     if (u.tipo === "eliminato" && S.sel && S.sel.id === u.id) { S.sel = null; S.inizio = null; S.inModifica = null; }
     if (u.msg && !S.aperto) nota("Creation Kit: " + u.msg);
     ui(u);
@@ -637,7 +645,7 @@ function clientMain(ctx, D) {
     // oggetto appena aggiunto: appena compare nel gioco diventa quello selezionato
     if (S.attendo) {
       var ra = refDi(S.attendo.id, true), carico = false; try { carico = ra && ra.is3DLoaded(); } catch (e) { }
-      if (carico) { diagnosiDopo(S.attendo.id, 1500, "appena comparso"); S.attendo = null; scegliRef(ra, true); }
+      if (carico) { diagnosiDopo(S.attendo.id, 1500, S.attendo.quando || "appena comparso"); S.attendo = null; scegliRef(ra, true); }
       else if (now - S.attendo.t > 10000) { S.attendo = null; stato("L'oggetto è stato aggiunto ma non lo vedo ancora: selezionalo da 'Vicini'."); }
     }
     if (S.misure.length) misureAvanti(now);
@@ -1057,12 +1065,14 @@ function keyCodeBrowser(dx) {
 }
 
 // ------------------------------------------------------------------ costruzione di creation-kit-client.js
+const TIPI_FORM = { ACTI: 24, CONT: 28, DOOR: 29, MISC: 32, STAT: 34, FURN: 40 };   // tipi del gioco (getType) dei record del .esm
 function creaClient(cfg) {
   const tasto = Number(cfg.tasto) || 66;
   const D = {
     tasto: tasto,
     distanza: Number(cfg.distanza_piazza) || 250,
     suolo: cfg.appoggia_al_suolo_piazzando !== false,
+    ricrea: (Array.isArray(cfg.ricrea_dopo_spostamento) ? cfg.ricrea_dopo_spostamento : ["CONT", "DOOR", "FURN", "ACTI"]).map(function (t) { return TIPI_FORM[t] || 0; }).filter(Boolean),
     raggio: Number(cfg.raggio_vicini) || 1500,
     scalaMin: Number(cfg.scala_min) || 0.1,
     scalaMax: Number(cfg.scala_max) || 10,

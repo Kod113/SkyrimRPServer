@@ -30,6 +30,7 @@ const esm = Buffer.concat([
   ]),
   grup("FURN", [rec("FURN", 0x2001, Buffer.concat([sub("EDID", z("CommonChair01")), sub("MODL", z("Furniture\\Common\\Chair01.nif"))]))]),
   grup("MISC", [rec("MISC", 0x3001, Buffer.concat([sub("EDID", z("BasicPlate01")), sub("MODL", z("Clutter\\Common\\Plate01.nif"))]))]),
+  grup("CONT", [rec("CONT", 0x4001, Buffer.concat([sub("EDID", z("TreasCWImperialChest")), sub("MODL", z("Clutter\\Containers\\Chest01.nif"))]))]),
 ]);
 fs.writeFileSync(path.join(dir, "Skyrim.esm"), esm);
 fs.writeFileSync(path.join(dir, "server-settings.json"), JSON.stringify({ dataDir: "data", loadOrder: [path.join(dir, "Skyrim.esm")] }));
@@ -49,9 +50,10 @@ global.mp = {
     if (p === "pos") return f.pos.slice(); if (p === "angle") return f.angle.slice(); if (p === "worldOrCellDesc") return f.cell;
     if (p === "profileId") return f.pid; if (p === "appearance") return { name: f.name }; if (p === "isDeleted") return !!f.deleted; if (p === "isDisabled") return !!f.disabled;
     if (p === "locationalData") return { cellOrWorldDesc: f.cell, pos: f.pos.slice(), rot: f.angle.slice() };
+    if (p === "inventory") return f.inv ? JSON.parse(JSON.stringify(f.inv)) : { entries: [] };
     return undefined;
   },
-  set(id, p, v) { const f = F[id]; if (!f) throw new Error("no"); if (p === "isDisabled") f.disabled = v; if (p === "locationalData") { f.pos = v.pos; f.cell = v.cellOrWorldDesc; } },
+  set(id, p, v) { const f = F[id]; if (!f) throw new Error("no"); if (p === "isDisabled") f.disabled = v; if (p === "inventory") f.inv = v; if (p === "locationalData") { f.pos = v.pos; f.cell = v.cellOrWorldDesc; } },
   place(base) { const id = prossimo++; F[id] = { pos: [0, 0, 0], angle: [0, 0, 0], cell: "3c:Skyrim.esm", base: base }; return id; },
   getDescFromId(id) { return id >= 0xff000000 ? id.toString(16) : id.toString(16) + ":Skyrim.esm"; },
   callPapyrusFunction(kind, cls, m, self, args) {
@@ -79,7 +81,7 @@ let ok = 0; function prova(nome, fn) { fn(); ok++; console.log("ok  " + nome); }
 prova("catalogo letto dal .esm (salta marker, legge record compressi, categorie)", function () {
   const c = ck.costruisciCatalogo("prova");
   const eds = c.voci.map(function (v) { return v[2]; }).sort();
-  assert.deepStrictEqual(eds, ["BasicPlate01", "CommonChair01", "RockCliff05", "WRHouse01"]);
+  assert.deepStrictEqual(eds, ["BasicPlate01", "CommonChair01", "RockCliff05", "TreasCWImperialChest", "WRHouse01"]);
   const casa = c.voci.find(function (v) { return v[2] === "WRHouse01"; });
   assert.strictEqual(casa[4], "edifici"); assert.strictEqual(casa[5], "Whiterun"); assert.strictEqual(casa[0], 0x1001);
   assert.strictEqual(c.voci.find(function (v) { return v[2] === "RockCliff05"; })[4], "natura");
@@ -94,7 +96,7 @@ prova("non admin: rifiutato", function () {
 });
 prova("admin apre e cerca", function () {
   invia(ADMIN, { op: "apri" });
-  const v = ultimo(0, "vista"); assert.ok(v.admin); assert.strictEqual(v.totCatalogo, 4);
+  const v = ultimo(0, "vista"); assert.ok(v.admin); assert.strictEqual(v.totCatalogo, 5);
   invia(ADMIN, { op: "cerca", q: "house" });
   const r = ultimo(0, "risultati"); assert.strictEqual(r.tot, 1); assert.strictEqual(r.lista[0][2], "WRHouse01");
   invia(ADMIN, { op: "cerca", cat: "arredo" }); assert.strictEqual(ultimo(0, "risultati").lista[0][2], "CommonChair01");
@@ -164,6 +166,32 @@ prova("vicini, selezione, elenco modifiche, vai", function () {
   invia(ADMIN, { op: "seleziona", id: 0x5000, base: 0x1001 }); assert.strictEqual(ultimo(0, "selezione").ogg.modificato, true);
   invia(ADMIN, { op: "modifiche" }); assert.ok(ultimo(0, "modifiche").lista.length >= 2);
   invia(ADMIN, { op: "vai", id: 0x5000 }); assert.deepStrictEqual(F[ADMIN].pos, [1250, 2100, 530]);
+});
+prova("baule spostato: il server lo ricrea nel punto nuovo (contenuto compreso), il vecchio sparisce per tutti", function () {
+  invia(ADMIN, { op: "piazza", base: 0x4001, pos: [1250, 2000, 300], rot: [0, 0, 90], scala: 1 });
+  const b1 = ultimo(0, "piazzato").ogg.id;
+  F[b1].inv = { entries: [{ baseId: 0xf, count: 25 }] };
+  invia(ADMIN, { op: "trasforma", id: b1, pos: [1300, 2050, 280], rot: [0, 0, 120], scala: 1 });
+  const u = ultimo(0, "selezione"); assert.strictEqual(u.ricreato, 1); assert.strictEqual(u.vecchio, b1);
+  const b2 = u.ogg.id; assert.notStrictEqual(b2, b1);
+  assert.strictEqual(F[b1].deleted, true, "il vecchio e' eliminato"); assert.ok(!F[b2].deleted);
+  assert.deepStrictEqual(F[b2].pos, [1300, 2050, 280]); assert.deepStrictEqual(F[b2].angle, [0, 0, 120]);
+  assert.deepStrictEqual(F[b2].inv, { entries: [{ baseId: 0xf, count: 25 }] }, "il contenuto passa al baule nuovo");
+  assert.strictEqual(ck.MONDO.oggetti[b1], undefined); assert.deepStrictEqual(ck.MONDO.oggetti[b2].pos, [1300, 2050, 280]);
+  const l = mondo(1).slice(-2).map(function (x) { return x.p.lista[0]; });
+  assert.ok(l.some(function (x) { return x.i === b1 && x.d === 1; }), "tutti: il vecchio va tolto"); assert.ok(l.some(function (x) { return x.i === b2 && x.b === 0x4001; }), "tutti: il nuovo");
+  assert.ok(/ricreato nel punto nuovo come/.test(fs.readFileSync("creation-kit-log.txt", "utf8")));
+  // stesso punto (solo scala): niente ricreazione
+  invia(ADMIN, { op: "trasforma", id: b2, pos: [1300, 2050, 280], rot: [0, 0, 120], scala: 1.5 });
+  assert.strictEqual(ultimo(0, "selezione").ogg.id, b2); assert.ok(!F[b2].deleted);
+  // una richiesta con l'ID vecchio va sull'oggetto nuovo
+  invia(ADMIN, { op: "nascondi", id: b1 }); assert.strictEqual(F[b2].disabled, true); invia(ADMIN, { op: "mostra", id: b1 }); assert.strictEqual(F[b2].disabled, false);
+  // annulla mostra, nascondi, scala e lo spostamento: torna nel punto di prima (ricreato di nuovo)
+  invia(ADMIN, { op: "annulla" }); invia(ADMIN, { op: "annulla" }); invia(ADMIN, { op: "annulla" }); invia(ADMIN, { op: "annulla" });
+  const b3 = Object.keys(ck.MONDO.oggetti).map(Number).filter(function (k) { return ck.MONDO.oggetti[k].base === 0x4001; });
+  assert.strictEqual(b3.length, 1); assert.deepStrictEqual(F[b3[0]].pos, [1250, 2000, 300]); assert.deepStrictEqual(F[b3[0]].angle, [0, 0, 90]);
+  invia(ADMIN, { op: "annulla" }); assert.strictEqual(F[b3[0]].deleted, true, "annulla la creazione: eliminato");
+  assert.strictEqual(Object.keys(ck.MONDO.oggetti).map(Number).filter(function (k) { return ck.MONDO.oggetti[k].base === 0x4001; }).length, 0);
 });
 prova("un giocatore che entra riceve tutte le modifiche", function () {
   const prima = mondo(1).length;

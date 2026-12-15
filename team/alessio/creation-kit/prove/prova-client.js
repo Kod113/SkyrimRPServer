@@ -11,7 +11,7 @@ function nuovoRef(id, base, pos, ang, opz) {
 }
 function refApi(o) {
   return {
-    getFormID: () => o.id, getPositionX: () => o.pos[0], getPositionY: () => o.pos[1], getPositionZ: () => o.pos[2],
+    getFormID: () => o.id, getPositionX: () => { if (o.rotta) { o.rotta--; throw new Error("non pronta"); } return o.pos[0]; }, getPositionY: () => o.pos[1], getPositionZ: () => o.pos[2],
     getAngleX: () => o.ang[0], getAngleY: () => o.ang[1], getAngleZ: () => o.ang[2], getScale: () => o.scala,
     setPosition: (x, y, z) => { o.pos = [x, y, z]; }, setAngle: (x, y, z) => { o.ang = [x, y, z]; }, setScale: (s) => { o.scala = s; },
     isDisabled: () => o.dis, disable: () => { o.dis = true; o.spenti = (o.spenti || 0) + 1; }, enable: () => { o.dis = false; }, is3DLoaded: () => o.carico && !o.dis,
@@ -42,7 +42,7 @@ const ctx = {
   toLocal: (id) => remoti[id] || 0,
   toRemote: (loc) => { for (const k in remoti) if (remoti[k] === loc) return Number(k); return 0; },
 };
-const D = { tasto: 66, distanza: 250, raggio: 1500, suolo: true, scalaMin: 0.1, scalaMax: 10, info: { tasto: "F8", js: 119, raggio: 1500 }, lib: "function(){}" };
+const D = { tasto: 66, distanza: 250, raggio: 1500, suolo: true, ricrea: [], scalaMin: 0.1, scalaMax: 10, info: { tasto: "F8", js: 119, raggio: 1500 }, lib: "function(){}" };
 const registro = [];
 clientMain(ctx, D);
 let t = Date.now(); const realNow = Date.now; Date.now = () => t;
@@ -103,6 +103,15 @@ prova("aggiungi su un pendio: la moneta rotola via, vale il punto piu' basso toc
   const sonda = R[0xff8000ff]; sonda.pos = [250, 0, 80]; frame(1); sonda.pos = [250, 3, 12]; frame(1);
   sonda.pos = [300, 40, -60]; frame(1); sonda.pos = [340, 70, -120]; frame(5);
   const p = inviati.find((x) => x.op === "piazza"); assert.ok(p); assert.strictEqual(p.pos[2], 12);
+});
+prova("aggiungi: se all'inizio la posizione della moneta non si legge, riprova invece di arrendersi", function () {
+  inviati.length = 0; registro.length = 0;
+  handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify({ op: "piazza", base: 0x1001 })] })); frame(1);
+  const sonda = R[0xff8000ff]; sonda.rotta = 4; frame(4);
+  assert.ok(!inviati.some((x) => x.op === "piazza"), "non si arrende");
+  assert.ok(registro.some((t) => /moneta non letta/.test(t)));
+  sonda.pos = [250, 0, 100]; frame(1); sonda.pos = [250, 0, -20]; frame(5);
+  const p = inviati.find((x) => x.op === "piazza"); assert.ok(p); assert.strictEqual(p.pos[2], -20); assert.strictEqual(p.suolo, 1);
 });
 function msg(o) { handlers.browserMessage.forEach((f) => f({ arguments: ["rbCk", JSON.stringify(o)] })); frame(1); }
 prova("oggetto aggiunto: appena compare diventa quello selezionato (senza tastierino)", function () {
@@ -223,6 +232,26 @@ prova("oggetto nuovo rimasto spento nel gioco (SkyMP non l'ha acceso): dopo 8 se
   pacchetto("rbCkMondo", { lista: [{ i: 0xff000d00, p: [600, 0, 0], r: [0, 0, 0], s: 1, h: 1, n: 1 }] }); frame(3);
   assert.strictEqual(b2.dis, true, "se e' nascosto per tutti resta spento");
   frame(1, 9000); frame(3); assert.strictEqual(b2.dis, true);
+});
+prova("baule aggiunto, con la ricreazione del server: niente lampeggio; la selezione passa al baule nuovo e la copia vecchia sparisce", function () {
+  D.ricrea = [28];
+  remoti[0xff000e00] = 0xff800006; const b = nuovoRef(0xff800006, 0x10ee0c, [700, 0, 0], [0, 0, 0], { tipo: 28, nome: "Baule" });
+  pacchetto("rbCkMondo", { lista: [{ i: 0xff000e00, p: [700, 0, 0], r: [0, 0, 0], s: 1, h: 0, n: 1, b: 0x10ee0c }] }); frame(2);
+  msg({ op: "scegli", id: 0xff000e00 }); frame(10); b.spenti = 0;
+  msg({ op: "anteprima", pos: [760, 0, 0], rot: [0, 0, 30], scala: 1 }); msg({ op: "salva", pos: [760, 0, 0], rot: [0, 0, 30], scala: 1 }); frame(8);
+  assert.strictEqual(b.spenti, 0, "non lo spengo e riaccendo: lo ricrea il server");
+  // il server: toglie il vecchio, crea il nuovo nel punto giusto, e lo indica come selezionato
+  remoti[0xff000f00] = 0xff800007; const n = nuovoRef(0xff800007, 0x10ee0c, [760, 0, 0], [0, 0, 30], { tipo: 28, nome: "Baule" });
+  pacchetto("rbCkMondo", { lista: [{ i: 0xff000e00, x: 1, d: 1 }, { i: 0xff000f00, p: [760, 0, 0], r: [0, 0, 30], s: 1, h: 0, n: 1, b: 0x10ee0c }] });
+  pacchetto("rbCkUi", { ui: { tipo: "selezione", ogg: { id: 0xff000f00, base: 0x10ee0c, pos: [760, 0, 0], rot: [0, 0, 30], scala: 1 }, ricreato: 1, vecchio: 0xff000e00 } });
+  delete remoti[0xff000e00]; frame(3);
+  assert.ok(!R[0xff800006], "copia vecchia tolta");
+  inviati.length = 0;
+  msg({ op: "anteprima", pos: [780, 0, 0], rot: [0, 0, 30], scala: 1 }); msg({ op: "salva", pos: [780, 0, 0], rot: [0, 0, 30], scala: 1 });
+  const s = inviati.find((x) => x.op === "trasforma"); assert.ok(s); assert.strictEqual(s.id, 0xff000f00, "si continua a modificare quello nuovo");
+  frame(30);
+  assert.ok(registro.some((t) => /oggetto ff000f00 ricreato nel punto nuovo: locale ff800007/.test(t)), registro.filter((t) => /ff000f00/.test(t)).join(" | "));
+  D.ricrea = [];
 });
 Date.now = realNow;
 console.log("\nTutte le prove passate (" + ok + ").");
