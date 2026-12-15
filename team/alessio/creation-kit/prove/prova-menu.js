@@ -120,6 +120,15 @@ const out = process.argv[2] || require("os").tmpdir();
   assert.strictEqual((await ultimi("duplica")).length, 0, "clic appena aperto il menu: ignorato");
   await p.waitForTimeout(1100); await p.click("button[data-op='duplica']");
   assert.strictEqual((await ultimi("duplica")).length, 1, "dopo un secondo i pulsanti funzionano");
+  // il menu dice alla parte di gioco che e' sullo schermo; il tasto F8 ancora premuto dall'apertura non lo richiude
+  await svuota();
+  await p.evaluate(() => { window.__rbCk.hide(); window.__rbCk.show(); });
+  assert.strictEqual((await ultimi("mostrato")).length, 1, "mostrato");
+  await p.keyboard.press("F8");
+  assert.strictEqual((await ultimi("chiudi")).length, 0, "F8 appena aperto: ignorato");
+  await p.waitForTimeout(600); await p.keyboard.press("F8");
+  assert.strictEqual((await ultimi("chiudi")).length, 1, "F8 dopo mezzo secondo chiude");
+  await p.evaluate(() => { window.__rbCk.show(); }); await p.waitForTimeout(600);
   // Esc chiude
   await p.keyboard.press("Escape"); inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.strictEqual(inv.op, "chiudi");
   await b.close();

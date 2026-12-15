@@ -253,5 +253,23 @@ prova("baule aggiunto, con la ricreazione del server: niente lampeggio; la selez
   assert.ok(registro.some((t) => /oggetto ff000f00 ricreato nel punto nuovo: locale ff800007/.test(t)), registro.filter((t) => /ff000f00/.test(t)).join(" | "));
   D.ricrea = [];
 });
+prova("F8: se il menu non risponde nel browser lo rimetto da capo una volta e lo scrivo nel registro; se risponde, solo 'menu aperto'", function () {
+  const vista = () => pacchetto("rbCkUi", { ui: { tipo: "vista", admin: true, cat: [], recenti: [] } });
+  msg({ op: "chiudi" }); frame(1, 2000); mirino = 0;
+  registro.length = 0; js.length = 0;
+  premi(66); vista(); frame(1);
+  assert.ok(js.some((c) => /__rbCk\.show/.test(c)) && js.some((c) => /if\(!window\.__rbCk\)/.test(c)), "a ogni apertura rimanda il menu (se la pagina e' stata ricaricata)");
+  frame(1, 1600); frame(1);
+  assert.ok(registro.some((t) => /non ha risposto nel browser/.test(t)), registro.join(" | "));
+  assert.ok(js.some((c) => /removeChild/.test(c)), "rimesso da capo");
+  msg({ op: "mostrato" });
+  assert.ok(registro.some((t) => /menu aperto \(al secondo tentativo\)/.test(t)));
+  frame(1, 2000); frame(1);
+  assert.ok(!registro.some((t) => /nemmeno al secondo/.test(t)));
+  msg({ op: "chiudi" }); frame(1, 2000); registro.length = 0;
+  premi(66); vista(); frame(1); msg({ op: "mostrato" }); frame(1, 2000); frame(1);
+  assert.ok(registro.includes("menu aperto")); assert.ok(!registro.some((t) => /non ha risposto/.test(t)));
+  msg({ op: "chiudi" }); frame(1, 2000);
+});
 Date.now = realNow;
 console.log("\nTutte le prove passate (" + ok + ").");

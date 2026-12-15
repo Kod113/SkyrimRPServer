@@ -31,7 +31,7 @@ function clientMain(ctx, D) {
   function dbg(t) { try { if (ctx.dbg) ctx.dbg(t); } catch (e) { } }
   function ui(o) { if (S.libOk || S.aperto) { libreria(); js("window.__rbCk&&window.__rbCk.dati(" + JSON.stringify(o) + ")"); } }
   function stato(t) { ui({ tipo: "msg", msg: t }); }
-  function libreria() { if (!S.libOk) { js("if(!window.__rbCk){(" + D.lib + ")(" + JSON.stringify(D.info) + ");}"); S.libOk = true; } }
+  function libreria(forza) { if (!S.libOk || forza) { js("if(!window.__rbCk){(" + D.lib + ")(" + JSON.stringify(D.info) + ");}"); S.libOk = true; } }
   function occupato() {
     var menu = ["Console", "Main Menu", "Loading Menu", "RaceSex Menu", "MessageBoxMenu", "Journal Menu", "InventoryMenu", "ContainerMenu", "MapMenu"];
     for (var i = 0; i < menu.length; i++) { try { if (sp.Ui.isMenuOpen(menu[i])) return true; } catch (e) { } }
@@ -508,10 +508,26 @@ function clientMain(ctx, D) {
 
   // ------------------------------------------------------------------ il menu
   function apri() {
-    libreria();
-    js("window.__rbCk.show()");
+    libreria(true);   // a ogni apertura: se la pagina del browser e' stata ricaricata il menu non c'e' piu' e va rimesso
+    js("window.__rbCk&&window.__rbCk.show()");
     try { sp.browser.setVisible(true); sp.browser.setFocused(true); } catch (e) { }
     S.aperto = true; S.libero = false; S.hT = 0;
+    S.mostrato = false; S.apriT = Date.now(); S.riprova = 0;
+  }
+  // il menu risponde "mostrato" appena e' sullo schermo; se non risponde lo rimetto da capo una volta, poi lo scrivo nel registro
+  function controllaApertura(now) {
+    if (!S.aperto || S.mostrato || !S.apriT || now - S.apriT < 1500) return;
+    if (!S.riprova) {
+      S.riprova = 1; S.apriT = now;
+      dbg("il menu non ha risposto nel browser: lo rimetto da capo");
+      js("try{window.__rbCk&&window.__rbCk.hide();}catch(e){} var x=document.getElementById('rbCk'); if(x&&x.parentNode)x.parentNode.removeChild(x); window.__rbCk=undefined;");
+      libreria(true); js("window.__rbCk&&window.__rbCk.show()");
+      try { sp.browser.setVisible(true); sp.browser.setFocused(true); } catch (e) { }
+      return;
+    }
+    S.apriT = 0;
+    dbg("il menu non si apre nel browser nemmeno al secondo tentativo");
+    nota("Creation Kit: il menu non si apre. Premi Esc, poi F2 (mostra l'interfaccia) e di nuovo " + D.info.tasto + ".");
   }
   function chiudi() {
     salvaSeServe();
@@ -522,6 +538,7 @@ function clientMain(ctx, D) {
   function esegui(m) {
     var op = m.op, r;
     if (op === "chiudi") { chiudi(); return; }
+    if (op === "mostrato") { S.mostrato = true; if ((S.nAperti = (S.nAperti || 0) + 1) <= 30) dbg("menu aperto" + (S.riprova ? " (al secondo tentativo)" : "")); return; }
     if (op === "anteprima") { anteprima(m); return; }
     if (op === "salva") { salva(m); return; }
     if (op === "volo") { volo(!S.volo); return; }
@@ -634,7 +651,12 @@ function clientMain(ctx, D) {
       nota("Creation Kit: il server non risponde. Il Creation Kit non è caricato nel mondo (vedi creation-kit-log.txt).");
       dbg("F8 premuto ma nessuna risposta dal server in 5 secondi");
     }
-    if (S.aperto && !S.libero) { var foc = true; try { foc = sp.browser.isFocused(); } catch (e) { } if (!foc) chiudi(); }
+    if (S.aperto && !S.libero) {
+      var foc = true; try { foc = sp.browser.isFocused(); } catch (e) { }
+      if (!foc && now - S.apriT < 1000) { try { sp.browser.setFocused(true); } catch (e) { } }   // appena aperto: il gioco a volte lo toglie un attimo
+      else if (!foc) { dbg("menu chiuso: il gioco gli ha tolto il fuoco (Esc o un'altra finestra)"); chiudi(); }
+    }
+    controllaApertura(now);
     while (S.coda.length) { try { esegui(S.coda.shift()); } catch (e) { stato("Errore: " + e); } }
     // il menu ha bisogno di sapere dove guardi (per "avanti" e "destra" quando sposti un oggetto)
     if (S.aperto && now - S.hT > 250) {
@@ -992,6 +1014,7 @@ function browserLib(INFO) {
   function giuTasto(ev) {
     if (!d || d.style.display === "none") return;
     K.shift = ev.shiftKey;
+    if (ev.keyCode === INFO.js && (ev.repeat || Date.now() - apertoT < 500)) return;   // e' ancora il tasto che ha aperto il menu
     if (ev.keyCode === INFO.js || ev.keyCode === 27) { salvaOra(); send({ op: "chiudi" }); return; }
     if (ev.keyCode === 13 && ev.target && ev.target.id === "rbCkQ") { V.q = ev.target.value; cerca(0); return; }
     if (scrive(ev)) return;
@@ -1021,6 +1044,7 @@ function browserLib(INFO) {
       d.style.display = "flex";
       apertoT = Date.now();
       disegna();
+      send({ op: "mostrato" });   // la parte di gioco sa che il menu e' davvero sullo schermo
     },
     hide: function () { salvaOra(); levSu(); for (var k in K) if (K[k] === true) K[k] = false; if (d) d.style.display = "none"; if (punt) punt.style.display = "none"; },
     dati: function (u) {
