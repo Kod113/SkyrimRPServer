@@ -993,11 +993,11 @@ function Install-GamemodeClient {
 # della gamemode subito prima di "var FormView = /** @class */", accanto ai blocchi [RB-...] di Davide: lì il codice può
 # usare skyrimPlatform e i customPacket come il resto della gamemode. Il file nel repo e quello scaricato non cambiano:
 # il client con i moduli si prepara in %APPDATA%\AtronachRP\skymp5-client.con-moduli.js e si copia da lì.
-# Nella stessa copia si correggono anche il caricamento dei salvataggi e la scritta "E Parla" (Repair-Client..., qui sotto).
+# Nella stessa copia si correggono anche il caricamento dei salvataggi e i bauli bloccati (Repair-Client..., qui sotto).
 function Get-ClientConModuli($src) {
   $parti = @(foreach ($m in @($Cfg.gamemode.moduli)) { if ($m -and $m.client) { $f = Join-Path $GamemodeDir ([string]$m.client); if (Test-Path $f) { $f } else { Write-Log "Modulo $($m.nome): manca $($m.client), il client parte senza" } } })
   $utf8 = New-Object System.Text.UTF8Encoding($false)
-  $testo = Repair-ClientBauli (Repair-ClientParla (Repair-ClientSalvataggio ([System.IO.File]::ReadAllText($src, $utf8))))
+  $testo = Repair-ClientBauli (Repair-ClientSalvataggio ([System.IO.File]::ReadAllText($src, $utf8)))
   $segno = "`nvar FormView = /** @class */ (function () {"
   $i = $testo.IndexOf($segno)
   if ($parti.Count -and $i -lt 0) { Write-Log 'Nel client della gamemode non trovo il punto dove inserire i moduli: il client parte senza' }
@@ -1099,17 +1099,8 @@ function Install-GamemodeServer {
   }
 }
 
-# "E Parla" sugli altri giocatori (v0.4.5). SkyMP blocca già l'attivazione dei personaggi degli altri, ma il gioco ne
-# mostra comunque la scritta "E Parla": la parola viene dall'impostazione del gioco sTalk. Nel nostro mondo non ci sono
-# personaggi con cui parlare, quindi nel client che installiamo ([RB-PARLA]) sTalk diventa vuota all'avvio.
-# Se il pezzo del client non si trova, il client resta com'è (e il launcher lo scrive nel log).
-function Repair-ClientParla([string]$testo) {
-  if ($testo.Contains('[RB-PARLA]')) { return $testo }
-  $re = [regex]'(([\w$]+)\.Game\.setGameSettingInt\("iDeathDropWeaponChance", 0\);)'
-  if (-not $re.IsMatch($testo)) { Write-Log 'Client SkyMP: non trovo dove togliere la scritta "E Parla", resta com''è'; return $testo }
-  $js = '${1} try { ${2}.Game.setGameSettingString("sTalk", ""); } catch (rbE) { }   // [RB-PARLA] launcher Atronach RP: niente "E Parla" sugli altri giocatori'
-  return $re.Replace($testo, $js, 1)
-}
+# "E Parla" sugli altri giocatori resta. Una prova della 0.4.5 la svuotava qui con Game.setGameSettingString da
+# JavaScript ([RB-PARLA]), ma Skyrim crashava appena doveva mostrarla: tolta.
 
 # Bauli bloccati (v0.4.5). In SkyMP un baule lo può aprire un giocatore alla volta: il server lo "occupa" per chi lo
 # apre e lo libera quando il suo gioco, chiusa la finestra del baule, manda la seconda attivazione. Il client base aspetta
@@ -1183,11 +1174,24 @@ function Start-Mondo {
   $titolo = "$($Cfg.mondo_locale.nome) - server: chiudi questa finestra per spegnere il mondo"
   # Quello che il server scrive nella sua finestra va anche in mondo-console.log (v0.4.5): lì SkyMP dice perché rifiuta
   # un'azione (es. "occupant is another object and is nearby" quando un baule è già aperto da un altro), e finisce nel report.
+  # v0.4.6: niente più PowerShell con | Tee-Object in mezzo. Con la pipe il server scriveva in una "tubatura" lenta e ogni
+  # riga lo bloccava: quando la gamemode crea le piante (centinaia di righe) il mondo restava fermo un minuto, il gioco
+  # perdeva il collegamento e si chiudeva. Ora il server parte come nella 0.4.3 (finestra cmd) e la copia nel file la fa
+  # Node stesso con atronach-console-log.js (caricato con -r), senza rallentare la finestra.
   $clog = Join-Path (Get-ServerDir) 'mondo-console.log'
   if ((Test-Path $clog) -and (Get-Item $clog).Length -gt 5MB) { Move-Item $clog "$clog.vecchio" -Force }
-  $cmdServer = "`$host.UI.RawUI.WindowTitle = '$($titolo -replace "'", "''")'; & '$($node -replace "'", "''")' dist_back/skymp5-server.js 2>&1 | ForEach-Object { `"`$_`" -replace '^System\.Management\.Automation\.RemoteException$', '' } | Tee-Object -FilePath mondo-console.log -Append"
-  $cod = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($cmdServer))   # codificato: niente problemi di virgolette
-  Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $cod) -WorkingDirectory (Get-ServerDir) -WindowStyle Minimized
+  $copia = Join-Path (Get-ServerDir) 'atronach-console-log.js'
+  $js = @(
+    '// Scritto dal launcher Atronach RP: copia in mondo-console.log tutto quello che il server scrive nella sua finestra.',
+    'const fs = require("fs"), path = require("path");',
+    'const file = fs.createWriteStream(path.join(process.cwd(), "mondo-console.log"), { flags: "a" });',
+    'for (const k of ["stdout", "stderr"]) {',
+    '  const scrivi = process[k].write.bind(process[k]);',
+    '  process[k].write = function (c, e, cb) { try { file.write(c); } catch (x) { } return scrivi(c, e, cb); };',
+    '}'
+  ) -join "`n"
+  [System.IO.File]::WriteAllText($copia, $js + "`n", (New-Object System.Text.UTF8Encoding($false)))
+  Start-Process cmd.exe -ArgumentList "/c title $titolo & `"$node`" -r `"$copia`" dist_back\skymp5-server.js" -WorkingDirectory (Get-ServerDir) -WindowStyle Minimized
   Write-Log 'Server del mondo avviato'
   # Se Windows non ha Get-NetUDPEndpoint non posso controllare la porta: aspetto e basta.
   if (-not (Get-Command Get-NetUDPEndpoint -ErrorAction SilentlyContinue)) { Set-Status 'Accendo il tuo mondo…'; Wait-Seconds 15; return $true }
