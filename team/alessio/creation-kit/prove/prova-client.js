@@ -43,9 +43,11 @@ const sp = {
   Debug: { notification: () => { } },
   browser: { executeJavaScript: (c) => js.push(c), setVisible: () => { }, setFocused: () => { }, isFocused: () => true },
 };
-let mirino = 0;
+let mirino = 0, nConn = 0, collegato = true;
+const note = []; sp.Debug.notification = (t) => note.push(t);
 const ctx = {
   sp: sp, coda: [], sendEvent: (o) => inviati.push(o), dbg: (t) => { registro.push(t); if (/errore/.test(t)) throw new Error("dbg: " + t); },
+  conn: () => nConn, connesso: () => collegato,
   toLocal: (id) => remoti[id] || 0,
   toRemote: (loc) => { for (const k in remoti) if (remoti[k] === loc) return Number(k); return 0; },
 };
@@ -69,7 +71,7 @@ prova("applica a tutti: posizione, rotazione, scala, nascosto; anche oggetti del
   assert.strictEqual(tavolo.scala, 2); assert.deepStrictEqual(tavolo.ang, [0, 0, 30]);
   pacchetto("rbCkMondo", { lista: [{ i: 0x5000, p: [100, 200, 50], r: [0, 0, 90], s: 1.5, h: 1, n: 0 }] }); frame(2);
   assert.strictEqual(casa.dis, true);
-  pacchetto("rbCkMondo", { lista: [{ i: 0x5000, x: 1, p: [100, 200, 0], r: [0, 0, 45], s: 1, h: 0 }] }); frame(2);
+  pacchetto("rbCkMondo", { lista: [{ i: 0x5000, x: 1, p: [100, 200, 0], r: [0, 0, 45], s: 1, h: 0 }] }); frame(8);
   assert.strictEqual(casa.dis, false);
 });
 prova("se il gioco rimette l'oggetto al suo posto, viene rimesso dove l'avete lasciato", function () {
@@ -317,6 +319,37 @@ prova("serratura: scasso riuscito -> il server lo sa (con i grimaldelli rotti); 
   // serratura tolta
   pacchetto("rbCkSerr", { lista: [] }); frame(4);
   assert.strictEqual(porta.chiusa, false); assert.strictEqual(porta.blocco, true, "torna come la vuole SkyMP");
+});
+prova("salvataggio caricato per sbaglio: da scollegato F8 lo dice invece di restare muto", function () {
+  collegato = false; inviati.length = 0; note.length = 0; frame(1, 2000);
+  premi(66);
+  assert.ok(!inviati.some((x) => x.op === "apri"));
+  assert.ok(note.some((t) => /non sei collegato/.test(t)));
+});
+prova("dopo il ricollegamento risaluta il server (che rimanda le modifiche alla mappa) e F8 torna a funzionare", function () {
+  collegato = true; nConn++; inviati.length = 0;
+  frame(1); assert.ok(!inviati.some((x) => x.op === "ciao"), "aspetta qualche secondo");
+  frame(1, 7000); assert.strictEqual(inviati.filter((x) => x.op === "ciao").length, 1);
+  premi(66); assert.ok(inviati.some((x) => x.op === "apri"));
+});
+prova("dopo uno spostamento l'oggetto si spegne e riaccende una volta (la collisione va al posto nuovo)", function () {
+  const scala = nuovoRef(0x6000, 0x1001, [0, 500, 0], [0, 0, 0], { nome: "Scala" });
+  const storia = []; const r0 = refApi(scala); const dis0 = r0.disable, en0 = r0.enable;
+  const vecchioFrom = sp.ObjectReference.from;
+  sp.ObjectReference.from = (f) => { const r = vecchioFrom(f); if (r && f.id === 0x6000) { r.disable = () => { storia.push("off"); scala.dis = true; }; r.enable = () => { storia.push("on"); scala.dis = false; }; } return r; };
+  pacchetto("rbCkMondo", { lista: [{ i: 0x6000, p: [0, 600, 0], r: [0, 0, 0], s: 1, h: 0, n: 0 }] });
+  frame(15);
+  assert.deepStrictEqual(scala.pos, [0, 600, 0]); assert.deepStrictEqual(storia, ["off", "on"]); assert.strictEqual(scala.dis, false);
+  frame(30); assert.deepStrictEqual(storia, ["off", "on"], "una volta sola se non si muove piu'");
+  sp.ObjectReference.from = vecchioFrom;
+});
+prova("nascondi: se l'oggetto selezionato e' cambiato (F8 riaperto su un altro) non tocca quello nuovo", function () {
+  msg({ op: "scegli", id: 0x5000 });
+  inviati.length = 0;
+  msg({ op: "nascondi", id: 0x1234 });
+  assert.ok(!inviati.some((x) => x.op === "nascondi"));
+  msg({ op: "nascondi", id: 0x5000 });
+  assert.ok(inviati.some((x) => x.op === "nascondi" && x.id === 0x5000));
 });
 Date.now = realNow;
 console.log("\nTutte le prove passate (" + ok + ").");

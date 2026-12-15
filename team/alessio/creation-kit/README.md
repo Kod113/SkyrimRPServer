@@ -8,6 +8,8 @@ Le modifiche valgono **per tutti i giocatori** e **restano dopo il riavvio** del
 
 Solo gli admin, gli stessi del mod-menu: il proprietario (giocatore n. 1), i numeri in `admins.json`, in `"admin"` di `admin-menu.json` e in `"admin"` di `creation-kit.json`. Il server ricontrolla ogni richiesta. Chi non è admin e preme F8 vede solo "Il Creation Kit è riservato agli admin".
 
+Se il gioco non è collegato al server (per esempio dopo aver caricato un salvataggio di Skyrim con un client vecchio), F8 lo dice invece di restare muto. Dopo un ricollegamento (calo di rete, o il ritorno nel mondo del launcher ≥ 0.4.5 dopo un salvataggio caricato per sbaglio) la parte di gioco risaluta il server, che rimanda tutte le modifiche alla mappa.
+
 ## Come si usa
 
 **Guarda un oggetto e premi F8:** si apre un pannello a destra dello schermo con quell'oggetto già pronto da modificare. Il gioco resta visibile, così vedi l'oggetto muoversi mentre lo sistemi.
@@ -102,6 +104,14 @@ Creati dal server nella sua cartella (non sono nel repo):
 
 ## Limiti noti
 
+- **Nascondi non vale per le strutture.** Muri, pavimenti, scale, ponti, soffitti, blocchi delle rovine, stanze e corridoi dei dungeon, case (`STRUTTURA` in `creation-kit.js`, riconosciuti dal nome tecnico) non si nascondono: si cadrebbe nel vuoto. Nemmeno marcatori e trigger, che usano missioni e trappole. Si possono spostare. Gli oggetti di scena (piante, fieno, casse, cartelli, tavoli, rovine piccole, rampicanti) sì. Per spegnere il controllo: `"proteggi_strutture": false` in `creation-kit.json`.
+- **Nascondi parte solo sull'oggetto mostrato nel pannello.** Il pulsante manda l'id dell'oggetto che vedi; se nel frattempo è cambiato (per esempio F8 riaperto guardando un altro oggetto) non fa niente, e per 0,8 secondi dopo un cambio di oggetto i pulsanti Nascondi/Mostra/Elimina/Rimetti non scattano.
+- **Collisione dopo uno spostamento.** Il gioco sposta il modello ma lascia la collisione dov'era: chi aveva spostato una scaletta ci passava attraverso. Ora, quando uno statico (scale, pedane, rocce) ha smesso di muoversi, la parte di gioco lo spegne e lo riaccende una volta (al massimo 3 volte in 30 secondi), così la collisione va al posto nuovo. Bauli, porte, mobili e il resto li ridisegna già la parte di gioco dopo lo spostamento, e quelli aggiunti da voi li ricrea il server nel punto nuovo.
+- **Oggetti aggiunti al suolo.** Un oggetto nuovo compare con la base sul suolo misurato davanti a te (`appoggia_al_suolo_piazzando`), non all'altezza dei tuoi piedi. *Appoggia al suolo* misura sotto l'oggetto e riprova se all'inizio la moneta non risponde.
+- **Oggetti della mappa che il server non conosce.** Statici, alberi e la maggior parte dei pezzi di scena esistono solo nei file del gioco: il server non può spegnerli (`Form ... doesn't exist` nel log, non è un errore grave) e li nasconde la parte di gioco di ogni giocatore. Chi non ha il client del launcher li vede ancora.
+
+- **Le porte aggiunte non si aprono.** Quando si apre una porta SkyMP cerca dove porta nella scheda dell'oggetto dentro il file del gioco; un oggetto creato dal server non ce l'ha e il server si spegneva di colpo (13/12, con una porta di Riften aggiunta: mondo chiuso, mod-menu e Creation Kit spariti a tutti). Ora chi attiva una porta aggiunta riceve l'avviso "è una decorazione, non si apre" e il server non va avanti (`[PORTA]` nel log). Le porte originali della mappa, anche spostate, funzionano come prima. Per lo stesso motivo sulle porte aggiunte non si mette la serratura.
+
 - L'elenco degli oggetti vicini guarda solo la cella in cui sei (circa 58 metri di lato all'aperto).
 - Terreno, acqua e montagne della mappa lontana (LOD) non sono oggetti: non si modificano.
 - Le parti di Davide che nascondono oggetti (piante, ingredienti, contenitori originali: `[RB-NASCONDI]`) continuano a farlo anche se qui li rimetti visibili.
@@ -111,7 +121,7 @@ Creati dal server nella sua cartella (non sono nel repo):
 
 ## Prove
 
-- Con un finto server: 20 prove (catalogo da un finto `.esm`, admin, aggiungi, sposta, bauli ricreati e vuoti, nascondi, ripristina, duplica, elimina, annulla, serrature, chiavi e scasso, giocatore che entra, salvataggio).
-- Con un finto gioco: 25 prove (modifiche applicate a tutti, misura del suolo, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, volo, oggetti vicini, serrature nel gioco, minigioco di scasso, tasto L). Il finto gioco fa come Skyrim Platform: un oggetto del gioco vale solo nel giro in cui lo si prende.
+- Con un finto server: 22 prove (catalogo da un finto `.esm`, admin, aggiungi, sposta, bauli ricreati e vuoti, nascondi e strutture protette, ripristina, duplica, elimina, annulla, porte aggiunte che non si aprono, serrature, chiavi e scasso, giocatore che entra, salvataggio).
+- Con un finto gioco: 29 prove (modifiche applicate a tutti, gioco scollegato e ricollegato, collisione degli statici dopo lo spostamento, misura del suolo, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, volo, oggetti vicini, serrature nel gioco, minigioco di scasso, tasto L). Il finto gioco fa come Skyrim Platform: un oggetto del gioco vale solo nel giro in cui lo si prende.
 - Con un browser: levette trascinate, tastiera, scala, valori esatti, salvataggio automatico, tutte le schede, conferme, riquadro Serratura.
 - In gioco (Alessio, mondo locale): apertura con F8, aggiungi, sposta ed elimina funzionano (prima versione). Il nuovo pannello: **da provare**.

@@ -24,5 +24,6 @@
   "admin_passepartout": false,
   "chiave_base": 0,
   "tasto_serratura": 38,
-  "tasto_serratura_nome": "L"
+  "tasto_serratura_nome": "L",
+  "proteggi_strutture": true
 }

@@ -155,6 +155,12 @@ const out = process.argv[2] || require("os").tmpdir();
   await p.evaluate(() => { window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6001, base: 0x1001, ed: "WRHouse01", tipo: "STAT", nuovo: false } }); });
   assert.ok(!(await p.$("#rbCkSerr")), "niente serratura sugli statici");
   await p.waitForTimeout(600);
+  // F8 riaperto su un altro oggetto: Nascondi subito dopo non parte, poi parte con l'id dell'oggetto mostrato
+  await p.evaluate(() => { window.__rbCk.dati({ tipo: "locale", sel: { id: 0x6000, base: 0x1001, nome: "Barile", dist: 100, pos: [0, 0, 0], rot: [0, 0, 0], scala: 1 } }); window.__rbCk.dati({ tipo: "selezione", ogg: { id: 0x6000, base: 0x1001, ed: "Barrel01", nuovo: false } }); });
+  await svuota(); await p.click("button[data-op='nascondi']");
+  assert.ok(!(await ultimi("nascondi")).length, "appena cambiato oggetto: niente");
+  await p.waitForTimeout(900); await p.click("button[data-op='nascondi']"); await p.waitForTimeout(300); await p.click("button[data-op='nascondi']");
+  const nsc = await ultimi("nascondi"); assert.strictEqual(nsc.length, 1); assert.strictEqual(nsc[0].id, 0x6000);
   // Esc chiude
   await p.keyboard.press("Escape"); inv = await p.evaluate(() => window.inviati.slice(-1)[0]); assert.strictEqual(inv.op, "chiudi");
   await b.close();
