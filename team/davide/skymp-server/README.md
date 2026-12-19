@@ -7,11 +7,12 @@ Il server vero gira in `Desktop\Server\skymp-server` sul PC di Davide; questa ca
 
 | File | Cosa è |
 |---|---|
-| `gamemode.js` | Il gamemode di Reborn RP (script caricato da SkyMP): creature evocate da console, loot dei cadaveri, guerra degli orchi e forti, fauna, raccolta, pesca, mappa custom, comandi admin |
+| `gamemode.js` | Il gamemode di Reborn RP (script caricato da SkyMP): creature evocate da console, loot dei cadaveri, guerra degli orchi e forti, fauna, raccolta, pesca, mappa custom, accampamenti dei giganti, dungeon della Valle dell'Elmo Rotto, comandi admin |
+| `dungeon-elmorotto.json`, `dungeon-elmorotto-esm.json`, `dungeon-stato.json` | Dungeon della Valle dell'Elmo Rotto (21/11): punti di spawn, dati letti da Skyrim.esm (creati da soli al primo avvio), stato della conquista e deposito di gilda. Tutto spiegato in `../dungeon-elmo-rotto.md` |
 | `server-settings.json` | Impostazioni del server locale (offline, porta 7777, `npcEnabled: false`, console per tutti, load order vanilla + DLC) |
 | `guardiano.ps1`, `avvia_server_sicuro.bat`, `riavvia_*.bat` | Avvio/riavvio del server; il *guardiano* lo riavvia da solo se crasha o si blocca e scrive i motivi in `crash-log.txt` |
 | `chiudi_gioco.bat`, `diagnosi.bat` | Chiude Skyrim; raccoglie CPU e errori di Windows in `diagnosi.txt` |
-| `mappa-config.json` | Mappa pulita (v7): luoghi tenuti, marcatori da nascondere, porte da chiudere e da riaprire, accampamenti militari spenti, marcatori da spostare fuori mappa. Tutto spiegato in `../mappa-pulita.md` |
+| `mappa-config.json` | Mappa pulita (v15; dal 21/11 la Luce di Stendarr è un luogo noto): luoghi tenuti, marcatori da nascondere, porte da chiudere e da riaprire, accampamenti militari spenti, marcatori da spostare fuori mappa. Tutto spiegato in `../mappa-pulita.md` |
 | `client-mappa-estratto.js` | Estratto (solo lettura) dei blocchi del client `skymp5-client.js` che gestiscono mappa, porte e confini |
 | `magic-swap.json` | Oggetti magici/incantati → versione normale (0 = tolto dal loot) |
 | `weapon-ids.json` | ID delle armi |
@@ -28,7 +29,7 @@ Il server vero gira in `Desktop\Server\skymp-server` sul PC di Davide; questa ca
 
 ## Comandi admin principali (console)
 
-`evoca_<creatura>_<n>`, `evoca_orco`, `sblocca_tutto`, e i comandi di prova `fauna`, `macellaio`, `raccolta`, `quota`, `misura`, `misurafort`, `giro`, `giroforti`, `tp`, `vai`, `stato`, `pulisci`, `uccidi`, `loot`.
+`evoca_<creatura>_<n>`, `evoca_orco`, `sblocca_tutto`, `elmorotto_status`, `elmorotto_on` (dungeon, vedi `../dungeon-elmo-rotto.md`), e i comandi di prova `fauna`, `macellaio`, `raccolta`, `quota`, `misura`, `misurafort`, `giro`, `giroforti`, `tp`, `vai`, `stato`, `pulisci`, `uccidi`, `loot`.
 
 ## Come provarlo
 
