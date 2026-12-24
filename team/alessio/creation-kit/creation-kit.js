@@ -68,6 +68,12 @@ const CFG_DEF = {
   chiave_base: 0,                // oggetto del gioco usato per le chiavi (0 = il server sceglie una chiave di Skyrim.esm)
   tasto_serratura: 38,           // tasto (DirectX) con cui chi ha la chiave chiude o apre la serratura che guarda (38 = L)
   tasto_serratura_nome: "L",
+  // oggetti tolti dall'elenco di "Aggiungi" (quelli gia' piazzati restano e si modificano come prima)
+  catalogo_escludi: {
+    parole: ["nonavcut", "pozzanghera", "pozzanghere", "fiume", "acqua", "vena", "vene"],   // parole intere nel nome italiano
+    nomi: ["Deco appeso braciere (Markarth) 01", "Supporto pugnale"],                        // nome italiano intero; senza numero = tutte le varianti
+    editor_id: ["MineOre", "OreVein", "NoNavCut"],                                            // pezzi del nome tecnico (le vene di minerale)
+  },
   proteggi_strutture: true,      // Nascondi non vale per muri, pavimenti, scale, ponti, pezzi dei dungeon, marcatori e trigger
 };
 const CFG = Object.assign({}, CFG_DEF, readJson("creation-kit.json", {}));
@@ -340,17 +346,29 @@ function costruisciCatalogo(motivo) {
   ST.catalogo = indicizza(voci, chiavi);
   return ST.catalogo;
 }
+// oggetti che non si offrono in "Aggiungi" (catalogo_escludi in creation-kit.json): inutili o senza effetto se piazzati a mano
+function esclusoDalCatalogo(v) {
+  const x = CFG.catalogo_escludi || {}, ed = String(v[2] || "").toLowerCase(), it = String(v[6] || "").toLowerCase();
+  const min = function (l) { return (Array.isArray(l) ? l : []).map(function (t) { return String(t).toLowerCase().trim(); }).filter(Boolean); };
+  const parole = it.split(/[^a-z0-9à-ÿ]+/);
+  if (min(x.parole).some(function (p) { return parole.indexOf(p) >= 0; })) return true;
+  if (min(x.nomi).some(function (n) { return it === n || it.replace(/ \d+$/, "") === n; })) return true;
+  return min(x.editor_id).some(function (p) { return ed.indexOf(p) >= 0; });
+}
 function indicizza(voci, chiavi) {
-  const cat = {}, perBase = {};
+  const cat = {}, perBase = {}, fuori = {};
+  let nFuori = 0;
   voci.forEach(function (v, i) {
-    perBase[v[0]] = i;
+    perBase[v[0]] = i;   // anche gli esclusi: servono per riconoscere gli oggetti gia' nella mappa
+    if (esclusoDalCatalogo(v)) { fuori[i] = 1; nFuori++; return; }
     const c = cat[v[4]] = cat[v[4]] || { n: 0, g: {} };
     c.n++; c.g[v[5]] = (c.g[v[5]] || 0) + 1;
   });
   const indice = Object.keys(NOMI_CATEGORIE).filter(function (k) { return cat[k]; }).map(function (k) {
     return { id: k, nome: NOMI_CATEGORIE[k], n: cat[k].n, gruppi: Object.keys(cat[k].g).sort().map(function (g) { return [g, cat[k].g[g]]; }) };
   });
-  return { voci: voci, perBase: perBase, indice: indice, chiavi: Array.isArray(chiavi) ? chiavi : [] };
+  if (nFuori) log("[CATALOGO] " + nFuori + " oggetti tolti dall'elenco Aggiungi (catalogo_escludi)");
+  return { voci: voci, fuori: fuori, visibili: voci.length - nFuori, perBase: perBase, indice: indice, chiavi: Array.isArray(chiavi) ? chiavi : [] };
 }
 function catalogo() {
   if (!ST.catalogo) { try { costruisciCatalogo("primo uso"); } catch (e) { log("[CATALOGO] errore " + (e && e.stack || e)); ST.catalogo = indicizza([]); } }
@@ -373,6 +391,7 @@ function cerca(req) {
   let tot = 0;
   for (let i = 0; i < c.voci.length; i++) {
     const v = c.voci[i];
+    if (c.fuori && c.fuori[i]) continue;
     if (cat && v[4] !== cat) continue;
     if (gr && v[5] !== gr) continue;
     if (parole.length) {
@@ -399,7 +418,7 @@ function vista(actor, m) {
   const pid = pidOf(actor);
   return {
     tipo: "vista", admin: true, msg: m || "",
-    cat: c.indice, totCatalogo: c.voci.length,
+    cat: c.indice, totCatalogo: c.visibili === undefined ? c.voci.length : c.visibili,
     recenti: ST.recenti[pid] || [],
     annullabili: (ST.annulla[pid] || []).length,
     modifiche: Object.keys(MONDO.oggetti).length,

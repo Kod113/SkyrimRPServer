@@ -321,6 +321,20 @@ prova("nascondi: muri, pavimenti e marcatori della mappa no (si cadrebbe nel vuo
   assert.strictEqual(F[0x8004].disabled, true);
   mp.lookupEspmRecordById = vecchio;
 });
+prova("elenco Aggiungi: tolti pozzanghere, acqua, fiume, vene, Nonavcut...; il resto rimane, e quelli gia' piazzati si riconoscono", function () {
+  const eds = ["PuddleSmall01", "WaterFlat01", "RiverbedRock01", "MineOreIron01", "NONAVCUT", "MrkBrazierHangingDeco01", "DaggerStand01", "DaggerStand02"];
+  const restano = ["MrkBrazierHangingDeco02", "WRHouse09", "OatFlora01"];
+  const nomi = require("../creation-kit-nomi.js"), firma = JSON.parse(fs.readFileSync("creation-kit-catalogo.json", "utf8")).firma;
+  const voci = eds.concat(restano).map(function (e, i) { return [0x9000 + i, "STAT", e, "Clutter\\X\\" + e, "decor", "X", nomi.nomeItaliano(e)]; });
+  fs.writeFileSync("creation-kit-catalogo.json", JSON.stringify({ firma: firma, voci: voci, chiavi: [] }));
+  const c = ck.costruisciCatalogo("prova");
+  assert.strictEqual(c.voci.length, 11);
+  invia(ADMIN, { op: "cerca" });
+  assert.deepStrictEqual(ultimo(0, "risultati").lista.map(function (x) { return x[2]; }), restano);
+  assert.strictEqual(ultimo(0, "risultati").tot, 3);
+  invia(ADMIN, { op: "apri" }); assert.strictEqual(ultimo(0, "vista").totCatalogo, 3);
+  invia(ADMIN, { op: "seleziona", id: 0x5000, base: 0x9000 }); assert.strictEqual(ultimo(0, "selezione").ogg.ed, "PuddleSmall01");
+});
 console.log("\nTutte le prove passate (" + (ok) + ").");
   process.exit(0);
 }, 800);

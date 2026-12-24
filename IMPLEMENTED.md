@@ -17,6 +17,11 @@
 
 ---
 
+## 2026-12-24
+
+- `[mod]` Gamemode, animali (P-01, P-02): all'avvio si tolgono **tutti** gli animali della sessione precedente (prima solo tra i primi 1.024 oggetti creati: gli altri restavano e i nuovi nascevano nello stesso punto); due cicli di nascite vicini non creano più doppioni; protetti anche i forti tolti dalla mappa. Provato con un server simulato, prima e dopo; non ancora in gioco. — david
+- `[mod]` Creation Kit (P-12): tolti dall'elenco *Aggiungi* pozzanghere, fiumi, acqua, vene di minerale, Nonavcut, Deco appeso braciere (Markarth) 01 e Supporto pugnale (`catalogo_escludi` in `creation-kit.json`). Quelli già piazzati restano. 23 prove del server passate. — david
+
 ## 2026-12-15
 
 - `[mod]` Creation Kit: **serrature e chiavi** per porte, cancelli e contenitori. Con F8 su uno di questi, il riquadro *Serratura* sceglie il proprietario tra i giocatori collegati, che riceve nell'inventario una chiave con nome e codice propri (apre solo quella serratura); si decide se è chiusa, se si può scassinare e la difficoltà (da Principiante a Maestro); si può dare una copia della chiave o togliere la serratura, e cambiando proprietario le chiavi vecchie non aprono più. Chi ha la chiave apre con E e chiude o riapre con L; chi non ce l'ha prova il minigioco di scasso di Skyrim, e uno scasso riuscito apre per tutti per 5 minuti e avvisa il proprietario. Il server controlla la chiave a ogni apertura (`mp.onActivate`). Provato in gioco da Alessio, con un secondo giocatore: da provare. — alessio
