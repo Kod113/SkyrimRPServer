@@ -14,6 +14,29 @@ Riassunto e trascrizione: `riunioni/2026-12-05/`. Priorità: **testare quello ch
 
 ---
 
+## Task di Giacomo (Discord 💡・proposte, post "TASK DA FARE", 13 dicembre 2026)
+
+Confrontate il 24/12 (david) con il documento di Alessio "Atronach RP: novità e correzioni" (15/12, Discord 💬・feedback-test) e con il codice su `main`. Sigle: **P-** = proposta. Le correzioni non ancora provate in gioco valgono come fatte (✅) finché non creano problemi.
+
+| # | Cosa | Priorità | Stato |
+|---|---|---|---|
+| P-01 | **Niente animali nei forti** (tutti) | 🟡 Media | ✅ Corretto il 24/12 (david), da provare: dal 9/12 erano protetti i forti sulla mappa (S-06), ora anche quelli tolti dalla mappa |
+| P-02 | **Animali che nascono insieme nello stesso punto** (es. 3 tigri) | 🔴 Alta | ✅ Corretto il 24/12 (david), da provare: al riavvio gli animali vecchi non venivano tolti tutti e i nuovi nascevano sopra; due cicli di nascite vicini creavano doppioni |
+| P-03 | **Meno creature o nascite distanziate**, se serve dopo P-02 | 🟢 Bassa | ⏳ Da decidere dopo aver riprovato: senza doppioni c'è un animale per punto (3 solo per i branchi di lupi) |
+| P-04 | *Nascondi*: riaprendo F8 spariva un altro oggetto | 🔴 Alta | ✅ Corretto da Alessio (13–15/12) |
+| P-05 | *Nascondi* solo per gli oggetti di scena, non per le strutture | 🔴 Alta | ✅ Corretto da Alessio (13/12) |
+| P-06 | *Nascondi* visto da un giocatore e non dall'altro | 🟡 Media | 🔄 Da riprovare in due con il launcher 0.4.5: gli oggetti della mappa li nasconde il gioco di ognuno, chi ha un client vecchio li vede ancora |
+| P-07 | Oggetti aggiunti che chi li piazza attraversa (scaletta) | 🔴 Alta | ✅ Corretto da Alessio (13/12): la collisione segue lo spostamento |
+| P-08 | Togliere **"E Parla"** tra giocatori | 🟢 Bassa | ⏳ Aperta: la prova di Alessio (0.4.5) faceva crashare Skyrim ed è stata tolta. Serve un'altra strada, da provare in gioco |
+| P-09 | *Domanda:* cancellare elementi in gioco crea problemi? | — | ✅ Risposta: no, gli oggetti della mappa si nascondono e si possono rimettere (scheda *Modifiche*); strutture, marcatori e trigger sono protetti |
+| P-10 | **Contenitori** a mezz'aria e difficili da aprire con E | 🔴 Alta | ✅ Corretto da Alessio (15/12) |
+| P-11 | **Porte aggiunte** che rompono il gioco e non si aprono | 🟡 Media | 🔄 In parte (Alessio, 13/12): non spengono più il server, ma restano decorazioni (limite di SkyMP). Quelle originali funzionano |
+| P-12 | **Togliere dall'elenco F8:** Nonavcut, Deco appeso braciere (Markarth) 01, Pozzanghera, Fiume, Acqua, vene, Supporto pugnale | 🟡 Media | ✅ Fatto il 24/12 (david), da provare: elenco `catalogo_escludi` in `creation-kit.json` |
+
+**Da provare in due (dal documento di Alessio):** apertura con la chiave (E) e chiusura (L); chi non ha la chiave resta fuori e lo scasso apre per 5 minuti; avviso di scasso al proprietario; copia della chiave, e chiavi vecchie che non aprono dopo un cambio di proprietario.
+
+---
+
 ## Segnalazioni dai test di Giacomo (Discord #test-e-idee-server, 5–6 dicembre 2026)
 
 Appunti dei test in gioco di Giacomo, riordinati per area (aggiunti il 9/12 da david). Non sono ancora task assegnate: le assegnazioni si decidono in riunione. Gli screenshot con le posizioni restano nel canale Discord. Sigle: **S-** = segnalazione. Correzioni del 9/12 e cosa c'era già: `team/david/correzioni-test/README.md`. Le correzioni non ancora provate in gioco valgono come fatte (✅) finché non creano problemi in gioco (19/12, david).

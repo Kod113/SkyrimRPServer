@@ -22,6 +22,8 @@ Se il gioco non è collegato al server (per esempio dopo aver caricato un salvat
 | **Modifiche** | Tutte le modifiche (vicino a te o tutte): chi le ha fatte, *Modifica*, *Vai* (ti porta lì) |
 | **Aiuto** | Istruzioni e tasti |
 
+Alcuni oggetti non compaiono in *Aggiungi* perché piazzati a mano non servono (pozzanghere, fiumi, acqua, vene di minerale, *Nonavcut*…): l'elenco è `catalogo_escludi` in `creation-kit.json`. Quelli già piazzati restano e si modificano come prima.
+
 **Scegliere l'oggetto:** 🎯 *Mirino* (quello che guardi), 👁 *Davanti a me* (l'oggetto più vicino alla direzione in cui guardi) o la scheda *Vicini*. Il mirino di Skyrim "vede" solo oggetti attivabili (porte, contenitori, mobili, oggetti...): per edifici, muri e rocce F8 usa da solo *Davanti a me*.
 
 **Tastiera** (con il pannello attivo, fuori dai campi di testo):
@@ -121,7 +123,7 @@ Creati dal server nella sua cartella (non sono nel repo):
 
 ## Prove
 
-- Con un finto server: 22 prove (catalogo da un finto `.esm`, admin, aggiungi, sposta, bauli ricreati e vuoti, nascondi e strutture protette, ripristina, duplica, elimina, annulla, porte aggiunte che non si aprono, serrature, chiavi e scasso, giocatore che entra, salvataggio).
+- Con un finto server: 23 prove (catalogo da un finto `.esm`, admin, aggiungi, sposta, bauli ricreati e vuoti, nascondi e strutture protette, ripristina, duplica, elimina, annulla, porte aggiunte che non si aprono, serrature, chiavi e scasso, giocatore che entra, salvataggio, elenco Aggiungi senza gli oggetti esclusi).
 - Con un finto gioco: 29 prove (modifiche applicate a tutti, gioco scollegato e ricollegato, collisione degli statici dopo lo spostamento, misura del suolo, F8 col mirino, oggetto aggiunto selezionato da solo, anteprima dal vivo e salvataggio, volo, oggetti vicini, serrature nel gioco, minigioco di scasso, tasto L). Il finto gioco fa come Skyrim Platform: un oggetto del gioco vale solo nel giro in cui lo si prende.
 - Con un browser: levette trascinate, tastiera, scala, valori esatti, salvataggio automatico, tutte le schede, conferme, riquadro Serratura.
 - In gioco (Alessio, mondo locale): apertura con F8, aggiungi, sposta ed elimina funzionano (prima versione). Il nuovo pannello: **da provare**.

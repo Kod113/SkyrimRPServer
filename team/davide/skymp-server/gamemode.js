@@ -297,17 +297,21 @@ if (!global.__rbBootCleanupDone) {
   // Le creature evocate portano il segno "private.rbEvoked" (salvato col mondo). All'avvio si distruggono tutte quelle col segno.
   // LEGACY_MAX: vecchi NPC dei test fatti prima del segno (id 1..49). Da TOGLIERE prima di creare spawn automatici.
   const LEGACY_MAX = 0x31;
-  const SCAN_MAX = 0x400;
-  let destroyed = 0;
-  for (let i = 1; i <= SCAN_MAX; i++) {
+  // [david 24/12/2026] P-02: si guardavano solo i primi 1024 id. Con piante, decor e Creation Kit gli animali hanno id piu' alti: restavano
+  // nel mondo salvato e a ogni riavvio ne nasceva un altro nello stesso punto (es. 3 tigri insieme). Ora si va avanti finche' gli id finiscono.
+  const SCAN_MAX = 0x100000, SCAN_VUOTI = 0x8000;   // ci si ferma dopo 32768 id di fila che non esistono
+  let destroyed = 0, vuoti = 0;
+  for (let i = 1; i <= SCAN_MAX && vuoti < SCAN_VUOTI; i++) {
     const id = 0xff000000 + i;
+    vuoti++;
+    try { if (mp.get(id, "pos")) vuoti = 0; } catch (e) { continue; }   // id inesistente
     try {
       if (isPlayer(id)) continue;
       if (mp.get(id, "profileId") !== -1) continue;   // solo NPC, mai personaggi di giocatori
       const tagged = mp.get(id, "private.rbEvoked") === true;
       if (!tagged && i > LEGACY_MAX) continue;
       mpDestroy(id); destroyed++;
-    } catch (e) { /* id inesistente */ }
+    } catch (e) { /* non e' un personaggio (pianta, oggetto) */ }
   }
   writeEvoked([]);
   log("[EVOKED] all'avvio rimosse " + destroyed + " creature evocate");
@@ -2239,14 +2243,16 @@ function faunaLuoghi() {
   if (global.__rbFaunaLuoghi) return global.__rbFaunaLuoghi;
   const out = []; let cfg = {}; try { cfg = JSON.parse(_fs.readFileSync("mappa-config.json", "utf8")); } catch (e) { }
   const spostati = {}; (cfg.mv || []).forEach(function (m) { spostati[m.id] = 1; });   // marcatori dei giganti spostati sugli accampamenti custom: non sono luoghi
-  (cfg.keep || []).forEach(function (id) {
+  // [david 24/12/2026] P-01: dei luoghi tolti dalla mappa si proteggono lo stesso i forti (tipo 6): l'edificio c'e' ancora
+  const tenuti = {}; (cfg.keep || []).forEach(function (id) { tenuti[id] = 1; });
+  (cfg.keep || []).concat((cfg.hide || []).filter(function (id) { return !tenuti[id]; })).forEach(function (id) {
     if (spostati[id]) return;
     try {
       const rr = mp.lookupEspmRecordById(Number(id)); const rec = rr && rr.record; if (!rec || !rec.fields) return;
       const df = rec.fields.find(function (f) { return f.type === "DATA"; }); if (!df) return;
       const dv = new DataView(new ArrayBuffer(12)); for (let i = 0; i < 12; i++) dv.setUint8(i, df.data[i]);
       const tn = rec.fields.find(function (f) { return f.type === "TNAM"; }); const t = tn && tn.data ? tn.data[0] : -1;
-      if (!FAUNA_LUOGHI_TIPI[t]) return;
+      if (!FAUNA_LUOGHI_TIPI[t] || (!tenuti[id] && t !== 6)) return;
       out.push({ id: Number(id), ed: String(rec.editorId || ""), t: t, x: dv.getFloat32(0, true), y: dv.getFloat32(4, true) });
     } catch (e) { }
   });
@@ -2270,12 +2276,13 @@ function faunaFuoriDaiLuoghi() {   // ogni 5 s: un animale entrato in un luogo p
 }
 if (global.__rbFaunaLuoghiTimer) clearInterval(global.__rbFaunaLuoghiTimer);
 global.__rbFaunaLuoghiTimer = setInterval(faunaFuoriDaiLuoghi, 5000);
+const FAUNA_VER = 12;
 function faunaCarica() {
   const F = global.__rbFauna;
   let pts = {}; try { pts = JSON.parse(_fs.readFileSync("terra-punti-v8.json", "utf8")); } catch (e) { log("[FAUNA] nessun file punti v8: " + e); }   // [gm_v29] 18/11/2026 v8 = v7 con 41 punti spostati: dentro il confine del gioco (BorderRegionSkyrim), lontani da caverne/rovine/tane, Riften neve solo sopra quota 14000   // [gm_v28] v7 = v6 con 2 punti spostati lontano dagli accampamenti dei giganti (volpe artica Riften 4, alce Riften 2)   // [gm_v27] v6 = punti su terreno percorribile (niente pareti o versanti da scalare), quote vere da Skyrim.esm, lontani da forti e luoghi sicuri
-  if (F.ver !== 11) {   // [david 9/12/2026] 11 = punti nei luoghi protetti scartati (S-06)   // cambio versione punti: via gli animali nati sui punti vecchi (quote sbagliate), si rifanno tutti
+  if (F.ver !== FAUNA_VER) {   // [david 24/12/2026] 12 = scartati anche i punti vicino ai forti tolti dalla mappa (P-01); 11 = punti nei luoghi protetti scartati (S-06)   // cambio versione punti: via gli animali nati sui punti vecchi (quote sbagliate), si rifanno tutti
     Object.keys(F.actors).forEach(function (id) { try { mpDestroy(Number(id)); } catch (e) { } });
-    F.actors = {}; F.slots = null; F.ver = 11; try { (global.__rbGiganti && global.__rbGiganti.posti || []).forEach(function (sl) { sl.ids = []; }); } catch (e) { } log("[FAUNA] punti v8: animali vecchi rimossi, ricreo tutto");
+    F.actors = {}; F.slots = null; F.ver = FAUNA_VER; global.__rbFaunaLuoghi = null; try { (global.__rbGiganti && global.__rbGiganti.posti || []).forEach(function (sl) { sl.ids = []; }); } catch (e) { } log("[FAUNA] punti v8: animali vecchi rimossi, ricreo tutto");
   }
   const nuovo = !F.slots; if (!F.slots) F.slots = [];
   const gia = {}; F.slots.forEach(function (sl) { gia[sl.sp] = 1; });
@@ -2316,7 +2323,7 @@ function faunaCiclo(motivo) {
   log("[FAUNA] ciclo (" + motivo + "): punti " + slots.length + ", mancano " + manc);
   let i = 0;
   const t = setInterval(function () {   // pochi alla volta, per non appesantire il server
-    for (let c = 0; c < 6 && i < coda.length; c++, i++) { try { faunaNasci(coda[i][0], coda[i][1]); } catch (e) { log("[FAUNA] nascita errore " + e); } }
+    for (let c = 0; c < 6 && i < coda.length; c++, i++) { try { if (coda[i][0].ids.length < coda[i][0].n) faunaNasci(coda[i][0], coda[i][1]); } catch (e) { log("[FAUNA] nascita errore " + e); } }
     if (i >= coda.length) clearInterval(t);
   }, 400);
   return manc;
@@ -2729,7 +2736,7 @@ global.__rbGigTimer = setInterval(function () { try { gigCiclo("ogni ora e mezza
 if (global.__rbGigRientri) clearInterval(global.__rbGigRientri);
 global.__rbGigRientri = setInterval(gigControlla, 2000);
 if (!global.__rbGigBoot) { global.__rbGigBoot = true; setTimeout(function () { try { gigCiclo("avvio"); } catch (e) { log("[GIGANTI] errore avvio " + e); } }, 45000); }
-else if (global.__rbGiganti.ver !== GIG_VER || global.__rbFauna.ver !== 9) setTimeout(function () { try { faunaCiclo("punti nuovi"); gigCiclo("punti nuovi"); } catch (e) { log("[GIGANTI] errore aggiornamento " + e); } }, 5000);
+else if (global.__rbGiganti.ver !== GIG_VER || global.__rbFauna.ver !== FAUNA_VER) setTimeout(function () { try { faunaCiclo("punti nuovi"); gigCiclo("punti nuovi"); } catch (e) { log("[GIGANTI] errore aggiornamento " + e); } }, 5000);
 try { (global.__rbGiganti.posti || []).forEach(function (sl) { sl.ids.forEach(function (id) { if (faunaVivo(id) && !(global.__rbHpScale[id] && global.__rbHpScale[id].want === ORC_HP[sl.sp])) applyOrcHp(id, sl.sp); }); }); } catch (e) { log("[GIGANTI] vita: " + e); }   // giganti gia' vivi: nuova vita subito
 global.__rbGigStato = function () {
   const per = {}; (global.__rbGiganti.posti || gigPosti()).forEach(function (sl) { const k = "campo " + sl.campo; per[k] = per[k] || { giganti: 0, mammut: 0, allarme: !!sl.allarme }; sl.ids.forEach(function (id) { if (faunaVivo(id)) per[k][sl.sp === "gigante" ? "giganti" : "mammut"]++; }); });
