@@ -2,7 +2,7 @@
 
 > **Obiettivo:** arrivare al punto in cui il team può connettersi su un mondo Skyrim **vuoto e stabile**, pronto per essere riempito dai sistemi RP delle fasi successive.
 >
-> **Status attuale (2026-10-13):** in corso. Chiuse P0 (piattaforma = **SkyMP**, D-019), P1 (workflow) e P2 (versione). P5 archiviata (D-021): il mondo vuoto lo fa già SkyMP. Prossimo passo: 2 dev collegati allo stesso server SkyMP (P3).
+> **Status attuale (2026-12-25):** in corso. Chiuse P0 (piattaforma = **SkyMP**, D-019), P1 (workflow) e P2 (versione). P5 archiviata (D-021): il mondo vuoto lo fa già SkyMP. P7 (città) decisa: Riften e Windhelm (D-013). Restano da completare P3 (prove in due), P4 (ambiente), P6 (verifica delle quest in gioco) e P8 (background).
 
 ## Filosofia dello Step 0
 
@@ -54,7 +54,7 @@ Tutto ciò che assomiglia a un "sistema complesso" (economia, reputazione, backg
 
 **Criterio di completamento:**
 - [x] Server SkyMP locale avviato e client collegato (2026-10-09)
-- [ ] 2 dev si connettono allo stesso server SkyMP (test via Tailscale con Davide)
+- [x] 2 membri del team collegati allo stesso server SkyMP (dicembre 2026, test di Alessio e Giacomo: `IMPLEMENTED.md`, 13/12)
 - [ ] Si vedono nel mondo, si muovono insieme, dialogano in voce
 - [ ] Disconnessione e riconnessione testate
 - [ ] Risultato annotato in `IMPLEMENTED.md`
@@ -89,12 +89,14 @@ Tutto ciò che assomiglia a un "sistema complesso" (economia, reputazione, backg
 - [x] `MANIFEST.md` della mod compilato
 - [x] `PROCEDURA_BUILD.md` documentata
 - [x] Prima build di prova dell'`.esp` (2026-05-21, v0.3): ha fatto emergere il bug dei `LVLN` → D-017
-- [ ] Plugin `.esp` **v0.5** generato sul fisso Windows e committato
-- [ ] Test A (statico SSEEdit) passato — vedi `custom_mods/RPServer_EmptyWorld/tests/CHECKLIST.md`
-- [ ] Test B (singleplayer Whiterun + Riverwood + dungeon) passato
-- [ ] Test C (STR con un altro dev) passato
-- [ ] Bug e edge case documentati in `IMPLEMENTED.md`
-- [ ] Release `v1.0.0` taggata su GitHub
+- 🚫 ~~Plugin `.esp` **v0.5** generato sul fisso Windows e committato~~
+- 🚫 ~~Test A (statico SSEEdit) passato — vedi `custom_mods/RPServer_EmptyWorld/tests/CHECKLIST.md`~~
+- 🚫 ~~Test B (singleplayer Whiterun + Riverwood + dungeon) passato~~
+- 🚫 ~~Test C (STR con un altro dev) passato~~
+- 🚫 ~~Bug e edge case documentati in `IMPLEMENTED.md`~~
+- 🚫 ~~Release `v1.0.0` taggata su GitHub~~
+
+> Punti barrati: annullati con l'archiviazione (D-021).
 
 ### Priorità 6 — Disattivazione main quest e narrativa vanilla (⚠️ riaperta)
 
@@ -107,19 +109,17 @@ Tutto ciò che assomiglia a un "sistema complesso" (economia, reputazione, backg
 > Skyrim Unbound Reborn resta utile come **safety net** in modlist e come fornitore di **alternate start** (spawn iniziale del personaggio dove vuole, senza Helgen). EmptyWorld non dipende da Unbound: se Unbound viene rimosso, EmptyWorld continua a fare il suo lavoro.
 
 **Criterio di completamento (residuo):**
-- [ ] Scelta tra Alternate Start – LAL e Skyrim Unbound Reborn, registrata in `DECISIONS.md`
-- [ ] Alternate start scelto testato in SkyMP
-- [ ] Verifica: con EmptyWorld v0.5 + alternate start, le quest vanilla restano inerti (o non creano problemi) in un mondo senza NPC
-- [ ] Se non restano inerti: decisione su dove reintrodurre la disattivazione delle quest (EmptyWorld o mod separata)
+- [ ] Verifica in gioco con SkyMP: le quest vanilla restano inerti (o non creano problemi)
+- 🚫 ~~Scelta e test di un alternate start (LAL o Skyrim Unbound Reborn)~~: con SkyMP non serve (D-019, D-021)
 
-### Priorità 7 — Prime città RP designate
+### Priorità 7 — Prime città RP designate (città decise il 2026-11-01, D-013)
 
 **Cosa significa:** decidere quali 1-3 città del mondo Skyrim saranno gli hub iniziali dell'attività RP.
 
-**Suggerimento iniziale:** Whiterun (centrale, grande) + Riverwood (intimo, di partenza). Da confermare con il fondatore.
+**Decisione (D-013):** i due feudi sono il Rift (Riften) e l'Eastmarch (Windhelm). Supera il suggerimento iniziale Whiterun + Riverwood.
 
 **Criterio di completamento:**
-- [ ] Città designate decise e documentate in `DECISIONS.md`
+- [x] Città designate decise e documentate in `DECISIONS.md`
 - [ ] Eventuali modifiche di mappa (rimozione strutture, aggiunta zone RP) progettate
 - [ ] Sistema di "fast travel" deciso (vanilla? rimosso? sostituito?)
 
@@ -157,7 +157,7 @@ P2 (versione) ✅ ──┬──> P3 (SkyMP tra 2 dev) ──> P4 (ambiente)
 P5 (EmptyWorld) 🗄️ archiviata (D-021)
 P6 (quest vanilla) ── probabilmente superflua con SkyMP, da verificare in gioco
 
-P7 (città) può essere decisa in qualsiasi momento dopo P1
+P7 (città) ✅ decise: Riften e Windhelm (D-013)
 ```
 
 P1 e P2 sono i veri sblocchi: senza di loro non si fa nulla.
