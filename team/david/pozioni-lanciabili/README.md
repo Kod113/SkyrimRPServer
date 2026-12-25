@@ -12,7 +12,7 @@ Si lancia una pozione e chi viene colpito ne riceve gli effetti. Non serve nessu
 | **G** | la lancia nella direzione in cui guardi |
 
 - Una pozione lanciata è persa anche se non colpisce. Si lancia al massimo una volta ogni secondo e mezzo.
-- Da fermi, in piano, arriva a circa 10 metri; mirando più in alto va più lontano.
+- Da fermi, in piano, arriva a circa 13 metri; mirando più in alto va più lontano.
 - Colpisce un solo bersaglio, il primo sulla traiettoria. Non attraversa i muri.
 - Cibo e bevande non si lanciano.
 
