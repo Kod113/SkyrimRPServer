@@ -52,7 +52,7 @@
   "gamemode": {
     "nome": "Reborn RP",
     "repo": "Kod113/SkyrimRPServer",
-    "ramo": "main",
+    "ramo": "david/pozioni-lanciabili",
     "cartella": "team/davide/skymp-server",
     "estensioni": [
       ".js",
