@@ -95,6 +95,12 @@
       {
         "nome": "Spawn degli ingredienti",
         "cartella": "team/david/ingredienti-spawn"
+      },
+      {
+        "nome": "Pozioni lanciabili",
+        "cartella": "team/david/pozioni-lanciabili",
+        "avvio": "pozioni-lanciabili.js",
+        "client": "pozioni-lanciabili-client.js"
       }
     ]
   },
