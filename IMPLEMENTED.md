@@ -235,11 +235,12 @@
 
 Cose già iniziate o programmate ma non concluse:
 
-*(aggiornato 2026-09-27)*
+*(aggiornato 2026-12-25)*
 
 - ✅ ~~Build dell'`.esp` **v0.5** di `RPServer_EmptyWorld` e test A/B/C~~: non più necessari, mod archiviata (D-021, 2026-10-13)
 - 🛠️ Generazione dell'ESP di `RPServer_StaffTools` in CK
-- ⏳ Decisioni del fondatore ancora aperte: città RP (D-013), composizione del team dev (D-014), alternate start LAL vs Unbound + quest vanilla (STEP_0 P6, D-018)
+- ✅ ~~Decisioni del fondatore: città RP, composizione del team dev, alternate start~~: D-013 e D-014 registrate il 2026-11-01; l'alternate start non serve con SkyMP (D-019, D-021)
+- ⏳ Verificare in gioco che le quest vanilla restino inerti con SkyMP (STEP_0 P6)
 - ✅ ~~Verifica di solidità di STR~~: chiusa con il passaggio a SkyMP (D-019, 2026-10-13)
 - ⏳ Pulizia del profilo MO2: rimuovere *Wait Your Turn* (mod AI NPC) e verificare *VR Address Library* (probabilmente installata per errore)
 - 🛠️ Restructure di Discord nelle 5 categorie pianificate *(stato da verificare)*
